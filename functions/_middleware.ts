@@ -162,7 +162,18 @@ function unavailableResponse() {
 export async function onRequest(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   const url = new URL(request.url);
-  if (!env.PASSCODE || !env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return unavailableResponse();
+  const passcodeConfigured = Boolean(env.PASSCODE);
+  const sessionSecretConfigured = Boolean(env.SESSION_SECRET);
+  const sessionSecretLengthValid = (env.SESSION_SECRET?.length ?? 0) >= 32;
+  if (!passcodeConfigured || !sessionSecretConfigured || !sessionSecretLengthValid) {
+    console.error(JSON.stringify({
+      event: 'access_configuration_unavailable',
+      passcodeConfigured,
+      sessionSecretConfigured,
+      sessionSecretLengthValid,
+    }));
+    return unavailableResponse();
+  }
 
   if (url.pathname === LOGIN_PATH) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'POST' }) });
