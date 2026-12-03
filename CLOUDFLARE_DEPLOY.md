@@ -56,16 +56,10 @@ The Discord login uses authorization code with S256 PKCE and the `identify` scop
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application for Habibi Intelligence. Under **OAuth2 → Redirects**, add exactly `https://intelligence.habibiland.org/__habibi/discord/callback`.
 2. Add the application’s bot to the Habibi Land Discord server. Use a dedicated bot without administrator permissions. Copy the application ID and the server ID. In the server’s **Roles** settings, copy the ID of **Habibi Intelligence Access**.
-3. In the Worker’s **Settings → Variables and secrets → Production**, add the following runtime bindings. Use the Cloudflare secret input for the bot token.
+3. Set `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID` and `DISCORD_ACCESS_ROLE_ID` under `vars` in `wrangler.jsonc`. Use the application ID, server ID and the ID of the **Habibi Intelligence Access** role.
+4. In the Worker’s **Settings → Variables and secrets → Production**, set `DISCORD_BOT_TOKEN` as a runtime **Secret** using the dedicated Intelligence bot’s token. Keep both existing PIN bindings.
 
-| Binding | Type | Value |
-|---|---|---|
-| `DISCORD_CLIENT_ID` | Text | Discord application ID |
-| `DISCORD_GUILD_ID` | Text | Habibi Land Discord server ID |
-| `DISCORD_ACCESS_ROLE_ID` | Text | ID of the **Habibi Intelligence Access** role |
-| `DISCORD_BOT_TOKEN` | Secret | Token of the dedicated Intelligence bot |
-
-Keep non-secret bindings in the dashboard while `keep_vars` is enabled. Keep both existing PIN bindings. The Discord option is unavailable until the four Discord bindings are supplied. Worker invocation logs are disabled because OAuth callbacks contain transient codes in their URLs. Redacted application diagnostics can still be stored. Keep raw callback URLs and request headers out of any separate logging or export you configure.
+The Discord option is unavailable until all four runtime bindings are present. Worker invocation logs are disabled because OAuth callbacks contain transient codes in their URLs. Redacted application diagnostics can still be stored. Keep raw callback URLs and request headers out of any separate logging or export you configure.
 
 After an authorised deployment, open the site in a private browser window. Verify that an account with the role can sign in, refresh and log out. Verify that a member without the role sees the requirement and can still use the PIN. Check the privacy and cookie pages from the login screen. Discord checks the role at sign-in. Removing the role blocks new sign-ins. Existing Discord sessions expire within one hour.
 
