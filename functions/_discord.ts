@@ -66,12 +66,13 @@ export async function startDiscordLogin(url: URL, config: NonNullable<Config>, s
 function discordFetch(url: string, init: RequestInit) {
   const headers = new Headers(init.headers);
   headers.set('User-Agent', 'DiscordBot (https://intelligence.habibiland.org, 1.0)');
-  return fetch(url, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(5000) });
+  // Keep credentials on the configured Discord endpoint, including on older Workers compatibility dates.
+  return fetch(url, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(5000) });
 }
 
 // Log the failing step and HTTP status only. Discord responses can contain credentials.
 function unavailable(step: string, httpStatus?: number): CallbackResult {
-  const reference = httpStatus && httpStatus >= 400 ? `${step}-${httpStatus}` : step;
+  const reference = httpStatus && httpStatus >= 300 ? `${step}-${httpStatus}` : step;
   console.warn(JSON.stringify({ event: 'discord_sign_in_unavailable', reference }));
   return { status: 'unavailable', reference };
 }

@@ -76,7 +76,7 @@ function loginPage(returnTo: string, { invalid = false, discordEnabled = false, 
     : discordStatus === 'unavailable'
       ? 'Discord sign-in is temporarily unavailable. Try again or use the passcode.'
       : discordStatus === 'failed' ? 'Discord sign-in didn’t finish. Try again or use the passcode.' : '';
-  const supportReference = discordStatus === 'unavailable' && /^D[1-5](?:-[45]\d{2})?$/u.test(discordReference)
+  const supportReference = discordStatus === 'unavailable' && /^D[1-5](?:-[345]\d{2})?$/u.test(discordReference)
     ? ` Reference: ${discordReference}.` : '';
   return htmlResponse(`<!doctype html>
 <html lang="en">
