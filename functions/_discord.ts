@@ -1,3 +1,4 @@
+import type { DiscordProfile } from '../src/access-routes';
 import { base64Url, epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } from './_session';
 
 export interface DiscordEnvironment {
@@ -14,6 +15,7 @@ export const DISCORD_SESSION_COOKIE = '__Host-hi-discord-session';
 export const DISCORD_STATE_COOKIE = '__Host-hi-discord-state';
 
 const API = 'https://discord.com/api/v10';
+const AVATAR_CDN = 'https://cdn.discordapp.com';
 const TOKEN_ENDPOINT = 'https://discord.com/api/oauth2/token';
 const STATE_AGE = 600;
 const SESSION_AGE = 3600;
@@ -141,4 +143,35 @@ export async function readDiscordUser(request: Request, config: NonNullable<Conf
   const session = await unseal(secret, config.sessionPurpose, readCookie(request, DISCORD_SESSION_COOKIE));
   const [expiresAt, userId] = session?.split('.') ?? [];
   return isUnexpired(expiresAt) && snowflake.test(userId ?? '') ? userId : undefined;
+}
+
+export async function getDiscordProfile(userId: string, config: NonNullable<Config>): Promise<DiscordProfile | null> {
+  try {
+    const response = await discordFetch(`${API}/users/${userId}`, {
+      headers: { Authorization: `Bot ${config.botToken}` },
+    });
+    if (!response.ok) return null;
+    const profile = await response.json() as {
+      id?: unknown;
+      username?: unknown;
+      global_name?: unknown;
+      avatar?: unknown;
+      discriminator?: unknown;
+    };
+    if (profile.id !== userId || typeof profile.username !== 'string' || !profile.username.trim()) return null;
+
+    const legacyTag = typeof profile.discriminator === 'string' && /^[0-9]{4}$/u.test(profile.discriminator) && profile.discriminator !== '0000'
+      ? profile.discriminator : '';
+    const defaultAvatar = legacyTag ? Number(legacyTag) % 5 : Number((BigInt(userId) >> 22n) % 6n);
+    const avatarUrl = typeof profile.avatar === 'string' && /^(?:a_)?[a-f0-9]{32}$/u.test(profile.avatar)
+      ? `${AVATAR_CDN}/avatars/${userId}/${profile.avatar}.webp?size=128`
+      : `${AVATAR_CDN}/embed/avatars/${defaultAvatar}.png`;
+    return {
+      displayName: typeof profile.global_name === 'string' && profile.global_name.trim() ? profile.global_name : profile.username,
+      username: legacyTag ? `${profile.username}#${legacyTag}` : profile.username,
+      avatarUrl,
+    };
+  } catch {
+    return null;
+  }
 }

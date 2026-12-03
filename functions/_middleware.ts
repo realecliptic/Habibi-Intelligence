@@ -1,7 +1,7 @@
-import { LOGOUT_PATH } from '../src/access-routes';
+import { LOGOUT_PATH, PROFILE_PATH } from '../src/access-routes';
 import {
   DISCORD_ACCESS_ROLE, DISCORD_CALLBACK_PATH, DISCORD_LOGIN_PATH, DISCORD_SESSION_COOKIE, DISCORD_STATE_COOKIE,
-  discordConfig, finishDiscordLogin, readDiscordUser, startDiscordLogin, type DiscordEnvironment,
+  discordConfig, finishDiscordLogin, getDiscordProfile, readDiscordUser, startDiscordLogin, type DiscordEnvironment,
 } from './_discord';
 import { epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } from './_session';
 import { LEGAL_LINKS } from '../src/legal-links';
@@ -393,6 +393,18 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   const discord = discordConfig(env);
   const discordEnabled = Boolean(discord);
+  if (url.pathname === PROFILE_PATH) {
+    const headers = responseHeaders({ 'Cross-Origin-Resource-Policy': 'same-origin' });
+    if (request.method !== 'GET') {
+      headers.set('Allow', 'GET');
+      return new Response(null, { status: 405, headers });
+    }
+    const userId = discord && await readDiscordUser(request, discord, sessionSecret);
+    if (!userId || !discord) return new Response(null, { status: 204, headers });
+    const profile = await getDiscordProfile(userId, discord);
+    return profile ? Response.json(profile, { headers }) : new Response(null, { status: 502, headers });
+  }
+
   if (url.pathname === DISCORD_LOGIN_PATH || url.pathname === DISCORD_CALLBACK_PATH) {
     if (request.method !== 'GET') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'GET' }) });
     const clearState = sessionCookie(DISCORD_STATE_COOKIE, '', 0, 'Lax');

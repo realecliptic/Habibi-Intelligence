@@ -19,8 +19,9 @@ The current development checkout meets the Stage 1 visual criteria. Sample conve
 
 | Feature | Status | Notes |
 |---|---|---|
-| Discord sign-in and logout | In Progress | Separate OAuth flow with a role check and an Intelligence-only session. Local checks use mocked Discord responses |
-| Discord configuration and real account verification | Blocked | Requires an approved Discord application and bot, the server and role IDs, approved Worker configuration, and test accounts with and without the role |
+| Discord sign-in and logout | Completed | Role-gated OAuth and Intelligence-only sessions are live. Sign-in and role denial were verified on the main domain. Logout passed local checks |
+| Discord configuration and real account verification | Completed | Production OAuth succeeded with **Habibi Intelligence Access**. A fresh sign-in after removing the role was denied |
+| Signed-in Discord profile | In Progress | The sidebar shows the signed-in user’s avatar, display name and username in the local build. Real account verification is pending |
 | Existing Habibi Account integration | Planned | Parent site uses Discord OAuth and host-only cookies. Investigate linking the verified Discord identity without sharing parent cookies, credentials or account records |
 | Raspberry Pi backend and Cloudflare Tunnel | Planned | Keep the public frontend and sign-in at the Worker. Define how the backend will verify requests from the Worker before connecting the Pi |
 | Database, conversation persistence and backups | Planned | Define an ownership model and verify a backup and restore before using real conversation data |
@@ -29,7 +30,7 @@ The current development checkout meets the Stage 1 visual criteria. Sample conve
 
 The shared PIN still unlocks the preview. It supplies no user identity. Discord sign-in uses an Intelligence-specific OAuth application and verifies the configured Discord guild, role ID and exact role name. It issues a signed, host-only session containing the Discord user ID. The site stores no Discord OAuth tokens. The role is checked at every Discord sign-in. An issued session lasts up to one hour.
 
-The next Stage 2 milestone is a verified identity that can create a private conversation and retrieve it after refreshing. See [Cloudflare deployment and Discord setup](CLOUDFLARE_DEPLOY.md) for the sign-in configuration and checks.
+The next Stage 2 milestone is for a verified Discord user to create a private conversation and retrieve it after refreshing. See [Cloudflare deployment and Discord setup](CLOUDFLARE_DEPLOY.md) for the sign-in configuration and checks.
 
 ## Stage 3 — Provider integrations, administration and launch
 

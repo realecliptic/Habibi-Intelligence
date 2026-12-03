@@ -3,7 +3,7 @@ import {
   ShieldCheck, Sparkles, Sun,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { models, type ThemePreference } from '../design';
+import { models, workspace, type ThemePreference } from '../design';
 import { LOGOUT_PATH } from '../access-routes';
 import { LEGAL_LINKS } from '../legal-links';
 
@@ -79,8 +79,8 @@ export function SettingsView({ themePreference, setThemePreference }: SettingsVi
           <section className="settings-section" id="account">
             <div className="setting-title"><div><h2>Account</h2><p>Your account profile and workspace details.</p></div></div>
             <div className="setting-row">
-              <span className="avatar large">H</span>
-              <div className="setting-row-copy"><strong>Habibi Land</strong><small>Personal workspace</small></div>
+              <img className="workspace-avatar" src={workspace.logo} alt="" width={36} height={36} />
+              <div className="setting-row-copy"><strong>{workspace.name}</strong><small>Personal workspace</small></div>
               <form className="logout-form" method="post" action={LOGOUT_PATH}><button type="submit">Log out</button></form>
             </div>
           </section>

@@ -1,5 +1,7 @@
 import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
 
+export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.jpg' };
+
 export type Model = 'Gemini' | 'ChatGPT' | 'Claude';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResponseMode = 'standard' | 'playful';

@@ -23,7 +23,6 @@
   --accent-fill-hover: #6528a8;
   --accent-wash: #7130ad1c;
   --brand: var(--accent);
-  --brand-wash: var(--accent-wash);
   --green: #377254;
   --warning: #9b6334;
   --shadow: 0 12px 30px #321b4a1f;
@@ -95,8 +94,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   --accent: #d4adff;
   --accent-fill: #8138cc;
   --accent-fill-hover: #8d41d8;
-  --brand: #d4adff;
-  --brand-wash: #ca9cff24;
   --green: #91c8a6;
   color-scheme: dark;
   z-index: 50;
@@ -198,10 +195,13 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .account-button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 47px; padding: 5px 7px; border-radius: 7px; text-align: left; transition: background .14s ease; }
 .account-button:hover { background: var(--surface-2); }
 .account-button > svg { flex: 0 0 auto; margin-left: auto; color: var(--muted); }
-.avatar { display: grid; flex: 0 0 33px; width: 33px; height: 33px; place-items: center; border-radius: 6px; background: var(--brand-wash); color: var(--brand); font-size: 13px; font-weight: 650; }
-.account-copy, .setting-row-copy { display: grid; min-width: 0; gap: 3px; }
-.account-copy strong, .setting-row-copy strong { overflow: hidden; color: var(--text-2); font-size: 12px; font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
-.account-copy small, .setting-row-copy small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.signed-in-profile { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 5px 7px 9px; }
+.profile-avatar { display: block; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.profile-avatar-fallback { display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); }
+.workspace-avatar { display: block; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 8px; object-fit: contain; }
+.profile-copy, .account-copy, .setting-row-copy { display: grid; min-width: 0; gap: 3px; }
+.profile-copy strong, .account-copy strong, .setting-row-copy strong { overflow: hidden; color: var(--text-2); font-size: 12px; font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
+.profile-copy small, .account-copy small, .setting-row-copy small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 
 .sidebar-collapsed .sidebar { flex-basis: 70px; width: 70px; padding-right: 10px; padding-left: 10px; }
 .sidebar-collapsed .brand-name,
@@ -212,6 +212,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .sidebar-collapsed .history-heading,
 .sidebar-collapsed .history-item span,
 .sidebar-collapsed .sidebar-footnote span,
+.sidebar-collapsed .profile-copy,
 .sidebar-collapsed .account-copy,
 .sidebar-collapsed .account-button > svg { display: none; }
 .sidebar-collapsed .sidebar-top { justify-content: space-between; margin-right: 0; margin-left: 0; }
@@ -221,7 +222,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .sidebar-collapsed .nav-item, .sidebar-collapsed .history-item { justify-content: center; padding: 0; }
 .sidebar-collapsed .history-list { margin-top: 20px; }
 .sidebar-collapsed .sidebar-footnote { justify-content: center; margin-right: 0; margin-left: 0; padding: 0; }
-.sidebar-collapsed .account-button { justify-content: center; padding: 5px 0; }
+.sidebar-collapsed .signed-in-profile, .sidebar-collapsed .account-button { justify-content: center; padding-inline: 0; }
 
 /* Main toolbar and provider selector */
 .main-panel { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
@@ -502,7 +503,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .dark-preview .preview-main i { background: #755b87; }
 .system-preview .preview-main { background: linear-gradient(110deg, #f8f5fc 54%, #15101d 54%); }
 .setting-row { display: flex; align-items: center; gap: 11px; min-height: 53px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-.avatar.large { flex-basis: 35px; width: 35px; height: 35px; }
 .logout-form { margin-left: auto; }
 .logout-form button { min-height: 44px; padding: 0 10px; border-radius: 7px; color: var(--accent); font-size: 13px; }
 .logout-form button:hover { background: var(--surface-2); }
