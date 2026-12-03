@@ -1,40 +1,40 @@
 # Habibi Intelligence project status
 
-Last updated: 3 December 2026
+Last updated 3 December 2026
 
-## Current stage
-
-**Stage 1 — Website design: In Progress**
-
-The independent Vite and React workspace is set up with a distinct Habibi identity and applies Apple HIG guidance without copying Apple UI: system typography, adaptive semantic color tokens, keyboard and touch support, clear hierarchy, and consistent Lucide controls. Light, dark, and system appearance are supported. Cloudflare Worker middleware now provides an edge access gate; production activation requires encrypted Worker secrets and a deployment of the Worker entry point. The app itself still has no application backend, database, provider SDK, or AI requests.
-
-## Stage 1 checklist
+## Stage 1 — Website design
 
 | Requirement | Status | Notes |
 |---|---|---|
-| Distinct visual identity and design tokens | Completed | System typography, evergreen interface accents, supplied Habibi Intelligence logo, adaptive light and dark palettes |
-| Main responsive application layout | Completed | Split navigation and work area, asymmetrical welcome layout, conversation view, grouped settings, mobile drawer |
-| Model selector | Completed | Gemini and ChatGPT marked Planned; Claude marked Coming soon and disabled |
-| Composer interactions | Completed | Multiline input, Enter to submit locally, Shift+Enter newline, attachment placeholder |
-| Conversation presentation | In Progress | Shared conversation components, Markdown rendering, sample previews, copy affordance, timestamps and code styling; no provider streaming |
-| Settings | Completed | Appearance, account, privacy, usage, providers, about; unfinished areas labeled |
-| Theme switching | Completed | Dark/light controls and saved device preference |
-| Live clock and response tone | Completed | Local HH:MM:SS clock and saved Standard/Playful preference; tone applies once a provider is connected |
-| Public passcode gate | In Progress | Shared edge gate and Cloudflare Worker entry point are implemented; production secrets and Worker deployment remain to be confirmed |
-| Responsive layouts | In Progress | Rendered and reviewed at 1440px, 820px and 390px widths across home, conversation, settings and mobile navigation; broader interaction signoff remains |
-| Navigation and controls | Completed | Main views, mobile drawer, sidebar collapse, provider menu, theme controls and Cmd/Ctrl+K new conversation |
+| Visual identity, layout and themes | Completed | Independent React and Vite workspace, purple branding, light, dark and system modes, and responsive sidebar |
+| Model selector | Completed | Official Gemini, ChatGPT and Claude logos in the selector and Settings. iPhone checks confirmed by the user. Gemini and ChatGPT remain Planned. Claude remains Coming Soon and unavailable |
+| Composer and conversation previews | Completed | Local drafting, Markdown and code examples, copy controls, timestamps, and labelled loading and failed-response previews |
+| Settings and public policies | Completed | Appearance, account and usage placeholders, provider availability, and links to privacy, terms and cookie policies |
+| Navigation and responsive verification | Completed | Checked at 1440, 820 and 390 pixels. The mobile drawer moves focus on opening, closes on Escape and restores focus |
+| Production passcode gate | Completed | Previously verified on the custom HTTPS domain. The deployed preview continues to use the passcode |
 
-## Stage 1 boundaries
+The current development checkout meets the Stage 1 visual criteria. Sample conversations and response states are demonstrations. They make no provider requests and store no chat history across refreshes. Open **Preview response: loading** or **Preview response: error** in the sidebar to inspect the two states.
 
-Submitting a draft message only displays an explanatory notice and keeps the message in the current browser view. It is not sent to an AI provider or persisted. History rows are sample previews, not saved user conversations. Account, usage and provider details are placeholders. The Cloudflare Worker edge gate is configured separately from the app; it becomes active on the public deployment after Worker secrets are set and the Worker entry point is deployed. See `CLOUDFLARE_DEPLOY.md`.
+## Stage 2 — Functionality and foundation
 
-## Next before Stage 2
+| Feature | Status | Notes |
+|---|---|---|
+| Discord sign-in and logout | In Progress | Separate OAuth flow with a role check and an Intelligence-only session. Local checks use mocked Discord responses |
+| Discord configuration and real account verification | Blocked | Requires an approved Discord application and bot, the server and role IDs, approved Worker configuration, and test accounts with and without the role |
+| Existing Habibi Account integration | Planned | Parent site uses Discord OAuth and host-only cookies. Investigate linking the verified Discord identity without sharing parent cookies, credentials or account records |
+| Raspberry Pi backend and Cloudflare Tunnel | Planned | Keep the public frontend and sign-in at the Worker. Define how the backend will verify requests from the Worker before connecting the Pi |
+| Database, conversation persistence and backups | Planned | Define an ownership model and verify a backup and restore before using real conversation data |
+| Provider abstraction, quotas and usage | Planned | Establish contracts and limits before enabling live providers |
+| Administrator permissions and data deletion | Planned | Separate administrator access from conversation ownership |
 
-- Finish keyboard, focus and interaction review across desktop, tablet and mobile sizes.
-- Finish the planned loading, streaming and error presentation for future provider responses.
-- Confirm the Stage 1 acceptance checklist before starting backend work.
+The shared PIN still unlocks the preview. It supplies no user identity. Discord sign-in uses an Intelligence-specific OAuth application and verifies the configured Discord guild, role ID and exact role name. It issues a signed, host-only session containing the Discord user ID. The site stores no Discord OAuth tokens. The role is checked at every Discord sign-in. An issued session lasts up to one hour.
 
-## Later stages
+The next Stage 2 milestone is a verified identity that can create a private conversation and retrieve it after refreshing. See [Cloudflare deployment and Discord setup](CLOUDFLARE_DEPLOY.md) for the sign-in configuration and checks.
 
-- **Stage 2 — Functionality and foundation:** Planned.
-- **Stage 3 — Provider integrations, administration and launch:** Planned.
+## Stage 3 — Provider integrations, administration and launch
+
+**Planned.** Gemini first, then OpenAI, followed by the UX and administration work, Claude preparation, and launch review.
+
+## Future features
+
+**Deferred.** Image and document uploads, voice, web search, custom instructions, conversation sharing and summaries, multiple-model collaboration, Habibi Land knowledge, advanced analytics and additional providers.

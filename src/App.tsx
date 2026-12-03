@@ -10,7 +10,7 @@ import {
   StatusToast,
   WelcomeView,
 } from './components';
-import { models, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
+import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -42,6 +42,24 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const mobileMenuRef = useRef<HTMLButtonElement>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const responsePreview = conversation === responsePreviews.loading ? 'loading'
+    : conversation === responsePreviews.error ? 'error' : undefined;
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const mobile = window.matchMedia('(max-width: 800px)');
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (!event.matches) setMobileOpen(false);
+    };
+    mobile.addEventListener('change', closeOnDesktop);
+    mobileCloseRef.current?.focus();
+    return () => {
+      mobile.removeEventListener('change', closeOnDesktop);
+      mobileMenuRef.current?.focus();
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -109,6 +127,10 @@ export default function App() {
     setConversation(title);
     setView('chat');
     setMobileOpen(false);
+    if (title === responsePreviews.loading || title === responsePreviews.error) {
+      setMessages([{ role: 'user', text: 'Help me plan a project.' }]);
+      return;
+    }
     setMessages([
       { role: 'user', text: title },
       {
@@ -124,6 +146,7 @@ export default function App() {
 
   function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (responsePreview === 'loading') return;
     const text = input.trim();
     if (!text) return;
     setConversation((current) => current ?? text.slice(0, 38));
@@ -170,6 +193,7 @@ export default function App() {
       submit={submit}
       onKeyDown={onKeyDown}
       inputRef={inputRef}
+      loading={responsePreview === 'loading'}
     />
   );
 
@@ -184,14 +208,15 @@ export default function App() {
         onOpenSettings={() => { setView('settings'); setMobileOpen(false); }}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
+        mobileCloseRef={mobileCloseRef}
         onSearch={() => setNotice('Conversation search will be available in a later stage.')}
       />
       {mobileOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
 
-      <main className="main-panel">
+      <main className="main-panel" inert={mobileOpen}>
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
+            <button ref={mobileMenuRef} className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
               <Menu size={19} />
             </button>
             <div className="breadcrumbs">
@@ -245,6 +270,7 @@ export default function App() {
             conversation={conversation}
             messages={messages}
             composer={composer}
+            responsePreview={responsePreview}
             copied={copied}
             copyMessage={copyMessage}
             onConversationOptions={() => setNotice('Conversation controls will be available in a later stage.')}

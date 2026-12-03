@@ -3,13 +3,14 @@ import { type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 
 type ComposerProps = {
   input: string;
+  loading: boolean;
   setInput: (value: string) => void;
   submit: (event?: FormEvent<HTMLFormElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, setInput, submit, onKeyDown, inputRef }: ComposerProps) {
+export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef }: ComposerProps) {
   function resize(element: HTMLTextAreaElement) {
     element.style.height = 'auto';
     element.style.height = `${Math.min(element.scrollHeight, 180)}px`;
@@ -31,7 +32,7 @@ export function Composer({ input, setInput, submit, onKeyDown, inputRef }: Compo
           <Plus size={16} /><span>Attach</span>
         </button>
         <div className="composer-hint">Shift + Enter for a new line</div>
-        <button className="send-button" type="submit" disabled={!input.trim()} aria-label="Send message" title="Send message">
+        <button className="send-button" type="submit" disabled={loading || !input.trim()} aria-label={loading ? "Response in progress" : "Send message"} title="Send message">
           <ArrowUp size={17} />
         </button>
       </div>

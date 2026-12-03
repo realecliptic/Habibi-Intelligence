@@ -1,21 +1,29 @@
 import ReactMarkdown from 'react-markdown';
 import { Copy, MoreHorizontal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Message } from '../design';
 
 type ConversationViewProps = {
   conversation: string | null;
   messages: Message[];
   composer: ReactNode;
+  responsePreview?: 'loading' | 'error';
   copied: boolean;
   copyMessage: (text: string) => void;
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, messages, composer, copied, copyMessage, onConversationOptions }: ConversationViewProps) {
+export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions }: ConversationViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scrollArea = scrollRef.current;
+    if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
+  }, [messages]);
+
   return (
     <section className="conversation-view" aria-label="Conversation">
-      <div className="conversation-scroll">
+      <div className="conversation-scroll" ref={scrollRef}>
         {conversation && (
           <div className="conversation-title">
             <span className="preview-label">Preview</span>
@@ -45,6 +53,17 @@ export function ConversationView({ conversation, messages, composer, copied, cop
               </div>
             </article>
           ))}
+          {responsePreview === 'loading' && (
+            <p className="response-status" role="status">
+              <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
+              Preparing a response… (preview)
+            </p>
+          )}
+          {responsePreview === 'error' && (
+            <p className="response-status response-error" role="alert">
+              A response could not be generated. This is an example of an error.
+            </p>
+          )}
         </div>
       </div>
       <div className="conversation-composer-wrap">

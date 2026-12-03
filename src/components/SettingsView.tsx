@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { models, type ThemePreference } from '../design';
+import { LOGOUT_PATH } from '../access-routes';
 import { LEGAL_LINKS } from '../legal-links';
 
 const settingsNavigation = [
@@ -80,7 +81,7 @@ export function SettingsView({ themePreference, setThemePreference }: SettingsVi
             <div className="setting-row">
               <span className="avatar large">H</span>
               <div className="setting-row-copy"><strong>Habibi Land</strong><small>Personal workspace</small></div>
-              <span className="coming-label">Coming later</span>
+              <form className="logout-form" method="post" action={LOGOUT_PATH}><button type="submit">Log out</button></form>
             </div>
           </section>
 
@@ -105,16 +106,13 @@ export function SettingsView({ themePreference, setThemePreference }: SettingsVi
 
           <section className="settings-section" id="providers">
             <div className="setting-title"><div><h2>Providers</h2><p>Services available in Habibi Intelligence.</p></div></div>
-            {models.map((model) => {
-              const ProviderIcon = model.icon;
-              return (
-                <div className="provider-row" key={model.name}>
-                  <span className={`provider-mark ${model.className}`}><ProviderIcon size={15} strokeWidth={1.8} /></span>
-                  <div className="setting-row-copy"><strong>{model.name}</strong><small>{model.vendor}</small></div>
-                  <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.status}</span>
-                </div>
-              );
-            })}
+            {models.map((model) => (
+              <div className="provider-row" key={model.name}>
+                <img className="provider-mark" src={model.logo} alt="" width={25} height={25} />
+                <span className="setting-row-copy"><strong>{model.name}</strong><small>{model.vendor}</small></span>
+                <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.status}</span>
+              </div>
+            ))}
           </section>
 
           <section className="settings-section about-section" id="about">

@@ -48,3 +48,25 @@ On Cloudflare Free, only one rate-limiting rule is available, and its counting a
 Open `https://intelligence.habibiland.org/` in a private browser window. It should show the passcode screen. A correct passcode opens the app. The Worker responds with **Workspace unavailable** if its secrets are missing; the ordinary app page means the Worker entry point or worker-first routing has not been deployed.
 
 The gate protects requests routed through this Worker. Keep any additional Worker routes attached to the same app only if they should share this gate.
+
+
+## 5. Enable optional Discord sign-in
+
+The Discord login uses authorization code with S256 PKCE and the `identify` scope. A separate bot reads a single member record and the configured role from the Habibi Land Discord server. It needs no role management permissions or privileged gateway intents. It checks the role ID and its exact case-sensitive name, **Habibi Intelligence Access**. A different role or server cannot grant Discord access.
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application for Habibi Intelligence. Under **OAuth2 → Redirects**, add exactly `https://intelligence.habibiland.org/__habibi/discord/callback`.
+2. Add the application’s bot to the Habibi Land Discord server. Use a dedicated bot without administrator permissions. Copy the application ID and the server ID. In the server’s **Roles** settings, copy the ID of **Habibi Intelligence Access**.
+3. In the Worker’s **Settings → Variables and secrets → Production**, add the following runtime bindings. Use the Cloudflare secret input for the bot token.
+
+| Binding | Type | Value |
+|---|---|---|
+| `DISCORD_CLIENT_ID` | Text | Discord application ID |
+| `DISCORD_GUILD_ID` | Text | Habibi Land Discord server ID |
+| `DISCORD_ACCESS_ROLE_ID` | Text | ID of the **Habibi Intelligence Access** role |
+| `DISCORD_BOT_TOKEN` | Secret | Token of the dedicated Intelligence bot |
+
+Keep non-secret bindings in the dashboard while `keep_vars` is enabled. Keep both existing PIN bindings. The Discord option is unavailable until the four Discord bindings are supplied. Worker invocation logs are disabled because OAuth callbacks contain transient codes in their URLs. Redacted application diagnostics can still be stored. Keep raw callback URLs and request headers out of any separate logging or export you configure.
+
+After an authorised deployment, open the site in a private browser window. Verify that an account with the role can sign in, refresh and log out. Verify that a member without the role sees the requirement and can still use the PIN. Check the privacy and cookie pages from the login screen. Discord checks the role at sign-in. Removing the role blocks new sign-ins. Existing Discord sessions expire within one hour.
+
+References: [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2), [Discord guild and role API](https://docs.discord.com/developers/resources/guild).

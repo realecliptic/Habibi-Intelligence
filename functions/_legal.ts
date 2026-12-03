@@ -13,7 +13,8 @@ const policies: Record<LegalLink['id'], string> = {
     <h2>What we process</h2>
     <ul>
       <li><strong>Workspace access.</strong> When you submit the shared passcode, the site checks it and issues a signed session cookie if it matches. The app’s login diagnostics record configuration checks without the passcode, signing key or session token.</li>
-      <li><strong>Technical information.</strong> Cloudflare hosts and protects the site. Delivering and securing requests involves information such as IP addresses, browser details and security signals. Worker logs can include request URLs, timestamps, response status and errors.</li>
+      <li><strong>Discord sign-in.</strong> If you choose Discord sign-in when it is available, we check your Discord user ID and whether you hold the Habibi Intelligence Access role in the Habibi Land Discord server. Your Discord ID is included in a signed workspace session cookie for up to one hour. The app uses Discord’s authorization response to check your identity and discards the OAuth tokens after the check. See <a href="https://discord.com/privacy">Discord’s privacy policy</a> for its handling of your account information.</li>
+      <li><strong>Technical information.</strong> Cloudflare hosts and protects the site. Delivering and securing requests involves information such as IP addresses, browser details and security signals. The app records limited diagnostics to help us investigate errors. Authorization codes, Discord credentials and the PIN are excluded from the app’s diagnostics.</li>
       <li><strong>Messages and preferences.</strong> Messages you enter in the current preview stay in the open page’s memory and are cleared on reload. The app has no active AI provider connection. Your browser keeps your appearance and response-tone preferences locally until you clear site data.</li>
       <li><strong>Support correspondence.</strong> If you email us, we use your email address and what you share to respond and handle the issue.</li>
     </ul>
@@ -23,7 +24,7 @@ const policies: Record<LegalLink['id'], string> = {
 
     <h2>Who handles it and how long it stays</h2>
     <p>Cloudflare processes traffic and stores Worker logs for the site. Its network and storage can involve processing outside your country. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a> for details about its handling of information and international transfers.</p>
-    <p>The workspace session expires after 12 hours. <a href="https://developers.cloudflare.com/workers/observability/logs/workers-logs/#limits">Cloudflare Workers Logs</a> retain records for up to seven days. We keep support correspondence for as long as needed to resolve the issue and handle any follow-up, or longer if required by law.</p>
+    <p>Passcode sessions expire after 12 hours. Discord sessions expire after one hour. <a href="https://developers.cloudflare.com/workers/observability/logs/workers-logs/#limits">Cloudflare Workers Logs</a> retain records for up to seven days. We keep support correspondence for as long as needed to resolve the issue and handle any follow-up, or longer if required by law.</p>
 
     <h2>Your choices and rights</h2>
     <p>You can clear the session and preferences in your browser settings. The <a href="/legal/cookies">Cookie Policy</a> explains how that affects access.</p>
@@ -31,7 +32,7 @@ const policies: Record<LegalLink['id'], string> = {
     <p>For privacy questions or requests, contact ${contact}. In the UK, you can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>.</p>
   `,
   terms: `
-    <p>These terms apply to Habibi Intelligence at intelligence.habibiland.org, a workspace currently available as a passcode-protected preview.</p>
+    <p>These terms apply to Habibi Intelligence at intelligence.habibiland.org, a workspace currently available as a private preview. You can use the workspace passcode or, when enabled, sign in with a Discord account that has the Habibi Intelligence Access role.</p>
 
     <h2>Access to the workspace</h2>
     <p>Use the workspace only if you have permission to access it. Keep the passcode private and get permission from the site team before sharing it with anyone else. If you think someone has gained access without permission, tell us at ${contact}.</p>
@@ -58,7 +59,8 @@ const policies: Record<LegalLink['id'], string> = {
     <p>Habibi Intelligence uses a session cookie to keep the workspace unlocked when you refresh the page. Your browser can also remember a few settings you choose in the workspace.</p>
 
     <h2>Staying signed in</h2>
-    <p>Today, unlocking the workspace with its shared passcode sets a cookie named <code>hi_session</code> for up to 12 hours. It holds a signed session token so the site can recognise an active session and keep you signed in when you refresh or move between pages.</p>
+    <p>Unlocking the workspace with its shared passcode sets a cookie named <code>hi_session</code> for up to 12 hours. It holds a signed session token so the site can recognise an active session and keep you signed in when you refresh or move between pages.</p>
+    <p>When Discord sign-in is enabled, <code>__Host-hi-discord-state</code> connects the sign-in attempt to your browser for up to 10 minutes. Successful sign-in sets <code>__Host-hi-discord-session</code> for one hour. It holds a signed token containing your Discord ID and expiry to keep you signed in when you refresh. Your Discord password stays with Discord.</p>
     <p>Habibi Account and Google Account sign-in are currently unavailable on Habibi Intelligence. When either option becomes available and you use it, we’ll use a session cookie to remember that you’re signed in so you don’t have to log in again every time you refresh. The cookie will save your sign-in state. Your account password stays with your sign-in provider. We’ll update this policy with the names and expiry times of any new cookies when those options launch.</p>
 
     <h2>Browser settings and security cookies</h2>
@@ -69,7 +71,7 @@ const policies: Record<LegalLink['id'], string> = {
     <p>The workspace app uses browser storage for sign-in and preferences. It sets no advertising or analytics cookies.</p>
 
     <h2>Managing cookies</h2>
-    <p>Clear site data for intelligence.habibiland.org in your browser to end your workspace session and reset stored preferences. If you block the session cookie, you may be asked for the passcode again when you refresh or open another page.</p>
+    <p>Log out in workspace settings to end your session on this browser. Clearing site data for intelligence.habibiland.org also resets stored preferences. If you block the session cookie, you may be asked for the passcode again when you refresh or open another page.</p>
     <p>See the <a href="/legal/privacy">Privacy Policy</a> for more about how we handle your information. Questions about cookies can go to ${contact}.</p>
   `,
 };

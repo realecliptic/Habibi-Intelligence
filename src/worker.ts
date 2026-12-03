@@ -1,6 +1,7 @@
+import type { DiscordEnvironment } from '../functions/_discord';
 import { onRequest } from '../functions/_middleware';
 
-interface WorkerEnvironment {
+interface WorkerEnvironment extends DiscordEnvironment {
   PASSCODE?: string;
   SESSION_SECRET?: string;
   ASSETS: {

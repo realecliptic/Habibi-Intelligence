@@ -2,6 +2,7 @@ import {
   MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2,
   ShieldCheck, X,
 } from 'lucide-react';
+import type { RefObject } from 'react';
 import { seedHistory, type View } from '../design';
 
 type SidebarProps = {
@@ -13,12 +14,13 @@ type SidebarProps = {
   onOpenSettings: () => void;
   onToggleCollapsed: () => void;
   onCloseMobile: () => void;
+  mobileCloseRef: RefObject<HTMLButtonElement | null>;
   onSearch: () => void;
 };
 
 export function Sidebar({
   view, conversation, collapsed, onNewConversation, onOpenPreview,
-  onOpenSettings, onToggleCollapsed, onCloseMobile, onSearch,
+  onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
@@ -30,7 +32,7 @@ export function Sidebar({
         <button className="icon-button collapse-button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggleCollapsed}>
           {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
-        <button className="icon-button mobile-close" aria-label="Close menu" onClick={onCloseMobile}><X size={18} /></button>
+        <button ref={mobileCloseRef} className="icon-button mobile-close" aria-label="Close menu" onClick={onCloseMobile}><X size={18} /></button>
       </div>
 
       <button className="new-chat" onClick={onNewConversation} title="New conversation">

@@ -1,7 +1,13 @@
+import { LOGOUT_PATH } from '../src/access-routes';
+import {
+  DISCORD_ACCESS_ROLE, DISCORD_CALLBACK_PATH, DISCORD_LOGIN_PATH, DISCORD_SESSION_COOKIE, DISCORD_STATE_COOKIE,
+  discordConfig, finishDiscordLogin, readDiscordUser, startDiscordLogin, type DiscordEnvironment,
+} from './_discord';
+import { epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } from './_session';
 import { LEGAL_LINKS } from '../src/legal-links';
 import { renderLegalLinks, renderLegalPage } from './_legal';
 
-interface AuthEnvironment {
+interface AuthEnvironment extends DiscordEnvironment {
   PASSCODE?: string;
   SESSION_SECRET?: string;
 }
@@ -20,6 +26,7 @@ const PUBLIC_LOGIN_ASSETS = new Set([
   '/habibi-intelligence-mark.svg',
 ]);
 const SESSION_COOKIE = 'hi_session';
+const PIN_SESSION_PURPOSE = 'habibi-session-v1';
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 12;
 const textEncoder = new TextEncoder();
 
@@ -54,15 +61,21 @@ function safeReturnPath(value: string | null, requestUrl: string) {
   try {
     const base = new URL(requestUrl);
     const destination = new URL(value, base);
-    return destination.origin === base.origin ? `${destination.pathname}${destination.search}${destination.hash}` : '/';
+    return destination.origin === base.origin && !destination.pathname.startsWith('//')
+      ? `${destination.pathname}${destination.search}${destination.hash}` : '/';
   } catch {
     return '/';
   }
 }
 
-function loginPage(returnTo: string, invalid = false) {
+function loginPage(returnTo: string, { invalid = false, discordEnabled = false, discordStatus = '' } = {}) {
   const safePath = escapeHtml(returnTo);
   const error = invalid ? '<p id="passcode-error" class="error" role="alert">That passcode could not be verified. Try again.</p>' : '';
+  const discordError = discordStatus === 'role-required'
+    ? `Discord sign-in requires the ${DISCORD_ACCESS_ROLE} role. You can still use the passcode.`
+    : discordStatus === 'unavailable'
+      ? 'Discord sign-in is temporarily unavailable. Try again or use the passcode.'
+      : discordStatus === 'failed' ? 'Discord sign-in didn’t finish. Try again or use the passcode.' : '';
   return htmlResponse(`<!doctype html>
 <html lang="en">
   <head>
@@ -233,7 +246,7 @@ function loginPage(returnTo: string, invalid = false) {
         font-size: 16px;
         letter-spacing: .12em;
       }
-      input:focus-visible, button:focus-visible {
+      input:focus-visible, button:focus-visible, .discord-login:focus-visible {
         outline: 2px solid #d9b8ff;
         outline-offset: 3px;
       }
@@ -253,6 +266,21 @@ function loginPage(returnTo: string, invalid = false) {
         transition: filter .2s ease, box-shadow .2s ease;
       }
       button:hover { filter: brightness(1.12); box-shadow: 0 7px 28px #a556f45e; }
+      .discord-login {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        margin-top: 12px;
+        border: 1px solid #8b75a2;
+        border-radius: 12px;
+        color: #faf7ff;
+        font-size: 14px;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      a.discord-login:hover { background: #392550; }
+      .discord-login[aria-disabled="true"] { color: #c5b0d7; }
       .legal-links {
         display: flex;
         flex-wrap: wrap;
@@ -290,14 +318,18 @@ function loginPage(returnTo: string, invalid = false) {
       <div class="access">
         <div class="brand"><img src="/habibi-intelligence-logo.png" width="42" height="42" alt="">habibi intelligence</div>
         <h1>Welcome back</h1>
-        <p class="intro">Enter the workspace passcode to continue.</p>
+        <p class="intro">${discordEnabled ? 'Use Discord or enter the workspace passcode.' : 'Enter the workspace passcode to continue.'}</p>
         <form action="${LOGIN_PATH}" method="post">
           <input type="hidden" name="returnTo" value="${safePath}">
           <label for="passcode">Passcode</label>
-          <input id="passcode" name="passcode" type="password" inputmode="numeric" autocomplete="current-password" required autofocus${invalid ? ' aria-invalid="true" aria-describedby="passcode-error"' : ''}>
+          <input id="passcode" name="passcode" type="password" inputmode="numeric" autocomplete="current-password" required${(!discordEnabled || invalid) ? ' autofocus' : ''}${invalid ? ' aria-invalid="true" aria-describedby="passcode-error"' : ''}>
           <button type="submit">Unlock workspace <span aria-hidden="true">→</span></button>
           ${error}
         </form>
+        ${discordEnabled
+          ? `<a class="discord-login" href="${DISCORD_LOGIN_PATH}">Log in with Discord</a>`
+          : '<span class="discord-login" role="button" aria-disabled="true">Log in with Discord · unavailable</span>'}
+        ${discordError ? `<p class="error" role="alert">${discordError}</p>` : ''}
         ${renderLegalLinks()}
       </div>
     </main>
@@ -305,48 +337,10 @@ function loginPage(returnTo: string, invalid = false) {
 </html>`, invalid ? 401 : 200);
 }
 
-function base64Url(bytes: Uint8Array) {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
-}
-
-function fromBase64Url(value: string) {
-  const normalized = value.replaceAll('-', '+').replaceAll('_', '/');
-  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-async function hmacKey(secret: string) {
-  return crypto.subtle.importKey('raw', textEncoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
-}
-
-async function createSessionToken(secret: string) {
-  const expiresAt = String(Math.floor(Date.now() / 1000) + SESSION_LIFETIME_SECONDS);
-  const key = await hmacKey(secret);
-  const signature = await crypto.subtle.sign('HMAC', key, textEncoder.encode(`habibi-session-v1:${expiresAt}`));
-  return `${expiresAt}.${base64Url(new Uint8Array(signature))}`;
-}
-
-async function hasValidSession(request: Request, secret: string) {
-  const cookies = request.headers.get('Cookie')?.split(';') ?? [];
-  const token = cookies.map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1);
-  if (!token) return false;
-
-  const [expiresAt, signature, extra] = token.split('.');
-  if (extra !== undefined || !/^\d{10,12}$/u.test(expiresAt ?? '') || !signature) return false;
-  if (Number(expiresAt) <= Math.floor(Date.now() / 1000)) return false;
-
-  try {
-    return await crypto.subtle.verify(
-      'HMAC',
-      await hmacKey(secret),
-      fromBase64Url(signature),
-      textEncoder.encode(`habibi-session-v1:${expiresAt}`),
-    );
-  } catch {
-    return false;
-  }
+function redirect(location: string, ...cookies: string[]) {
+  const headers = responseHeaders({ Location: location });
+  for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+  return new Response(null, { status: 303, headers });
 }
 
 async function matchesPasscode(attempt: string, expected: string) {
@@ -395,6 +389,32 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return unavailableResponse();
   }
 
+  const discord = discordConfig(env);
+  const discordEnabled = Boolean(discord);
+  if (url.pathname === DISCORD_LOGIN_PATH || url.pathname === DISCORD_CALLBACK_PATH) {
+    if (request.method !== 'GET') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'GET' }) });
+    const clearState = sessionCookie(DISCORD_STATE_COOKIE, '', 0, 'Lax');
+    if (!discord) return redirect('/?discord=unavailable', clearState);
+    if (url.pathname === DISCORD_LOGIN_PATH) {
+      const { location, cookie } = await startDiscordLogin(url, discord, sessionSecret);
+      return redirect(location, cookie);
+    }
+    const result = await finishDiscordLogin(request, url, discord, sessionSecret);
+    return result.status === 'ok'
+      ? redirect('/', clearState, result.cookie)
+      : redirect(`/?discord=${result.status}`, clearState);
+  }
+
+  if (url.pathname === LOGOUT_PATH) {
+    if (request.method !== 'POST') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'POST' }) });
+    if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403, headers: responseHeaders() });
+    return redirect('/',
+      sessionCookie(SESSION_COOKIE, '', 0, 'Strict'),
+      sessionCookie(DISCORD_SESSION_COOKIE, '', 0, 'Lax'),
+      sessionCookie(DISCORD_STATE_COOKIE, '', 0, 'Lax'),
+    );
+  }
+
   if (url.pathname === LOGIN_PATH) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'POST' }) });
     const contentType = request.headers.get('Content-Type') ?? '';
@@ -411,24 +431,19 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     const entered = form.get('passcode');
     const returnTo = safeReturnPath(typeof form.get('returnTo') === 'string' ? form.get('returnTo') as string : null, request.url);
     if (typeof entered !== 'string' || !(await matchesPasscode(entered, passcode))) {
-      return loginPage(returnTo, true);
+      return loginPage(returnTo, { invalid: true, discordEnabled });
     }
 
-    const token = await createSessionToken(sessionSecret);
-    return new Response(null, {
-      status: 303,
-      headers: responseHeaders({
-        Location: returnTo,
-        'Set-Cookie': `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_LIFETIME_SECONDS}; HttpOnly; Secure; SameSite=Strict`,
-      }),
-    });
+    const token = await seal(sessionSecret, PIN_SESSION_PURPOSE, String(epochSeconds() + SESSION_LIFETIME_SECONDS));
+    return redirect(returnTo, sessionCookie(SESSION_COOKIE, token, SESSION_LIFETIME_SECONDS, 'Strict'));
   }
 
-  if (await hasValidSession(request, sessionSecret)) return context.next();
+  const pinExpiry = await unseal(sessionSecret, PIN_SESSION_PURPOSE, readCookie(request, SESSION_COOKIE));
+  if (isUnexpired(pinExpiry) || (discord && await readDiscordUser(request, discord, sessionSecret))) return context.next();
 
   if (PUBLIC_LOGIN_ASSETS.has(url.pathname)) return context.next();
 
   const acceptsHtml = (request.headers.get('Accept') ?? '').includes('text/html');
   const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : '/';
-  return loginPage(returnTo, false);
+  return loginPage(returnTo, { discordEnabled, discordStatus: url.pathname === '/' ? url.searchParams.get('discord') ?? '' : '' });
 }

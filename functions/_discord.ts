@@ -1,0 +1,125 @@
+import { base64Url, epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } from './_session';
+
+export interface DiscordEnvironment {
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_GUILD_ID?: string;
+  DISCORD_ACCESS_ROLE_ID?: string;
+  DISCORD_BOT_TOKEN?: string;
+}
+
+export const DISCORD_LOGIN_PATH = '/__habibi/discord';
+export const DISCORD_CALLBACK_PATH = `${DISCORD_LOGIN_PATH}/callback`;
+export const DISCORD_ACCESS_ROLE = 'Habibi Intelligence Access';
+export const DISCORD_SESSION_COOKIE = '__Host-hi-discord-session';
+export const DISCORD_STATE_COOKIE = '__Host-hi-discord-state';
+
+const API = 'https://discord.com/api/v10';
+const STATE_AGE = 600;
+const SESSION_AGE = 3600;
+const snowflake = /^[1-9]\d{16,19}$/u;
+const randomValue = /^[A-Za-z0-9_-]{43}$/u;
+
+type Config = ReturnType<typeof discordConfig>;
+type CallbackResult =
+  | { status: 'ok'; cookie: string }
+  | { status: 'failed' | 'role-required' | 'unavailable' };
+
+export function discordConfig(env: DiscordEnvironment) {
+  const clientId = env.DISCORD_CLIENT_ID ?? '';
+  const guildId = env.DISCORD_GUILD_ID ?? '';
+  const roleId = env.DISCORD_ACCESS_ROLE_ID ?? '';
+  const botToken = env.DISCORD_BOT_TOKEN;
+  if (![clientId, guildId, roleId].every((id) => snowflake.test(id)) || roleId === guildId || !botToken) return undefined;
+
+  return {
+    clientId, guildId, roleId, botToken,
+    sessionPurpose: `habibi-discord-v1:${clientId}:${guildId}:${roleId}`,
+    statePurpose: `habibi-discord-state-v1:${clientId}:${guildId}:${roleId}`,
+  };
+}
+
+function callbackUrl(url: URL) {
+  return new URL(DISCORD_CALLBACK_PATH, url.origin).href;
+}
+
+export async function startDiscordLogin(url: URL, config: NonNullable<Config>, secret: string) {
+  const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const token = await seal(secret, config.statePurpose, `${epochSeconds() + STATE_AGE}.${state}.${verifier}`);
+  const authorize = new URL('https://discord.com/oauth2/authorize');
+  authorize.search = new URLSearchParams({
+    client_id: config.clientId,
+    response_type: 'code',
+    redirect_uri: callbackUrl(url),
+    scope: 'identify',
+    state,
+    code_challenge: base64Url(new Uint8Array(challenge)),
+    code_challenge_method: 'S256',
+  }).toString();
+
+  return { location: authorize.href, cookie: sessionCookie(DISCORD_STATE_COOKIE, token, STATE_AGE, 'Lax') };
+}
+
+function discordFetch(path: string, init: RequestInit) {
+  return fetch(API + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(5000) });
+}
+
+export async function finishDiscordLogin(request: Request, url: URL, config: NonNullable<Config>, secret: string): Promise<CallbackResult> {
+  const stateData = await unseal(secret, config.statePurpose, readCookie(request, DISCORD_STATE_COOKIE));
+  const [expiresAt, state, verifier] = stateData?.split('.') ?? [];
+  const code = url.searchParams.get('code');
+  const issuer = url.searchParams.get('iss');
+  if (
+    !isUnexpired(expiresAt) || !randomValue.test(state ?? '') || !randomValue.test(verifier ?? '') ||
+    state !== url.searchParams.get('state') || !code || code.length > 256 ||
+    url.searchParams.has('error') || (issuer && issuer !== 'https://discord.com')
+  ) return { status: 'failed' };
+
+  try {
+    const exchange = await discordFetch('/oauth2/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: config.clientId,
+        redirect_uri: callbackUrl(url),
+        code,
+        code_verifier: verifier,
+      }),
+    });
+    if (!exchange.ok) return { status: exchange.status === 400 ? 'failed' : 'unavailable' };
+    const { access_token: token } = await exchange.json() as { access_token?: unknown };
+    if (typeof token !== 'string' || !token) return { status: 'unavailable' };
+
+    const account = await discordFetch('/users/@me', { headers: { Authorization: `Bearer ${token}` } });
+    if (!account.ok) return { status: 'unavailable' };
+    const { id } = await account.json() as { id?: unknown };
+    if (typeof id !== 'string' || !snowflake.test(id)) return { status: 'unavailable' };
+
+    const guild = `/guilds/${config.guildId}`;
+    const headers = { Authorization: `Bot ${config.botToken}` };
+    const [member, role] = await Promise.all([
+      discordFetch(`${guild}/members/${id}`, { headers }),
+      discordFetch(`${guild}/roles/${config.roleId}`, { headers }),
+    ]);
+    if (!role.ok) return { status: 'unavailable' };
+    if (member.status === 404) return { status: 'role-required' };
+    if (!member.ok) return { status: 'unavailable' };
+    const roleData = await role.json() as { id?: unknown; name?: unknown };
+    if (roleData.id !== config.roleId || roleData.name !== DISCORD_ACCESS_ROLE) return { status: 'unavailable' };
+    const membership = await member.json() as { roles?: unknown; pending?: unknown };
+    if (!Array.isArray(membership.roles)) return { status: 'unavailable' };
+    if (membership.pending || !membership.roles.includes(config.roleId)) return { status: 'role-required' };
+
+    const session = await seal(secret, config.sessionPurpose, `${epochSeconds() + SESSION_AGE}.${id}`);
+    return { status: 'ok', cookie: sessionCookie(DISCORD_SESSION_COOKIE, session, SESSION_AGE, 'Lax') };
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
+export async function readDiscordUser(request: Request, config: NonNullable<Config>, secret: string) {
+  const session = await unseal(secret, config.sessionPurpose, readCookie(request, DISCORD_SESSION_COOKIE));
+  const [expiresAt, userId] = session?.split('.') ?? [];
+  return isUnexpired(expiresAt) && snowflake.test(userId ?? '') ? userId : undefined;
+}

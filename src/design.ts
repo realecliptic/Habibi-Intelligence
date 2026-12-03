@@ -1,4 +1,4 @@
-import { Bot, BookOpen, CalendarDays, Compass, MessageCircle, PenLine, Sparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
 
 export type Model = 'Gemini' | 'ChatGPT' | 'Claude';
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -10,14 +10,13 @@ export type ModelInfo = {
   name: Model;
   vendor: string;
   status: string;
-  icon: LucideIcon;
-  className: string;
+  logo: string;
 };
 
 export const models: ModelInfo[] = [
-  { name: 'Gemini', vendor: 'Google', status: 'Planned', icon: Sparkles, className: 'gemini' },
-  { name: 'ChatGPT', vendor: 'OpenAI', status: 'Planned', icon: Bot, className: 'openai' },
-  { name: 'Claude', vendor: 'Anthropic', status: 'Coming soon', icon: MessageCircle, className: 'claude' },
+  { name: 'Gemini', vendor: 'Google', status: 'Planned', logo: '/providers/gemini.png' },
+  { name: 'ChatGPT', vendor: 'OpenAI', status: 'Planned', logo: '/providers/chatgpt.svg' },
+  { name: 'Claude', vendor: 'Anthropic', status: 'Coming soon', logo: '/providers/claude.svg' },
 ];
 
 export const suggestions = [
@@ -27,9 +26,16 @@ export const suggestions = [
   { icon: CalendarDays, title: 'Plan something', prompt: 'Help me make a plan for the week ahead' },
 ];
 
+export const responsePreviews = {
+  loading: 'Preview response: loading',
+  error: 'Preview response: error',
+} as const;
+
 export const seedHistory = [
   'A better weekly routine',
   'Understanding compound interest',
   'A small JavaScript example',
   'How does a solar panel work?',
+  responsePreviews.loading,
+  responsePreviews.error,
 ];
