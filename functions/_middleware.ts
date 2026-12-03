@@ -85,7 +85,9 @@ function loginPage(returnTo: string, { invalid = false, discordEnabled = false, 
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#10091c">
-    <link rel="icon" type="image/png" href="/habibi-intelligence-logo.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=hi-purple">
+    <link rel="icon" type="image/png" sizes="256x256" href="/habibi-intelligence-logo.png?v=hi-purple">
+    <link rel="apple-touch-icon" href="/habibi-intelligence-logo.png?v=hi-purple">
     <title>Unlock Habibi Intelligence</title>
     <style>
       :root {
@@ -376,6 +378,10 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return htmlResponse(renderLegalPage(policy));
   }
 
+  if ((request.method === 'GET' || request.method === 'HEAD') && PUBLIC_LOGIN_ASSETS.has(url.pathname)) {
+    return context.next();
+  }
+
   const passcode = env.PASSCODE;
   const sessionSecret = env.SESSION_SECRET;
   const passcodeConfigured = Boolean(passcode);
@@ -455,8 +461,6 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   const pinExpiry = await unseal(sessionSecret, PIN_SESSION_PURPOSE, readCookie(request, SESSION_COOKIE));
   if (isUnexpired(pinExpiry) || (discord && await readDiscordUser(request, discord, sessionSecret))) return context.next();
-
-  if (PUBLIC_LOGIN_ASSETS.has(url.pathname)) return context.next();
 
   const acceptsHtml = (request.headers.get('Accept') ?? '').includes('text/html');
   const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : '/';

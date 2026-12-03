@@ -90,6 +90,9 @@ export function renderLegalPage({ id, title }: LegalLink) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#10091c">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=hi-purple">
+    <link rel="icon" type="image/png" sizes="256x256" href="/habibi-intelligence-logo.png?v=hi-purple">
+    <link rel="apple-touch-icon" href="/habibi-intelligence-logo.png?v=hi-purple">
     <title>${title} · Habibi Intelligence</title>
     <style>
       :root { color-scheme: dark; background: #10091c; color: #faf7ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
