@@ -1,4 +1,4 @@
-import { ArrowRight, CircleHelp } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { RefObject, ReactNode } from 'react';
 import { suggestions } from '../design';
 
@@ -12,11 +12,16 @@ export function WelcomeView({ composer, setInput, inputRef }: WelcomeViewProps) 
   return (
     <section className="welcome-view" aria-label="Welcome">
       <div className="welcome-content">
-        <div className="welcome-intro">
-          <div className="eyebrow">Your conversation workspace</div>
-          <h1>What would you like to work through?</h1>
-          <p className="welcome-subtitle">A thoughtful home for the AI tools you use. Ask, explore, and make something of an idea.</p>
-          <div className="preview-status"><span className="status-dot" /><span>Early preview</span><span className="status-divider" /><span>AI providers are not connected yet</span></div>
+        <div className="welcome-hero">
+          <div className="welcome-intro">
+            <h1>What would you like<br className="welcome-break" /> to work through?</h1>
+            <p className="welcome-subtitle">Ask a question or start with one of the prompts below.</p>
+            <p className="preview-status"><span className="status-dot" />Preview · AI providers aren’t connected yet</p>
+          </div>
+          <div className="welcome-artwork" aria-hidden="true">
+            <div className="welcome-orbit"><span /></div>
+            <img src="/habibi-intelligence-mark.png" width="168" height="157" alt="" />
+          </div>
         </div>
 
         <div className="starter-list">
@@ -33,12 +38,11 @@ export function WelcomeView({ composer, setInput, inputRef }: WelcomeViewProps) 
               );
             })}
           </div>
-          <div className="starter-note"><CircleHelp size={14} /><span>Choose a starting point, then make it your own.</span></div>
         </div>
-      </div>
-      <div className="welcome-compose">
-        {composer}
-        <div className="disclaimer">Habibi Intelligence can make mistakes. Verify important information.</div>
+        <div className="welcome-compose">
+          {composer}
+          <div className="disclaimer">Habibi Intelligence can make mistakes. Verify important information.</div>
+        </div>
       </div>
     </section>
   );

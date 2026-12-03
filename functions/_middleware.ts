@@ -1,3 +1,6 @@
+import { LEGAL_LINKS } from '../src/legal-links';
+import { renderLegalLinks, renderLegalPage } from './_legal';
+
 interface AuthEnvironment {
   PASSCODE?: string;
   SESSION_SECRET?: string;
@@ -10,6 +13,12 @@ interface PagesContext {
 }
 
 const LOGIN_PATH = '/__habibi/login';
+const PUBLIC_LOGIN_ASSETS = new Set([
+  '/favicon.ico',
+  '/habibi-intelligence-logo.png',
+  '/habibi-intelligence-mark.png',
+  '/habibi-intelligence-mark.svg',
+]);
 const SESSION_COOKIE = 'hi_session';
 const SESSION_LIFETIME_SECONDS = 60 * 60 * 12;
 const textEncoder = new TextEncoder();
@@ -53,46 +62,244 @@ function safeReturnPath(value: string | null, requestUrl: string) {
 
 function loginPage(returnTo: string, invalid = false) {
   const safePath = escapeHtml(returnTo);
-  const error = invalid ? '<p class="error" role="alert">That passcode could not be verified. Try again.</p>' : '';
+  const error = invalid ? '<p id="passcode-error" class="error" role="alert">That passcode could not be verified. Try again.</p>' : '';
   return htmlResponse(`<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light dark">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#10091c">
+    <link rel="icon" type="image/png" href="/habibi-intelligence-logo.png">
     <title>Unlock Habibi Intelligence</title>
     <style>
-      :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; --bg: #f5f7f4; --surface: #fcfdfb; --line: #d2ddd6; --text: #202b27; --muted: #596e64; --accent: #246858; --accent-on: #fff; --error: #a64232; }
-      @media (prefers-color-scheme: dark) { :root { --bg: #141c19; --surface: #1b2521; --line: #394940; --text: #f1f4f0; --muted: #b2c0b7; --accent: #91cbb3; --accent-on: #17231e; --error: #ffb5a6; } }
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        background: #10091c;
+        color: #faf7ff;
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
+      }
       * { box-sizing: border-box; }
-      body { display: grid; min-height: 100vh; margin: 0; padding: 24px; place-items: center; background: var(--bg); color: var(--text); }
-      main { width: min(100%, 380px); padding: 32px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-      .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 30px; }
-      .brand img { width: 42px; height: 42px; border-radius: 7px; object-fit: cover; }
-      .brand strong { font-size: 14px; font-weight: 650; letter-spacing: -.02em; }
-      h1 { margin: 0 0 8px; font-size: 25px; font-weight: 620; letter-spacing: -.04em; }
-      .intro { margin: 0 0 24px; color: var(--muted); font-size: 14px; line-height: 1.55; }
-      label { display: block; margin-bottom: 7px; font-size: 12px; font-weight: 600; }
-      input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; letter-spacing: .08em; }
-      input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-      button { width: 100%; min-height: 44px; margin-top: 13px; padding: 0 14px; border: 0; border-radius: 7px; background: var(--accent); color: var(--accent-on); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-      button:hover { filter: brightness(.96); }
-      .error { margin: 12px 0 0; color: var(--error); font-size: 13px; line-height: 1.45; }
-      @media (max-width: 420px) { main { padding: 25px 21px; } }
+      body {
+        min-height: 100vh;
+        min-height: 100svh;
+        margin: 0;
+        padding: clamp(16px, 5vw, 72px);
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(ellipse at 9% 12%, #361b59 0%, transparent 48%),
+          radial-gradient(ellipse at 92% 90%, #29133e 0%, transparent 43%),
+          #10091c;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        width: min(100%, 1000px);
+        min-height: 530px;
+        overflow: hidden;
+        border: 1px solid #e3caff35;
+        border-radius: 28px;
+        background: #1a1128;
+        box-shadow: 0 32px 100px #08041190, 0 0 55px #8c3cd71c;
+      }
+      .artwork {
+        position: relative;
+        isolation: isolate;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-inline-end: 1px solid #e3caff29;
+        background:
+          radial-gradient(ellipse at 50% 47%, #5e2e95 0%, #2a1647 50%, #180f2b 85%);
+      }
+      .artwork::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: radial-gradient(circle, #e7d4ff52 1px, transparent 1.5px) 0 0 / 23px 23px;
+        mask-image: radial-gradient(ellipse, #000 15%, transparent 78%);
+      }
+      .artwork::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background:
+          radial-gradient(circle at 17% 20%, #f0ddff 0 1px, transparent 3px),
+          radial-gradient(circle at 82% 29%, #dbb8ff 0 1px, transparent 3px),
+          radial-gradient(circle at 14% 70%, #b176e7 0 1px, transparent 3px),
+          radial-gradient(circle at 76% 83%, #f0ddff 0 1px, transparent 3px),
+          linear-gradient(138deg, transparent 40%, #ca9cff17 49%, #e3b4ff30 50%, transparent 57%);
+      }
+      .orbit {
+        grid-area: 1 / 1;
+        position: relative;
+        width: 79%;
+        max-width: 390px;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        border: 1px solid #d5a9ff35;
+        box-shadow: 0 0 58px #ad4fff23, inset 0 0 42px #ad4fff21;
+      }
+      .orbit::before, .orbit::after {
+        content: "";
+        position: absolute;
+        border: 1px solid #e1bdff35;
+        border-radius: 50%;
+      }
+      .orbit::before { inset: 11%; }
+      .orbit::after {
+        inset: 27% -11%;
+        transform: rotate(-34deg);
+        border-color: #e1bdff36 #f3d8ff85 #e1bdff36 #f3d8ff85;
+      }
+      .orbit-light {
+        position: absolute;
+        inset: -1px;
+        border-radius: 50%;
+        animation: orbit 24s linear infinite;
+      }
+      .orbit-light::before {
+        content: "";
+        position: absolute;
+        inset: -3px calc(50% - 4px) auto;
+        height: 8px;
+        border-radius: 50%;
+        background: #f5e1ff;
+        box-shadow: 0 0 8px 2px #f0c0ff, 0 0 25px 5px #a34cff;
+      }
+      @keyframes orbit { to { transform: rotate(1turn); } }
+      .mark-glow, .mark {
+        grid-area: 1 / 1;
+        width: min(42%, 210px);
+        height: auto;
+      }
+      .mark-glow { opacity: .48; filter: blur(30px); }
+      .mark { filter: drop-shadow(0 10px 19px #1a073169); }
+      .access {
+        align-self: center;
+        min-width: 0;
+        padding: 46px clamp(28px, 5vw, 68px);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 42px;
+        font-size: 15px;
+        font-weight: 650;
+        letter-spacing: -.02em;
+      }
+      .brand img {
+        display: block;
+        border-radius: 11px;
+        box-shadow: 0 0 22px #a452ed40;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(36px, 4.4vw, 58px);
+        font-weight: 680;
+        line-height: .99;
+        letter-spacing: -.065em;
+      }
+      .intro {
+        margin: 0 0 32px;
+        color: #cdbdda;
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      label {
+        display: block;
+        margin-bottom: 8px;
+        color: #f0e6fa;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input, button {
+        width: 100%;
+        min-height: 52px;
+        padding: 0 15px;
+        border-radius: 12px;
+        font: inherit;
+      }
+      input {
+        border: 1px solid #836b98;
+        background: #100a1a;
+        color: #faf7ff;
+        font-size: 16px;
+        letter-spacing: .12em;
+      }
+      input:focus-visible, button:focus-visible {
+        outline: 2px solid #d9b8ff;
+        outline-offset: 3px;
+      }
+      button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        margin-top: 14px;
+        border: 1px solid #c9a3ff66;
+        background: linear-gradient(110deg, #7932c4, #6627aa);
+        box-shadow: 0 7px 24px #8737d73d;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 650;
+        cursor: pointer;
+        transition: filter .2s ease, box-shadow .2s ease;
+      }
+      button:hover { filter: brightness(1.12); box-shadow: 0 7px 28px #a556f45e; }
+      .legal-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px 14px;
+        margin-top: 24px;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .legal-links a { color: #e3c6fb; text-underline-offset: 3px; }
+      .legal-links a:focus-visible { outline: 2px solid #d9b8ff; outline-offset: 3px; }
+      .error { margin: 13px 0 0; color: #ffc0d5; font-size: 13px; line-height: 1.45; }
+      @media (max-width: 680px) {
+        main { grid-template-columns: minmax(0, 1fr); min-height: auto; max-width: 460px; border-radius: 22px; }
+        .artwork { min-height: clamp(170px, 44vw, 235px); border-inline-end: 0; border-bottom: 1px solid #e3caff29; }
+        .orbit { width: min(43%, 175px); }
+        .mark-glow, .mark { width: min(27%, 100px); }
+        .access { padding: 27px clamp(19px, 6vw, 34px) 34px; }
+        .brand { margin-bottom: 26px; }
+        .brand img { width: 34px; height: 34px; border-radius: 9px; }
+        .intro { margin-bottom: 24px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .orbit-light { animation: none; }
+        button { transition: none; }
+      }
     </style>
   </head>
   <body>
     <main>
-      <div class="brand"><img src="/habibi-intelligence-logo.png" alt=""><strong>habibi intelligence</strong></div>
-      <h1>Welcome back</h1>
-      <p class="intro">Enter the workspace passcode to continue.</p>
-      <form action="${LOGIN_PATH}" method="post">
-        <input type="hidden" name="returnTo" value="${safePath}">
-        <label for="passcode">Passcode</label>
-        <input id="passcode" name="passcode" type="password" inputmode="numeric" autocomplete="current-password" required autofocus>
-        <button type="submit">Unlock workspace</button>
-        ${error}
-      </form>
+      <div class="artwork" aria-hidden="true">
+        <div class="orbit"><span class="orbit-light"></span></div>
+        <img class="mark-glow" src="/habibi-intelligence-mark.svg" width="168" height="157" alt="">
+        <img class="mark" src="/habibi-intelligence-mark.png" width="168" height="157" alt="">
+      </div>
+      <div class="access">
+        <div class="brand"><img src="/habibi-intelligence-logo.png" width="42" height="42" alt="">habibi intelligence</div>
+        <h1>Welcome back</h1>
+        <p class="intro">Enter the workspace passcode to continue.</p>
+        <form action="${LOGIN_PATH}" method="post">
+          <input type="hidden" name="returnTo" value="${safePath}">
+          <label for="passcode">Passcode</label>
+          <input id="passcode" name="passcode" type="password" inputmode="numeric" autocomplete="current-password" required autofocus${invalid ? ' aria-invalid="true" aria-describedby="passcode-error"' : ''}>
+          <button type="submit">Unlock workspace <span aria-hidden="true">→</span></button>
+          ${error}
+        </form>
+        ${renderLegalLinks()}
+      </div>
     </main>
   </body>
 </html>`, invalid ? 401 : 200);
@@ -162,6 +369,17 @@ function unavailableResponse() {
 export async function onRequest(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   const url = new URL(request.url);
+  const policy = LEGAL_LINKS.find(({ path }) => path === url.pathname);
+  if (policy) {
+    if (request.method === 'HEAD') {
+      return new Response(null, { headers: responseHeaders({ 'Content-Type': 'text/html; charset=utf-8' }) });
+    }
+    if (request.method !== 'GET') {
+      return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'GET, HEAD' }) });
+    }
+    return htmlResponse(renderLegalPage(policy));
+  }
+
   const passcode = env.PASSCODE;
   const sessionSecret = env.SESSION_SECRET;
   const passcodeConfigured = Boolean(passcode);
@@ -208,8 +426,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   if (await hasValidSession(request, sessionSecret)) return context.next();
 
-  // The logo is deliberately public so the access screen can retain the brand.
-  if (url.pathname === '/habibi-intelligence-logo.png' || url.pathname === '/favicon.ico') return context.next();
+  if (PUBLIC_LOGIN_ASSETS.has(url.pathname)) return context.next();
 
   const acceptsHtml = (request.headers.get('Accept') ?? '').includes('text/html');
   const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : '/';

@@ -61,9 +61,9 @@ export function Sidebar({
 
       <div className="sidebar-spacer" />
       <div className="sidebar-footnote"><ShieldCheck size={15} /><span>Your conversations stay yours.</span></div>
-      <button className="account-button" onClick={onOpenSettings} aria-label="Habibi Land workspace settings" title="Workspace settings">
-        <span className="avatar">H</span>
-        <span className="account-copy"><strong>Habibi Land</strong><small>Personal workspace</small></span>
+      <button className="account-button" onClick={onOpenSettings} aria-label="Tech Kidz workspace settings" title="Workspace settings">
+        <span className="avatar" aria-hidden="true">T</span>
+        <span className="account-copy"><strong>Tech Kidz</strong><small>Personal workspace</small></span>
         <Settings2 size={16} />
       </button>
     </aside>

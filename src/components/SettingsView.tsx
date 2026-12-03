@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { models, type ThemePreference } from '../design';
+import { LEGAL_LINKS } from '../legal-links';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
@@ -89,10 +90,9 @@ export function SettingsView({ themePreference, setThemePreference }: SettingsVi
               <ShieldCheck size={17} />
               <p>Provider integrations are not active. Messages entered in this preview stay in this browser session and are not sent to an AI service.</p>
             </div>
-            <div className="setting-row">
-              <span className="setting-row-copy"><strong>Privacy information</strong><small>Full privacy controls will be available with account features.</small></span>
-              <span className="coming-label">In progress</span>
-            </div>
+            <nav className="policy-links" aria-label="Legal">
+              {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{title}</a>)}
+            </nav>
           </section>
 
           <section className="settings-section" id="usage">
