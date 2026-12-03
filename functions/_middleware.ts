@@ -68,7 +68,7 @@ function safeReturnPath(value: string | null, requestUrl: string) {
   }
 }
 
-function loginPage(returnTo: string, { invalid = false, discordEnabled = false, discordStatus = '' } = {}) {
+function loginPage(returnTo: string, { invalid = false, discordEnabled = false, discordStatus = '', discordReference = '' } = {}) {
   const safePath = escapeHtml(returnTo);
   const error = invalid ? '<p id="passcode-error" class="error" role="alert">That passcode could not be verified. Try again.</p>' : '';
   const discordError = discordStatus === 'role-required'
@@ -76,6 +76,8 @@ function loginPage(returnTo: string, { invalid = false, discordEnabled = false, 
     : discordStatus === 'unavailable'
       ? 'Discord sign-in is temporarily unavailable. Try again or use the passcode.'
       : discordStatus === 'failed' ? 'Discord sign-in didn’t finish. Try again or use the passcode.' : '';
+  const supportReference = discordStatus === 'unavailable' && /^D[1-5](?:-[45]\d{2})?$/u.test(discordReference)
+    ? ` Reference: ${discordReference}.` : '';
   return htmlResponse(`<!doctype html>
 <html lang="en">
   <head>
@@ -329,7 +331,7 @@ function loginPage(returnTo: string, { invalid = false, discordEnabled = false, 
         ${discordEnabled
           ? `<a class="discord-login" href="${DISCORD_LOGIN_PATH}">Log in with Discord</a>`
           : '<span class="discord-login" role="button" aria-disabled="true">Log in with Discord · unavailable</span>'}
-        ${discordError ? `<p class="error" role="alert">${discordError}</p>` : ''}
+        ${discordError ? `<p class="error" role="alert">${discordError}${supportReference}</p>` : ''}
         ${renderLegalLinks()}
       </div>
     </main>
@@ -400,9 +402,10 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       return redirect(location, cookie);
     }
     const result = await finishDiscordLogin(request, url, discord, sessionSecret);
-    return result.status === 'ok'
-      ? redirect('/', clearState, result.cookie)
-      : redirect(`/?discord=${result.status}`, clearState);
+    if (result.status === 'ok') return redirect('/', clearState, result.cookie);
+    const params = new URLSearchParams({ discord: result.status });
+    if (result.status === 'unavailable') params.set('ref', result.reference);
+    return redirect(`/?${params}`, clearState);
   }
 
   if (url.pathname === LOGOUT_PATH) {
@@ -445,5 +448,9 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   const acceptsHtml = (request.headers.get('Accept') ?? '').includes('text/html');
   const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : '/';
-  return loginPage(returnTo, { discordEnabled, discordStatus: url.pathname === '/' ? url.searchParams.get('discord') ?? '' : '' });
+  return loginPage(returnTo, {
+    discordEnabled,
+    discordStatus: url.pathname === '/' ? url.searchParams.get('discord') ?? '' : '',
+    discordReference: url.searchParams.get('ref') ?? '',
+  });
 }

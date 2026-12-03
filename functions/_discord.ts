@@ -14,6 +14,7 @@ export const DISCORD_SESSION_COOKIE = '__Host-hi-discord-session';
 export const DISCORD_STATE_COOKIE = '__Host-hi-discord-state';
 
 const API = 'https://discord.com/api/v10';
+const TOKEN_ENDPOINT = 'https://discord.com/api/oauth2/token';
 const STATE_AGE = 600;
 const SESSION_AGE = 3600;
 const snowflake = /^[1-9]\d{16,19}$/u;
@@ -22,7 +23,8 @@ const randomValue = /^[A-Za-z0-9_-]{43}$/u;
 type Config = ReturnType<typeof discordConfig>;
 type CallbackResult =
   | { status: 'ok'; cookie: string }
-  | { status: 'failed' | 'role-required' | 'unavailable' };
+  | { status: 'failed' | 'role-required' }
+  | { status: 'unavailable'; reference: string };
 
 export function discordConfig(env: DiscordEnvironment) {
   const clientId = env.DISCORD_CLIENT_ID ?? '';
@@ -61,8 +63,17 @@ export async function startDiscordLogin(url: URL, config: NonNullable<Config>, s
   return { location: authorize.href, cookie: sessionCookie(DISCORD_STATE_COOKIE, token, STATE_AGE, 'Lax') };
 }
 
-function discordFetch(path: string, init: RequestInit) {
-  return fetch(API + path, { ...init, redirect: 'error', signal: AbortSignal.timeout(5000) });
+function discordFetch(url: string, init: RequestInit) {
+  const headers = new Headers(init.headers);
+  headers.set('User-Agent', 'DiscordBot (https://intelligence.habibiland.org, 1.0)');
+  return fetch(url, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(5000) });
+}
+
+// Log the failing step and HTTP status only. Discord responses can contain credentials.
+function unavailable(step: string, httpStatus?: number): CallbackResult {
+  const reference = httpStatus && httpStatus >= 400 ? `${step}-${httpStatus}` : step;
+  console.warn(JSON.stringify({ event: 'discord_sign_in_unavailable', reference }));
+  return { status: 'unavailable', reference };
 }
 
 export async function finishDiscordLogin(request: Request, url: URL, config: NonNullable<Config>, secret: string): Promise<CallbackResult> {
@@ -76,9 +87,11 @@ export async function finishDiscordLogin(request: Request, url: URL, config: Non
     url.searchParams.has('error') || (issuer && issuer !== 'https://discord.com')
   ) return { status: 'failed' };
 
+  let step = 'D1';
   try {
-    const exchange = await discordFetch('/oauth2/token', {
+    const exchange = await discordFetch(TOKEN_ENDPOINT, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: config.clientId,
@@ -87,34 +100,39 @@ export async function finishDiscordLogin(request: Request, url: URL, config: Non
         code_verifier: verifier,
       }),
     });
-    if (!exchange.ok) return { status: exchange.status === 400 ? 'failed' : 'unavailable' };
+    if (!exchange.ok) return unavailable(step, exchange.status);
     const { access_token: token } = await exchange.json() as { access_token?: unknown };
-    if (typeof token !== 'string' || !token) return { status: 'unavailable' };
+    if (typeof token !== 'string' || !token) return unavailable(step);
 
-    const account = await discordFetch('/users/@me', { headers: { Authorization: `Bearer ${token}` } });
-    if (!account.ok) return { status: 'unavailable' };
+    step = 'D2';
+    const account = await discordFetch(API + '/users/@me', { headers: { Authorization: `Bearer ${token}` } });
+    if (!account.ok) return unavailable(step, account.status);
     const { id } = await account.json() as { id?: unknown };
-    if (typeof id !== 'string' || !snowflake.test(id)) return { status: 'unavailable' };
+    if (typeof id !== 'string' || !snowflake.test(id)) return unavailable(step);
 
-    const guild = `/guilds/${config.guildId}`;
+    step = 'D3';
+    const guild = `${API}/guilds/${config.guildId}`;
     const headers = { Authorization: `Bot ${config.botToken}` };
     const [member, role] = await Promise.all([
       discordFetch(`${guild}/members/${id}`, { headers }),
       discordFetch(`${guild}/roles/${config.roleId}`, { headers }),
     ]);
-    if (!role.ok) return { status: 'unavailable' };
-    if (member.status === 404) return { status: 'role-required' };
-    if (!member.ok) return { status: 'unavailable' };
+    if (!role.ok) return unavailable(step, role.status);
     const roleData = await role.json() as { id?: unknown; name?: unknown };
-    if (roleData.id !== config.roleId || roleData.name !== DISCORD_ACCESS_ROLE) return { status: 'unavailable' };
+    if (roleData.id !== config.roleId || roleData.name !== DISCORD_ACCESS_ROLE) return unavailable(step);
+
+    step = 'D4';
+    if (member.status === 404) return { status: 'role-required' };
+    if (!member.ok) return unavailable(step, member.status);
     const membership = await member.json() as { roles?: unknown; pending?: unknown };
-    if (!Array.isArray(membership.roles)) return { status: 'unavailable' };
+    if (!Array.isArray(membership.roles)) return unavailable(step);
     if (membership.pending || !membership.roles.includes(config.roleId)) return { status: 'role-required' };
 
+    step = 'D5';
     const session = await seal(secret, config.sessionPurpose, `${epochSeconds() + SESSION_AGE}.${id}`);
     return { status: 'ok', cookie: sessionCookie(DISCORD_SESSION_COOKIE, session, SESSION_AGE, 'Lax') };
   } catch {
-    return { status: 'unavailable' };
+    return unavailable(step);
   }
 }
 
