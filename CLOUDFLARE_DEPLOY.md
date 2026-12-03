@@ -11,7 +11,7 @@ In **Workers & Pages → habibi-intelligence → Settings → Variables and Secr
 
 Save both before deploying the Worker entry point. If either secret is absent, the Worker deliberately returns **Workspace unavailable** rather than serving the app without protection. Do not put either value in Git, `wrangler.jsonc`, or a committed `.env` file.
 
-The Wrangler config lists both secret names as required. Workers Builds will therefore reject a deploy if either production secret is missing, leaving the current Worker version in place.
+Secrets are managed in the Worker's Production settings and retained across Wrangler deployments unless explicitly deleted. The Worker checks both values at runtime and fails closed if either is unavailable.
 
 You can also add a secret from a terminal with `npx wrangler secret put PASSCODE --name habibi-intelligence` and repeat for `SESSION_SECRET`. Wrangler prompts for the value. See [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) and [Worker Static Assets](https://developers.cloudflare.com/workers/static-assets/).
 
