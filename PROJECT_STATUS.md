@@ -6,7 +6,7 @@ Last updated: 3 December 2026
 
 **Stage 1 — Website design: In Progress**
 
-The independent Vite and React workspace is set up with a distinct Habibi identity and applies Apple HIG guidance without copying Apple UI: system typography, adaptive semantic color tokens, keyboard and touch support, clear hierarchy, and consistent Lucide controls. Light, dark, and system appearance are supported. Cloudflare Pages middleware now provides an edge access gate; production activation requires encrypted secrets and a redeployment. The app itself still has no application backend, database, provider SDK, or AI requests.
+The independent Vite and React workspace is set up with a distinct Habibi identity and applies Apple HIG guidance without copying Apple UI: system typography, adaptive semantic color tokens, keyboard and touch support, clear hierarchy, and consistent Lucide controls. Light, dark, and system appearance are supported. Cloudflare Worker middleware now provides an edge access gate; production activation requires encrypted Worker secrets and a deployment of the Worker entry point. The app itself still has no application backend, database, provider SDK, or AI requests.
 
 ## Stage 1 checklist
 
@@ -20,13 +20,13 @@ The independent Vite and React workspace is set up with a distinct Habibi identi
 | Settings | Completed | Appearance, account, privacy, usage, providers, about; unfinished areas labeled |
 | Theme switching | Completed | Dark/light controls and saved device preference |
 | Live clock and response tone | Completed | Local HH:MM:SS clock and saved Standard/Playful preference; tone applies once a provider is connected |
-| Public passcode gate | In Progress | Cloudflare Pages middleware is implemented; production secrets, fail-closed setting, rate limit and redeployment remain to be configured |
+| Public passcode gate | In Progress | Shared edge gate and Cloudflare Worker entry point are implemented; production secrets and Worker deployment remain to be confirmed |
 | Responsive layouts | In Progress | Rendered and reviewed at 1440px, 820px and 390px widths across home, conversation, settings and mobile navigation; broader interaction signoff remains |
 | Navigation and controls | Completed | Main views, mobile drawer, sidebar collapse, provider menu, theme controls and Cmd/Ctrl+K new conversation |
 
 ## Stage 1 boundaries
 
-Submitting a draft message only displays an explanatory notice and keeps the message in the current browser view. It is not sent to an AI provider or persisted. History rows are sample previews, not saved user conversations. Account, usage and provider details are placeholders. The Cloudflare Pages edge gate is configured separately from the app and is not active on the public deployment until the project secrets and fail-closed setting are applied; see `CLOUDFLARE_DEPLOY.md`.
+Submitting a draft message only displays an explanatory notice and keeps the message in the current browser view. It is not sent to an AI provider or persisted. History rows are sample previews, not saved user conversations. Account, usage and provider details are placeholders. The Cloudflare Worker edge gate is configured separately from the app; it becomes active on the public deployment after Worker secrets are set and the Worker entry point is deployed. See `CLOUDFLARE_DEPLOY.md`.
 
 ## Next before Stage 2
 

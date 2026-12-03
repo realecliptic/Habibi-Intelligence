@@ -1,57 +1,50 @@
-# Cloudflare Pages access gate
+# Cloudflare Worker access gate
 
-The site now has a Cloudflare Pages Function that checks a server-side passcode before returning the app or its assets. The login page is served at the edge. A successful entry receives a signed, HTTP-only cookie that expires after 12 hours. The passcode and session signing key are Cloudflare secrets; neither belongs in Vite code or a committed file.
+The public app runs as a Cloudflare Worker with static assets. `src/worker.ts` checks the passcode before serving files from `dist`. The `run_worker_first` setting in `wrangler.jsonc` makes the Worker handle every request before a matching static file can be returned. Alternate Worker hostnames redirect to `intelligence.habibiland.org`, so they cannot bypass the zone rate limit. A successful passcode entry receives a signed, HTTP-only cookie that expires after 12 hours.
 
-## 1. Create or confirm the Pages project
+## 1. Add secrets to the Worker
 
-If you do not already have a Pages project, open **Workers & Pages → Create application → Continue to Pages → Import an existing Git repository**. Connect the Habibi Intelligence GitHub repository and set:
+In **Workers & Pages → habibi-intelligence → Settings → Variables and Secrets**, add these as **Secrets** for the Production environment:
 
-- Production branch: `main`
+- `PASSCODE`: the passcode supplied by the site owner.
+- `SESSION_SECRET`: generate a signing key by running `openssl rand -base64 32` in a terminal, then paste its output.
+
+Save both before deploying the Worker entry point. If either secret is absent, the Worker deliberately returns **Workspace unavailable** rather than serving the app without protection. Do not put either value in Git, `wrangler.jsonc`, or a committed `.env` file.
+
+The Wrangler config lists both secret names as required. Workers Builds will therefore reject a deploy if either production secret is missing, leaving the current Worker version in place.
+
+You can also add a secret from a terminal with `npx wrangler secret put PASSCODE --name habibi-intelligence` and repeat for `SESSION_SECRET`. Wrangler prompts for the value. See [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/) and [Worker Static Assets](https://developers.cloudflare.com/workers/static-assets/).
+
+## 2. Deploy the Worker entry point
+
+The connected project must deploy `src/worker.ts` with the static asset bundle from `dist`. The repository's `wrangler.jsonc` defines the Worker, the `ASSETS` binding, and worker-first routing for all paths.
+
+For the Git-connected Worker, use the repository root and set:
+
 - Build command: `npm run build`
-- Build output directory: `dist`
-- Root directory: leave blank
+- Deploy command: `npx wrangler deploy`
 
-The root `functions/_middleware.ts` protects requests, and `public/_routes.json` is copied into `dist` so every path invokes the Function. These changes are in the local checkout; a Git connected project will not see them until the code is pushed to the branch it builds.
+Deploy the latest `main` commit after adding the secrets. The custom domain and existing routes stay attached to the Worker named `habibi-intelligence`.
 
-## 2. Add the secrets
+Cloudflare runs the Worker before serving static assets when `run_worker_first` is enabled. This is required for authentication on a static site; otherwise matching files can be returned without calling the Worker. See [Worker Static Assets routing](https://developers.cloudflare.com/workers/static-assets/binding/#run_worker_first).
 
-Before deploying the version containing the access gate, add two encrypted secrets to the Pages project:
+## 3. Rate-limit login attempts
 
-1. Open **Workers & Pages → your Pages project → Settings → Variables and Secrets**.
-2. In **Production**, select **Add**, set the variable name to `PASSCODE`, enter the passcode supplied by the site owner, and choose **Encrypt** / **Secret** before saving.
-3. In a terminal, run `openssl rand -base64 32`. Copy the generated value.
-4. Add another encrypted secret named `SESSION_SECRET` and paste that generated value.
-5. If branch previews should also run behind the gate, add both secrets in **Preview** as well. Otherwise the middleware returns an unavailable page there.
-6. Save the secrets. Do not put either value in GitHub, `wrangler.jsonc`, or a committed file.
+The WAF rate limit is separate from the password screen. It blocks rapid repeat submissions to `/__habibi/login`; it does not create the login page.
 
-You can also add a Pages secret using Wrangler: `npx wrangler pages secret put PASSCODE --project-name <pages-project-name>` and repeat for `SESSION_SECRET`. Wrangler prompts for each secret value. Do not put secret values in `wrangler.jsonc`, `.env`, or the GitHub repository. Cloudflare documents the dashboard path and secret behavior in [Pages bindings and secrets](https://developers.cloudflare.com/pages/functions/bindings/) and the [Wrangler Pages secret command](https://developers.cloudflare.com/workers/wrangler/commands/pages/#pages-secret-put).
-
-## 3. Keep the gate closed on Function errors
-
-In **Workers & Pages → your Pages project → Settings → Runtime**, set Functions to **Fail closed**. This prevents static assets from being served without the authentication Function if the Function request limit is reached.
-
-## 4. Add rate limiting on the custom domain
-
-The WAF rate limit applies when requests pass through your Cloudflare DNS zone. If the site only uses its `*.pages.dev` URL, first attach a custom domain under **Workers & Pages → your Pages project → Custom domains → Set up a domain**. Use a domain whose DNS zone is managed by Cloudflare; its Pages CNAME must be proxied for the zone WAF rules to run.
-
-If visitors can still use the `*.pages.dev` URL, add an account **Bulk Redirect** from `<project>.pages.dev` to the custom domain so they cannot bypass the zone rule. Preserve the query string and path suffix, enable subpath matching, and use status **308** so form POSTs keep their method. Enable **Include subdomains** if you also want preview URLs to redirect to production.
-
-Then select the custom domain's zone and open **Security → Security rules → Create rule → Rate limiting rules**. Set:
+In the `habibiland.org` zone, open **Security → Security rules → Create rule → Rate limiting rules** and set:
 
 - Rule name: `Habibi login attempts`
-- When incoming requests match: **Path** equals `/__habibi/login`
-- With the same characteristics: **IP**
-- When rate exceeds: **5 requests in 60 seconds**
-- Then take action: **Block**
-- Duration: **300 seconds**
-- Select **Deploy**
+- Path equals `/__habibi/login`
+- Characteristic: **IP**
+- Rate: **5 requests in 10 seconds**
+- Action: **Block**
+- Duration: **10 seconds**
 
-On the Free plan, use **Path** (not a method condition) and **IP**; the login endpoint is dedicated to form submissions. The rule counts all requests to that path, including successful logins. If your one Free rate limit rule is already used, edit that rule or use a plan that allows another. See [rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) for current plan availability and [create a rule in the dashboard](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/) for the UI sequence.
+On Cloudflare Free, only one rate-limiting rule is available, and its counting and mitigation windows are 10 seconds. The rule counts successful and unsuccessful submissions. See [rate-limiting availability](https://developers.cloudflare.com/waf/rate-limiting-rules/) and [dashboard setup](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/).
 
-## 5. Deploy and check
+## 4. Check the live site
 
-For Git integration, push the updated code to the production branch and wait for its Pages deployment to finish. For Direct Upload, run `npm run build` and deploy `dist` with Wrangler. Then open the custom domain in a private browser window: it should show the passcode screen, and a correct entry should open the app. Avoid deliberately making five wrong attempts while testing; that will block your own IP for five minutes.
+Open `https://intelligence.habibiland.org/` in a private browser window. It should show the passcode screen. A correct passcode opens the app. The Worker responds with **Workspace unavailable** if its secrets are missing; the ordinary app page means the Worker entry point or worker-first routing has not been deployed.
 
-If the passcode is shared, rotate `PASSCODE` in Pages secrets and redeploy; active browser sessions remain valid until their 12-hour cookie expires.
-
-Until the production secrets are set and this version is redeployed, the public site is not yet protected by this code.
+The gate protects requests routed through this Worker. Keep any additional Worker routes attached to the same app only if they should share this gate.
