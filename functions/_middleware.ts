@@ -162,10 +162,12 @@ function unavailableResponse() {
 export async function onRequest(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   const url = new URL(request.url);
-  const passcodeConfigured = Boolean(env.PASSCODE);
-  const sessionSecretConfigured = Boolean(env.SESSION_SECRET);
-  const sessionSecretLengthValid = (env.SESSION_SECRET?.length ?? 0) >= 32;
-  if (!passcodeConfigured || !sessionSecretConfigured || !sessionSecretLengthValid) {
+  const passcode = env.PASSCODE;
+  const sessionSecret = env.SESSION_SECRET;
+  const passcodeConfigured = Boolean(passcode);
+  const sessionSecretConfigured = Boolean(sessionSecret);
+  const sessionSecretLengthValid = (sessionSecret?.length ?? 0) >= 32;
+  if (!passcode || !sessionSecret || !sessionSecretLengthValid) {
     console.error(JSON.stringify({
       event: 'access_configuration_unavailable',
       passcodeConfigured,
@@ -190,11 +192,11 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     }
     const entered = form.get('passcode');
     const returnTo = safeReturnPath(typeof form.get('returnTo') === 'string' ? form.get('returnTo') as string : null, request.url);
-    if (typeof entered !== 'string' || !(await matchesPasscode(entered, env.PASSCODE))) {
+    if (typeof entered !== 'string' || !(await matchesPasscode(entered, passcode))) {
       return loginPage(returnTo, true);
     }
 
-    const token = await createSessionToken(env.SESSION_SECRET);
+    const token = await createSessionToken(sessionSecret);
     return new Response(null, {
       status: 303,
       headers: responseHeaders({
@@ -204,7 +206,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     });
   }
 
-  if (await hasValidSession(request, env.SESSION_SECRET)) return context.next();
+  if (await hasValidSession(request, sessionSecret)) return context.next();
 
   // The logo is deliberately public so the access screen can retain the brand.
   if (url.pathname === '/habibi-intelligence-logo.png' || url.pathname === '/favicon.ico') return context.next();
