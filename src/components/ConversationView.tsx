@@ -7,13 +7,16 @@ type ConversationViewProps = {
   conversation: string | null;
   messages: Message[];
   composer: ReactNode;
+  saved: boolean;
+  actions?: ReactNode;
+  workspaceStatus?: ReactNode;
   responsePreview?: 'loading' | 'error';
   copied: boolean;
   copyMessage: (text: string) => void;
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions }: ConversationViewProps) {
+export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus }: ConversationViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,12 +29,13 @@ export function ConversationView({ conversation, messages, composer, responsePre
       <div className="conversation-scroll" ref={scrollRef}>
         {conversation && (
           <div className="conversation-title">
-            <span className="preview-label">Preview</span>
+            {!saved && <span className="preview-label">Preview</span>}
             <h1>{conversation}</h1>
-            <button className="icon-button subtle conversation-options" aria-label="Conversation options" title="Conversation options" onClick={onConversationOptions}><MoreHorizontal size={18} /></button>
+            {actions ?? <button className="icon-button subtle conversation-options" aria-label="Conversation options" title="Conversation options" onClick={onConversationOptions}><MoreHorizontal size={18} /></button>}
           </div>
         )}
         <div className="messages">
+          {saved && messages.length === 0 && <p className="empty-conversation">Save your first message to this conversation.</p>}
           {messages.map((message, index) => (
             <article className={`message message-${message.role}`} key={`${index}-${message.text}`}>
               {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
@@ -47,7 +51,7 @@ export function ConversationView({ conversation, messages, composer, responsePre
                 {message.role === 'assistant' && (
                   <div className="message-tools">
                     <button onClick={() => copyMessage(message.code ?? message.text)}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
-                    <span className="sample-caption">Sample preview</span>
+                    {!saved && <span className="sample-caption">Sample preview</span>}
                   </div>
                 )}
               </div>
@@ -68,7 +72,7 @@ export function ConversationView({ conversation, messages, composer, responsePre
       </div>
       <div className="conversation-composer-wrap">
         {composer}
-        <div className="disclaimer">Early preview. Messages are not sent to an AI provider.</div>
+        <div className="disclaimer">{workspaceStatus ?? 'Sample preview. Messages stay here until you refresh.'}</div>
       </div>
     </section>
   );

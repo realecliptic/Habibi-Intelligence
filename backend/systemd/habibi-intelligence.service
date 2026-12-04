@@ -1,0 +1,22 @@
+[Unit]
+Description=Habibi Intelligence workspace backend
+After=network.target
+
+[Service]
+User=habibi-intelligence
+Group=habibi-intelligence
+WorkingDirectory=/opt/habibi-intelligence
+EnvironmentFile=/etc/habibi-intelligence/backend.env
+Environment=HI_DB_PATH=/var/lib/habibi-intelligence/workspace.sqlite
+ExecStart=/opt/habibi-intelligence/runtime/bin/node /opt/habibi-intelligence/backend/server.mjs
+Restart=on-failure
+UMask=0077
+StateDirectory=habibi-intelligence
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

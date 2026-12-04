@@ -4,13 +4,16 @@ import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } f
 type ComposerProps = {
   input: string;
   loading: boolean;
+  readOnly: boolean;
+  maxLength: number;
+  actionLabel: string;
   setInput: (value: string) => void;
   submit: (event?: FormEvent<HTMLFormElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef }: ComposerProps) {
+export function Composer({ input, loading, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   useLayoutEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -23,6 +26,8 @@ export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef
       <textarea
         ref={inputRef}
         rows={1}
+        readOnly={readOnly}
+        maxLength={maxLength}
         value={input}
         onChange={(event) => setInput(event.target.value)}
         onKeyDown={onKeyDown}
@@ -34,7 +39,7 @@ export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef
           <Plus size={16} /><span>Attach</span>
         </button>
         <div className="composer-hint">Shift + Enter for a new line</div>
-        <button className="send-button" type="submit" disabled={loading || !input.trim()} aria-label={loading ? "Response in progress" : "Send message"} title="Send message">
+        <button className="send-button" type="submit" disabled={loading || !input.trim()} aria-label={loading ? "Please wait" : actionLabel} title={actionLabel}>
           <ArrowUp size={17} />
         </button>
       </div>

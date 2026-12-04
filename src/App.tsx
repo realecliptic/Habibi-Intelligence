@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
 import {
   Composer,
@@ -12,7 +12,10 @@ import {
 } from './components';
 import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
 
-const DRAFT_STORAGE_KEY = 'hi-composer-draft-v1';
+import { ConversationActions } from './components/ConversationActions';
+import { DISCORD_LOGIN_PATH, WORKSPACE_PATH } from './access-routes';
+import { DRAFT_STORAGE_KEY, useWorkspace } from './useWorkspace';
+import { MESSAGE_LIMIT, type SaveProvider } from './workspace-contract';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -36,7 +39,8 @@ export default function App() {
     return saved === 'playful' ? 'playful' : 'standard';
   });
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
-  const [selectedModel, setSelectedModel] = useState<Model>('Gemini');
+  const [selectedModel, setSelectedModel] = useState<SaveProvider>(() =>
+    localStorage.getItem('hi-provider-v1') === 'ChatGPT' ? 'ChatGPT' : 'Gemini');
   const [view, setView] = useState<View>('chat');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -48,6 +52,15 @@ export default function App() {
     }
   });
   const [notice, setNotice] = useState('');
+  const workspace = useWorkspace(setNotice);
+  const preferences = workspace.account?.preferences;
+  const active = workspace.active;
+
+  useEffect(() => {
+    if (preferences?.theme) setThemePreference(preferences.theme);
+    if (preferences?.responseMode) setResponseMode(preferences.responseMode);
+    if (preferences?.provider) setSelectedModel(preferences.provider);
+  }, [preferences]);
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
@@ -91,11 +104,13 @@ export default function App() {
     localStorage.setItem('hi-response-mode-v1', responseMode);
   }, [responseMode]);
 
+  const newConversationShortcut = useEffectEvent(() => { void newChat(); });
+
   useEffect(() => {
     const onShortcut = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        newChat();
+        newConversationShortcut();
       }
       if (event.key === 'Escape') {
         setModelOpen(false);
@@ -129,7 +144,9 @@ export default function App() {
     }
   }
 
-  function newChat() {
+  function clearChat() {
+    if (workspace.busy) return;
+    workspace.resetActive();
     setConversation(null);
     setMessages([]);
     setView('chat');
@@ -140,7 +157,32 @@ export default function App() {
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
+  async function newChat() {
+    if (workspace.busy) return;
+    if (workspace.mode === 'ready') {
+      if (!await workspace.create(selectedModel)) return;
+      setConversation(null);
+      setMessages([]);
+      setView('chat');
+      setMobileOpen(false);
+      updateDraft('');
+      window.setTimeout(() => inputRef.current?.focus(), 50);
+      return;
+    }
+    clearChat();
+  }
+
+  async function openSaved(id: string) {
+    if (!await workspace.open(id)) return;
+    setConversation(null);
+    setMessages([]);
+    setView('chat');
+    setMobileOpen(false);
+  }
+
   function openPreview(title: string) {
+    if (workspace.busy) return;
+    workspace.resetActive();
     const isCodeSample = title === 'A small JavaScript example';
     setConversation(title);
     setView('chat');
@@ -162,11 +204,23 @@ export default function App() {
     ]);
   }
 
-  function submit(event?: FormEvent<HTMLFormElement>) {
+  async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (responsePreview === 'loading') return;
+    if (responsePreview === 'loading' || workspace.busy) return;
     const text = input.trim();
     if (!text) return;
+    const isDemo = !active && conversation !== null && workspace.mode === 'ready';
+    if (!isDemo && workspace.mode !== 'preview') {
+      if (workspace.mode !== 'ready') {
+        setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
+        return;
+      }
+      if (await workspace.save(text, active?.provider ?? selectedModel)) {
+        updateDraft('');
+        setNotice('Message saved. AI providers are planned.');
+      }
+      return;
+    }
     setConversation((current) => current ?? text.slice(0, 38));
     setMessages((current) => [...current, { role: 'user', text }]);
     updateDraft('');
@@ -174,20 +228,35 @@ export default function App() {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       submit();
     }
   }
 
+  function updateTheme(theme: ThemePreference) {
+    setThemePreference(theme);
+    workspace.savePreference({ theme });
+  }
+
   function chooseModel(model: Model) {
+    if (model === 'Claude') return;
+    if (workspace.busy) { setModelOpen(false); return; }
+    if (active && active.provider !== model) {
+      workspace.resetActive();
+      setConversation(null);
+      setMessages([]);
+    }
     setSelectedModel(model);
+    localStorage.setItem('hi-provider-v1', model);
+    workspace.savePreference({ provider: model });
     setModelOpen(false);
-    setNotice(`${model} is ${model === 'Claude' ? 'coming soon' : 'planned'} and is not available yet.`);
+    setNotice(`${model} is planned. Messages can be saved without an AI response.`);
   }
 
   function chooseResponseMode(mode: ResponseMode) {
     setResponseMode(mode);
+    workspace.savePreference({ responseMode: mode });
     setModeOpen(false);
     setNotice(`${mode === 'playful' ? 'Playful' : 'Standard'} tone saved. It will apply when a provider is connected.`);
   }
@@ -202,7 +271,18 @@ export default function App() {
     }
   }
 
-  const currentModel = models.find((item) => item.name === selectedModel)!;
+  const displayedModel = active?.provider ?? selectedModel;
+  const currentModel = models.find((item) => item.name === displayedModel)!;
+  const displayedMessages = active?.messages.map((message) => ({
+    ...message, timestamp: new Date(message.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
+  })) ?? messages;
+  const status = workspace.mode === 'preview' ? (
+    <>Passcode preview. <a href={DISCORD_LOGIN_PATH}>Sign in with Discord</a> to save conversations.</>
+  ) : workspace.mode === 'expired' ? (
+    <>Your session expired. <a href={WORKSPACE_PATH}>Sign in again</a> to save your draft.</>
+  ) : workspace.mode === 'unavailable' ? (
+    <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
+  ) : workspace.mode === 'loading' ? 'Checking your workspace…' : 'AI providers are planned. Messages you save stay in your workspace.';
   const composer = (
     <Composer
       input={input}
@@ -210,7 +290,10 @@ export default function App() {
       submit={submit}
       onKeyDown={onKeyDown}
       inputRef={inputRef}
-      loading={responsePreview === 'loading'}
+      loading={responsePreview === 'loading' || workspace.busy}
+      readOnly={workspace.busy}
+      maxLength={MESSAGE_LIMIT}
+      actionLabel={workspace.mode === 'ready' ? 'Save message' : 'Send message'}
     />
   );
 
@@ -218,7 +301,13 @@ export default function App() {
     <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <Sidebar
         view={view}
-        conversation={conversation}
+        conversation={active?.title ?? conversation}
+        activeId={active?.id}
+        saved={workspace.account?.conversations ?? []}
+        savedEnabled={workspace.mode === 'ready'}
+        busy={workspace.busy}
+        onOpenSaved={(id) => { void openSaved(id); }}
+        onHome={clearChat}
         collapsed={collapsed}
         onNewConversation={newChat}
         onOpenPreview={openPreview}
@@ -256,7 +345,7 @@ export default function App() {
             {view === 'chat' && (
               <ModelPicker
                 currentModel={currentModel}
-                selectedModel={selectedModel}
+                selectedModel={displayedModel}
                 open={modelOpen}
                 onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
                 onClose={() => setModelOpen(false)}
@@ -268,7 +357,7 @@ export default function App() {
               className="icon-button theme-button"
               aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`}
               title={`Switch to ${dark ? 'light' : 'dark'} theme`}
-              onClick={() => setThemePreference(dark ? 'light' : 'dark')}
+              onClick={() => updateTheme(dark ? 'light' : 'dark')}
             >
               {dark ? <Sun size={17} /> : <Moon size={17} />}
             </button>
@@ -279,13 +368,24 @@ export default function App() {
         </header>
 
         {view === 'settings' ? (
-          <SettingsView themePreference={themePreference} setThemePreference={setThemePreference} />
-        ) : messages.length === 0 ? (
-          <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} />
+          <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode}
+            role={workspace.account?.role} deleteAccountData={async () => {
+              if (!await workspace.deleteAccountData()) return false;
+              updateDraft('');
+              setConversation(null);
+              setMessages([]);
+              return true;
+            }} />
+        ) : !active && messages.length === 0 ? (
+          <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
           <ConversationView
-            conversation={conversation}
-            messages={messages}
+            conversation={active?.title ?? conversation}
+            messages={displayedMessages}
+            saved={Boolean(active)}
+            workspaceStatus={active ? status : undefined}
+            actions={active && <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
+              rename={workspace.rename} remove={workspace.remove} />}
             composer={composer}
             responsePreview={responsePreview}
             copied={copied}

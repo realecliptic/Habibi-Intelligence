@@ -664,3 +664,112 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   :root[data-theme="dark"], .sidebar { --text-2: #f3e8fb; --muted: #dfccea; --faint: #d2bedf; --line: #9a82a8; --line-soft: #795e8b; }
   button:focus-visible, a:focus-visible, textarea:focus-visible { outline-width: 3px; }
 }
+
+.saved-history {
+  flex: 0 1 auto;
+  max-height: 35vh;
+  overflow-y: auto;
+}
+
+.saved-history .history-item span {
+  min-width: 0;
+}
+
+.saved-history .history-item small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.saved-history-empty,
+.empty-conversation {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.saved-history-empty {
+  padding: 0 0.65rem;
+}
+
+.workspace-action {
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.4rem 0.65rem;
+}
+
+.workspace-action:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.workspace-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.danger-action {
+  color: #d35b77;
+}
+
+.saved-chat-actions {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.saved-chat-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  box-shadow: 0 8px 24px #0003;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 0.4rem);
+  width: min(15rem, 70vw);
+  z-index: 2;
+}
+
+.saved-chat-panel input,
+.admin-limits input {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.4rem;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.saved-chat-panel p,
+.admin-limits p {
+  margin: 0;
+}
+
+.admin-limits fieldset {
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.65rem 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  padding: 0.75rem;
+}
+
+.preview-status a,
+.disclaimer a {
+  text-decoration: underline;
+  color: inherit;
+}
+
+.sidebar-collapsed .saved-history-empty,
+.sidebar-collapsed .saved-history small {
+  display: none;
+}
+
+.preview-status { display: block; }
+.conversation-title h1 { overflow-wrap: anywhere; }

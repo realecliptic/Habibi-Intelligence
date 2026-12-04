@@ -10,6 +10,9 @@
     "DISCORD_CLIENT_ID": "1572315642206621797",
     "DISCORD_GUILD_ID": "1570444483198459977"
   },
+  "ratelimits": [
+    { "name": "HI_LOGIN_RATE", "namespace_id": "1578136", "simple": { "limit": 10, "period": 60 } }
+  ],
   "observability": {
     "logs": {
       "enabled": true,

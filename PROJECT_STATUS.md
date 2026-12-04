@@ -1,6 +1,6 @@
 # Habibi Intelligence project status
 
-Last updated 3 December 2026
+Last updated 4 December 2026
 
 ## Stage 1 — Website design
 
@@ -19,18 +19,18 @@ The current development checkout meets the Stage 1 visual criteria. Unsent compo
 
 | Feature | Status | Notes |
 |---|---|---|
-| Discord sign-in and logout | Completed | Role-gated OAuth and Intelligence-only sessions are live. Sign-in and role denial were verified on the main domain. Logout passed local checks |
-| Discord configuration and real account verification | Completed | Production OAuth succeeded with **Habibi Intelligence Access**. A fresh sign-in after removing the role was denied |
-| Signed-in Discord profile | In Progress | The sidebar shows the signed-in user’s avatar, display name and username in the local build. Real account verification is pending |
-| Existing Habibi Account integration | Planned | Parent site uses Discord OAuth and host-only cookies. Investigate linking the verified Discord identity without sharing parent cookies, credentials or account records |
-| Raspberry Pi backend and Cloudflare Tunnel | Planned | Keep the public frontend and sign-in at the Worker. Define how the backend will verify requests from the Worker before connecting the Pi |
-| Database, conversation persistence and backups | Planned | Define an ownership model and verify a backup and restore before using real conversation data |
-| Provider abstraction, quotas and usage | Planned | Establish contracts and limits before enabling live providers |
-| Administrator permissions and data deletion | Planned | Separate administrator access from conversation ownership |
+| Discord identity, login and logout | Completed | Production Discord sign-in and role denial were confirmed before Stage 2. This checkout reuses the Intelligence session and checks expiry and logout in local integration tests. |
+| Signed-in Discord profile | In Progress | The deployed sidebar has avatar, display name and username support. A real account check of the displayed profile is still pending. |
+| Habibi Account identity reuse | Completed | Both apps use the verified Discord ID. Each retains its own session, role checks and data. |
+| Private conversations and preferences | Completed | Implemented and locally verified. Discord accounts can create, save, reopen, rename and delete conversations. Provider, theme and response tone persist. The PIN remains a browser-only preview. |
+| Database and backups | Completed | SQLite schema, scheduled backup, retention and restore tooling are implemented. The Pi backup timer and encrypted Mac pull are installed. The first off-device snapshot was decrypted and restored successfully. |
+| Provider abstraction and usage | Completed | A server-only adapter contract, reservation and error accounting, request limits and quotas were verified locally. All live providers remain unavailable. |
+| Administrator permissions and data deletion | Completed | Discord-ID-based administration can configure provider limits. Ownership applies to administrators too. Member data deletion and admin denial passed local integration tests. |
+| Request and session security | Completed | Same-origin writes, HTTPS origin forwarding, Access service credentials, private responses, size caps, rate limits, server-only keys and limited logging are implemented and tested locally where applicable. |
+| Raspberry Pi, Cloudflare Access and Tunnel | In Progress | `ssh pi` reaches the ARM64 host. The backend passed a loopback smoke test with a temporary Node 24 runtime, including saved messages, account isolation, and backup restoration. The permanent service and cloudflared are installed. Production Access, DNS, Tunnel configuration and Worker secrets are waiting for Cloudflare authorization. |
+| End-to-end production acceptance | Blocked | Run the live checks after Cloudflare Tunnel and the Worker bindings are configured. |
 
-The shared PIN still unlocks the preview. It supplies no user identity. Discord sign-in uses an Intelligence-specific OAuth application and verifies the configured Discord guild, role ID and exact role name. It issues a signed, host-only session containing the Discord user ID. The site stores no Discord OAuth tokens. The role is checked at every Discord sign-in. An issued session lasts up to one hour.
-
-The next Stage 2 milestone is for a verified Discord user to create a private conversation and retrieve it after refreshing. See [Cloudflare deployment and Discord setup](CLOUDFLARE_DEPLOY.md) for the sign-in configuration and checks.
+Stage 2 acceptance is met in the local Worker and backend fixture for conversation persistence, user permissions, quotas and errors. Production Cloudflare connectivity and the live sign-in and conversation flows remain outstanding. See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md).
 
 ## Stage 3 — Provider integrations, administration and launch
 

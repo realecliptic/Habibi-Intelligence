@@ -64,3 +64,7 @@ The Discord option is unavailable until all four runtime bindings are present. W
 After an authorised deployment, open the site in a private browser window. Verify that an account with the role can sign in, refresh and log out. Verify that a member without the role sees the requirement and can still use the PIN. Check the privacy and cookie pages from the login screen. Discord checks the role at sign-in. Removing the role blocks new sign-ins. Existing Discord sessions expire within one hour.
 
 References: [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2), [Discord guild and role API](https://docs.discord.com/developers/resources/guild).
+
+## Stage 2 backend
+
+See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md) for Raspberry Pi provisioning, the separate Access-protected Tunnel origin, and the Worker runtime bindings.

@@ -1,0 +1,44 @@
+import { DatabaseSync, backup } from 'node:sqlite';
+import { mkdir, link, unlink } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+function verify(db) {
+  const check = db.prepare('PRAGMA integrity_check').all();
+  if (check.length !== 1 || check[0].integrity_check !== 'ok' ||
+      db.prepare('PRAGMA foreign_key_check').get() ||
+      db.prepare('PRAGMA user_version').get().user_version !== 1) throw new Error('Invalid workspace database');
+}
+
+async function copy(source, destination) {
+  if (source === destination) throw new Error('Choose a different destination');
+  const db = new DatabaseSync(source, { readOnly: true });
+  const pending = destination + '.' + randomUUID() + '.partial';
+  try {
+    verify(db);
+    await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
+    await backup(db, pending);
+    const snapshot = new DatabaseSync(pending, { readOnly: true });
+    try { verify(snapshot); } finally { snapshot.close(); }
+    // Atomic publication with no overwrite, including concurrent backups.
+    await link(pending, destination);
+  } finally {
+    db.close();
+    await unlink(pending).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+  }
+}
+
+process.umask(0o077);
+const [command, source, output] = process.argv.slice(2);
+if (!['backup', 'restore'].includes(command) || !source || !output) {
+  console.error('Usage: node backend/backup.mjs backup|restore SOURCE DESTINATION');
+  process.exitCode = 2;
+} else {
+  try {
+    await copy(resolve(source), resolve(output));
+    console.log(command === 'backup' ? 'Backup created and verified.' : 'Restored and verified.');
+  } catch (error) {
+    console.error('Database operation failed: ' + (error.code ?? 'verification_or_copy_failed'));
+    process.exitCode = 1;
+  }
+}

@@ -1,3 +1,4 @@
+import { DISCORD_LOGIN_PATH } from '../src/access-routes';
 import type { DiscordProfile } from '../src/access-routes';
 import { base64Url, epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } from './_session';
 
@@ -8,7 +9,7 @@ export interface DiscordEnvironment {
   DISCORD_BOT_TOKEN?: string;
 }
 
-export const DISCORD_LOGIN_PATH = '/__habibi/discord';
+export { DISCORD_LOGIN_PATH };
 export const DISCORD_CALLBACK_PATH = `${DISCORD_LOGIN_PATH}/callback`;
 export const DISCORD_ACCESS_ROLE = 'Habibi Intelligence Access';
 export const DISCORD_SESSION_COOKIE = '__Host-hi-discord-session';

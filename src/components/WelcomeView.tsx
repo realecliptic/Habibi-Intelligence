@@ -4,11 +4,12 @@ import { suggestions } from '../design';
 
 type WelcomeViewProps = {
   composer: ReactNode;
+  workspaceStatus: ReactNode;
   setInput: (value: string) => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function WelcomeView({ composer, setInput, inputRef }: WelcomeViewProps) {
+export function WelcomeView({ composer, setInput, inputRef, workspaceStatus }: WelcomeViewProps) {
   return (
     <section className="welcome-view" aria-label="Welcome">
       <div className="welcome-content">
@@ -16,7 +17,7 @@ export function WelcomeView({ composer, setInput, inputRef }: WelcomeViewProps) 
           <div className="welcome-intro">
             <h1>What would you like<br className="welcome-break" /> to work through?</h1>
             <p className="welcome-subtitle">Ask a question or start with one of the prompts below.</p>
-            <p className="preview-status"><span className="status-dot" />Preview · AI providers aren’t connected yet</p>
+            <div className="preview-status" role="status">{workspaceStatus}</div>
           </div>
           <div className="welcome-artwork" aria-hidden="true">
             <div className="welcome-orbit"><span /></div>
@@ -41,7 +42,6 @@ export function WelcomeView({ composer, setInput, inputRef }: WelcomeViewProps) 
         </div>
         <div className="welcome-compose">
           {composer}
-          <div className="disclaimer">Habibi Intelligence can make mistakes. Verify important information.</div>
         </div>
       </div>
     </section>

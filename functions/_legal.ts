@@ -5,7 +5,7 @@ type LegalLink = (typeof LEGAL_LINKS)[number];
 
 const contactEmail = 'habibihouse.office@gmail.com';
 const contact = `<a href="mailto:${contactEmail}">${contactEmail}</a>`;
-const updated = '<time datetime="2026-12-03">3 December 2026</time>';
+const updated = '<time datetime="2026-12-04">4 December 2026</time>';
 
 const policies: Record<LegalLink['id'], string> = {
   privacy: `
@@ -16,7 +16,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Workspace access.</strong> When you submit the shared passcode, the site checks it and issues a signed session cookie if it matches. The app’s login diagnostics record configuration checks without the passcode, signing key or session token.</li>
       <li><strong>Discord sign-in.</strong> If you choose Discord sign-in when it is available, we check your Discord user ID and whether you hold the Habibi Intelligence Access role in the Habibi Land Discord server. Your Discord ID is included in a signed workspace session cookie for up to one hour. The app uses Discord’s authorization response to check your identity and discards the OAuth tokens after the check. When you open the signed-in workspace, it retrieves your display name, username and avatar from Discord to show in the sidebar. Your browser loads the avatar from Discord’s image service. See <a href="https://discord.com/privacy">Discord’s privacy policy</a> for its handling of your account information.</li>
       <li><strong>Technical information.</strong> Cloudflare hosts and protects the site. Delivering and securing requests involves information such as IP addresses, browser details and security signals. The app records limited diagnostics to help us investigate errors. Authorization codes, Discord credentials and the PIN are excluded from the app’s diagnostics.</li>
-      <li><strong>Messages and preferences.</strong> Messages you enter in the current preview stay in the open page’s memory and are cleared on reload. The app has no active AI provider connection. Your browser keeps your appearance and response-tone preferences locally until you clear site data.</li>
+      <li><strong>Messages and preferences.</strong> When private history is available, messages saved while signed in with Discord are stored on the workspace server with your Discord user ID, conversation settings and timestamps. Passcode preview messages stay in the open page’s memory. Unsent drafts stay in the browser tab. Preferences are stored locally and can sync to your Discord workspace. There are no active AI provider connections.</li>
       <li><strong>Support correspondence.</strong> If you email us, we use your email address and what you share to respond and handle the issue.</li>
     </ul>
 
@@ -27,8 +27,10 @@ const policies: Record<LegalLink['id'], string> = {
     <p>Cloudflare processes traffic and stores Worker logs for the site. Its network and storage can involve processing outside your country. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a> for details about its handling of information and international transfers.</p>
     <p>Passcode sessions expire after 12 hours. Discord sessions expire after one hour. <a href="https://developers.cloudflare.com/workers/observability/logs/workers-logs/#limits">Cloudflare Workers Logs</a> retain records for up to seven days. We keep support correspondence for as long as needed to resolve the issue and handle any follow-up, or longer if required by law.</p>
 
+    <p>Saved conversations and synced preferences are kept until you delete them. Deleted copies can remain in restricted backups for up to 14 days. Pseudonymous usage counts, including limits and failed requests, are kept for the current and previous calendar months. Administrators can configure request limits without access to private conversations through the app. Access to the database and backups is restricted to authorised infrastructure operators.</p>
+
     <h2>Your choices and rights</h2>
-    <p>You can clear the session and preferences in your browser settings. The <a href="/legal/cookies">Cookie Policy</a> explains how that affects access.</p>
+    <p>You can delete individual conversations from the workspace or use <strong>Settings → Privacy → Delete saved data</strong> to remove your saved messages and synced preferences. You can clear the session and local preferences in your browser settings. The <a href="/legal/cookies">Cookie Policy</a> explains how that affects access.</p>
     <p>Depending on the law that applies, you can ask for access to, correction or deletion of your personal information, or ask us to restrict its use. You can object to processing based on legitimate interests. The circumstances of the request determine which rights apply.</p>
     <p>For privacy questions or requests, contact ${contact}. In the UK, you can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>.</p>
   `,

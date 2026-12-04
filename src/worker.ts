@@ -1,9 +1,6 @@
-import type { DiscordEnvironment } from '../functions/_discord';
-import { onRequest } from '../functions/_middleware';
+import { onRequest, type AuthEnvironment } from '../functions/_middleware';
 
-interface WorkerEnvironment extends DiscordEnvironment {
-  PASSCODE?: string;
-  SESSION_SECRET?: string;
+interface WorkerEnvironment extends AuthEnvironment {
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
@@ -20,10 +17,24 @@ export default {
       return Promise.resolve(Response.redirect(url.toString(), 308));
     }
 
+    if (url.protocol !== 'https:') {
+      url.protocol = 'https:';
+      return Promise.resolve(Response.redirect(url.toString(), 308));
+    }
+
     return onRequest({
       request,
       env,
-      next: () => env.ASSETS.fetch(request),
+      next: async () => {
+        const asset = await env.ASSETS.fetch(request);
+        if (!asset.headers.get('Content-Type')?.startsWith('text/html')) return asset;
+        const headers = new Headers(asset.headers);
+        headers.set('Cache-Control', 'private, no-store');
+        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://cdn.discordapp.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+        headers.set('Referrer-Policy', 'same-origin');
+        headers.set('X-Content-Type-Options', 'nosniff');
+        return new Response(asset.body, { status: asset.status, headers });
+      },
     });
   },
 };

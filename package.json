@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "backend": "node backend/server.mjs",
+    "test:stage2": "node --test tests/stage2.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.74.0",

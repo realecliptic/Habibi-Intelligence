@@ -7,7 +7,11 @@ import { epochSeconds, isUnexpired, readCookie, seal, sessionCookie, unseal } fr
 import { LEGAL_LINKS } from '../src/legal-links';
 import { renderLegalLinks, renderLegalPage } from './_legal';
 
-interface AuthEnvironment extends DiscordEnvironment {
+import { API_PATH } from '../src/workspace-contract';
+import { workspaceError, workspaceProxy, type WorkspaceEnvironment } from './_workspace';
+
+export interface AuthEnvironment extends DiscordEnvironment, WorkspaceEnvironment {
+  HI_LOGIN_RATE?: { limit(input: { key: string }): Promise<{ success: boolean }> };
   PASSCODE?: string;
   SESSION_SECRET?: string;
 }
@@ -34,7 +38,7 @@ function responseHeaders(extra?: HeadersInit) {
   const headers = new Headers(extra);
   headers.set('Cache-Control', 'no-store, max-age=0');
   headers.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
-  headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('Referrer-Policy', 'same-origin');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
   return headers;
@@ -402,11 +406,18 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       sessionSecretConfigured,
       sessionSecretLengthValid,
     }));
+    if (url.pathname === API_PATH || url.pathname.startsWith(`${API_PATH}/`)) return workspaceError(503, 'storage_unavailable');
     return unavailableResponse();
   }
 
   const discord = discordConfig(env);
   const discordEnabled = Boolean(discord);
+  if (url.pathname === API_PATH || url.pathname.startsWith(`${API_PATH}/`)) {
+    const userId = discord && await readDiscordUser(request, discord, sessionSecret);
+    if (userId) return workspaceProxy(request, env, userId);
+    const pin = await unseal(sessionSecret, PIN_SESSION_PURPOSE, readCookie(request, SESSION_COOKIE));
+    return isUnexpired(pin) ? workspaceError(403, 'discord_required') : workspaceError(401, 'sign_in_required');
+  }
   if (url.pathname === PROFILE_PATH) {
     const headers = responseHeaders({ 'Cross-Origin-Resource-Policy': 'same-origin' });
     if (request.method !== 'GET') {
@@ -446,6 +457,13 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   if (url.pathname === LOGIN_PATH) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'POST' }) });
+    if (request.headers.get('Origin') !== url.origin) return new Response('Forbidden', { status: 403, headers: responseHeaders() });
+    const clientIp = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (env.HI_LOGIN_RATE && !(await env.HI_LOGIN_RATE.limit({ key: clientIp })).success) {
+      return new Response('Too many sign-in attempts. Try again in one minute.', {
+        status: 429, headers: responseHeaders({ 'Retry-After': '60' }),
+      });
+    }
     const contentType = request.headers.get('Content-Type') ?? '';
     if (!contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
       return new Response('Unsupported request', { status: 415, headers: responseHeaders() });
@@ -453,7 +471,27 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
     let form: FormData;
     try {
-      form = await request.formData();
+      const reader = request.body?.getReader();
+      if (!reader) return new Response('Invalid request', { status: 400, headers: responseHeaders() });
+      const decoder = new TextDecoder();
+      let length = 0;
+      let encoded = '';
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          length += value.length;
+          if (length > 4096) {
+            await reader.cancel();
+            return new Response('Request too large', { status: 413, headers: responseHeaders() });
+          }
+          encoded += decoder.decode(value, { stream: true });
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      form = new FormData();
+      for (const [key, value] of new URLSearchParams(encoded + decoder.decode())) form.append(key, value);
     } catch {
       return new Response('Invalid request', { status: 400, headers: responseHeaders() });
     }
