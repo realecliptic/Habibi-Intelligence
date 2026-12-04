@@ -54,6 +54,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal(init.headers.get('CF-Access-Client-Id'), env.HI_ACCESS_CLIENT_ID);
     assert.equal(init.headers.get('CF-Access-Client-Secret'), env.HI_ACCESS_CLIENT_SECRET);
     assert.equal(init.headers.get('Cookie'), null);
+    assert.equal(init.headers.get('User-Agent'), 'Habibi-Intelligence-Worker/1.0');
     assert.equal(init.redirect, 'manual');
     return realFetch(localBackend + url.pathname, init);
   });

@@ -27,10 +27,10 @@ The current development checkout meets the Stage 1 visual criteria. Unsent compo
 | Provider abstraction and usage | Completed | A server-only adapter contract, reservation and error accounting, request limits and quotas were verified locally. All live providers remain unavailable. |
 | Administrator permissions and data deletion | Completed | Discord-ID-based administration can configure provider limits. Ownership applies to administrators too. Member data deletion and admin denial passed local integration tests. |
 | Request and session security | Completed | Same-origin writes, HTTPS origin forwarding, Access service credentials, private responses, size caps, rate limits, server-only keys and limited logging are implemented and tested locally where applicable. |
-| Raspberry Pi, Cloudflare Access and Tunnel | In Progress | `ssh pi` reaches the ARM64 host. The backend passed a loopback smoke test with a temporary Node 24 runtime, including saved messages, account isolation, and backup restoration. The permanent service and cloudflared are installed. Production Access, DNS, Tunnel configuration and Worker secrets are waiting for Cloudflare authorization. |
-| End-to-end production acceptance | Blocked | Run the live checks after Cloudflare Tunnel and the Worker bindings are configured. |
+| Raspberry Pi, Cloudflare Access and Tunnel | Completed | `ssh pi` reaches the ARM64 host. The backend passed a loopback smoke test with a temporary Node 24 runtime, including saved messages, account isolation, and backup restoration. The permanent Pi service and managed Tunnel are healthy. Cloudflare Access blocks unauthenticated origin requests. A protected origin test verified message saving, retrieval and account isolation. The Worker runtime bindings are configured. |
+| End-to-end production acceptance | In Progress | The protected production backend is verified. Verify the deployed Worker and live sign-in flow with real Discord accounts. |
 
-Stage 2 acceptance is met in the local Worker and backend fixture for conversation persistence, user permissions, quotas and errors. Production Cloudflare connectivity and the live sign-in and conversation flows remain outstanding. See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md).
+Stage 2 acceptance is met in the local Worker and backend fixture for conversation persistence, user permissions, quotas and errors. Production Cloudflare connectivity is verified. Real-account verification through the public workspace remains outstanding. See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md).
 
 ## Stage 3 — Provider integrations, administration and launch
 

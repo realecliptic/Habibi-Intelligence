@@ -67,6 +67,7 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   origin.pathname = url.pathname.slice(API_PATH.length) || '/';
   const headers = new Headers({
     Authorization: `Bearer ${HI_BACKEND_KEY}`,
+    'User-Agent': 'Habibi-Intelligence-Worker/1.0',
     'CF-Access-Client-Id': HI_ACCESS_CLIENT_ID,
     'CF-Access-Client-Secret': HI_ACCESS_CLIENT_SECRET,
     'X-HI-Identity': userId,
