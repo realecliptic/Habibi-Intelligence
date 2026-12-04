@@ -94,11 +94,16 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
       const data = await response.json() as {
         usage?: Chunk['usage'];
         response?: string;
-        choices?: Array<{ message?: { content?: string } }>;
+        choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
+        finish_reason?: string;
       };
       const text = data.choices?.[0]?.message?.content ?? data.response;
-      if (typeof text !== 'string' || !text.trim()) throw new InferenceError(502);
-      return { text, usage: usage(data.usage) };
+      const finish = data.choices?.[0]?.finish_reason ?? data.finish_reason;
+      if ((typeof text !== 'string' || !text.trim()) && finish !== 'length') throw new InferenceError(502);
+      return {
+        text: text ?? '', usage: usage(data.usage),
+        ...(finish === 'length' ? { finishReason: 'length' as const } : {}),
+      };
     },
     async *stream(input): AsyncGenerator<StreamEvent> {
       const response = await request(input, true);
@@ -108,6 +113,7 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
       let text = '';
       let metered: GenerateResult['usage'];
       let ended = false;
+      let finishReason: GenerateResult['finishReason'];
       for await (const data of events(response.body)) {
         if (data === '[DONE]') {
           ended = true;
@@ -119,6 +125,7 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
         const choice = chunk.choices?.[0];
         const finish = choice?.finish_reason ?? chunk.finish_reason;
         if (finish === 'stop' || finish === 'length') ended = true;
+        if (finish === 'length') finishReason = 'length';
         const delta = choice?.delta?.content ?? chunk.response;
         if (typeof delta === 'string' && delta) {
           text += delta;
@@ -126,8 +133,8 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
           yield { type: 'delta', text: delta };
         }
       }
-      if (!ended || !text.trim()) throw new InferenceError(502);
-      yield { type: 'done', result: { text, usage: metered } };
+      if (!ended || (!text.trim() && !finishReason)) throw new InferenceError(502);
+      yield { type: 'done', result: { text, usage: metered, ...(finishReason ? { finishReason } : {}) } };
     },
     classifyError(error) {
       if (error instanceof InferenceError) {

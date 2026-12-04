@@ -14,6 +14,7 @@ export interface GenerateInput {
 
 export interface GenerateResult {
   text: string;
+  finishReason?: 'length';
   usage?: { inputTokens: number; outputTokens: number };
 }
 

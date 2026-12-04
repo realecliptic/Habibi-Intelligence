@@ -180,7 +180,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
       yield { type: 'delta', text: 'A streamed ' };
       await continuing;
       yield { type: 'delta', text: 'reply.' };
-      yield { type: 'done', result: { text: 'A streamed reply.', usage: { inputTokens: 12, outputTokens: 4 } } };
+      yield { type: 'done', result: { text: 'A streamed reply.', finishReason: 'length', usage: { inputTokens: 12, outputTokens: 4 } } };
     },
     classifyError: () => 'unavailable',
   });
@@ -215,8 +215,10 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.match(later.join(''), /"type":"done"/);
     const replay = await consume(await api(gemmaPath + '/generate', 'POST', memberSession, generateBody));
     assert.equal(replay[0].message.text, 'A streamed reply.');
+    assert.equal(replay[0].message.finishReason, 'length');
     assert.equal(calls, 1);
     const saved = await (await api(gemmaPath, 'GET', memberSession)).json();
+    assert.equal(saved.messages.at(-1).finishReason, 'length');
     assert.deepEqual(saved.messages.map(({ role, text }) => [role, text]),
       [['user', gemmaPrompt.text], ['assistant', 'A streamed reply.']]);
     const gemmaUsage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemma');
@@ -321,6 +323,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 3);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');
       assert.equal(updated.prepare('PRAGMA foreign_key_check').get(), undefined);
@@ -344,7 +347,7 @@ test('Gemma adapter parses split Cloudflare binding events and usage', async (t)
     const chunks = [
       'data: {"response":"Hello"}\r\n\r\n',
       'data: {"choices":[{"delta":{"con',
-      'tent":" there"},"finish_reason":"stop"}]}\n\n',
+      'tent":" there"},"finish_reason":"length"}]}\n\n',
       'data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":5}}\n\n',
       'data: [DONE]\n\n',
     ];
@@ -363,6 +366,6 @@ test('Gemma adapter parses split Cloudflare binding events and usage', async (t)
   assert.deepEqual(events, [
     { type: 'delta', text: 'Hello' },
     { type: 'delta', text: ' there' },
-    { type: 'done', result: { text: 'Hello there', usage: { inputTokens: 3, outputTokens: 5 } } },
+    { type: 'done', result: { text: 'Hello there', finishReason: 'length', usage: { inputTokens: 3, outputTokens: 5 } } },
   ]);
 });

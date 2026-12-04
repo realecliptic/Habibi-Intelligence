@@ -24,7 +24,7 @@ function claim(db, owner, conversation, prompt) {
     const previous = db.prepare('SELECT reply, completed FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?')
       .get(owner, conversation, prompt);
     if (previous?.completed) {
-      const message = db.prepare('SELECT id, role, text, timestamp FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
+      const message = db.prepare('SELECT id, role, text, timestamp, finishReason FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
         .get(owner, conversation, previous.reply);
       if (message) return { message };
     }
@@ -62,7 +62,7 @@ function release(db, owner, id, reply) {
     .run(owner, id, reply);
 }
 
-function commitReply(db, owner, id, reply, text) {
+function commitReply(db, owner, id, reply, text, finishReason) {
   const result = db.prepare('UPDATE generations SET completed = 1 WHERE owner = ? AND conversation = ? AND reply = ? AND completed = 0')
     .run(owner, id, reply);
   if (!result.changes) throw new WorkspaceError(409, 'prompt_not_current');
@@ -70,10 +70,10 @@ function commitReply(db, owner, id, reply, text) {
     throw new WorkspaceError(409, 'message_limit');
   }
   const timestamp = new Date().toISOString();
-  db.prepare("INSERT INTO messages(owner, conversation, id, role, text, timestamp) VALUES (?, ?, ?, 'assistant', ?, ?)")
-    .run(owner, id, reply, text, timestamp);
+  db.prepare("INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason) VALUES (?, ?, ?, 'assistant', ?, ?, ?)")
+    .run(owner, id, reply, text, timestamp, finishReason);
   db.prepare('UPDATE conversations SET updatedAt = ? WHERE owner = ? AND id = ?').run(timestamp, owner, id);
-  return { id: reply, role: 'assistant', text, timestamp };
+  return { id: reply, role: 'assistant', text, timestamp, finishReason };
 }
 
 function openStream(response) {
@@ -123,12 +123,13 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   const heartbeat = setInterval(() => {
     if (!response.destroyed) response.write('\n');
   }, 10_000);
+  let metered;
   try {
     const [model] = await adapter.models();
     if (!model) throw new WorkspaceError(409, 'provider_unavailable');
     const system = tone === 'playful'
-      ? 'You are Habibi Intelligence, powered by Gemma 4. Answer accurately, concisely, and with a playful tone.'
-      : 'You are Habibi Intelligence, powered by Gemma 4. Answer clearly, accurately, and concisely.';
+      ? 'You are Habibi Intelligence, powered by Gemma 4. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
+      : 'You are Habibi Intelligence, powered by Gemma 4. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system }, ...job.messages],
@@ -144,18 +145,22 @@ export async function respondToConversation(db, response, { owner, subject, id, 
       result = await adapter.generate(input);
     }
     signal.throwIfAborted();
+    metered = result?.usage;
+    if (result?.finishReason === 'length' && !result.text.trim()) {
+      throw new WorkspaceError(422, 'provider_output_limit');
+    }
     if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > REPLY_CHARS) {
       throw new WorkspaceError(503, 'provider_unavailable');
     }
     const message = transaction(db, () => {
-      const recorded = commitReply(db, owner, id, job.reply, result.text.trim());
+      const recorded = commitReply(db, owner, id, job.reply, result.text.trim(), result.finishReason ?? null);
       finalizeUsage(db, reservation, 'success', result.usage);
       return recorded;
     });
     event({ type: 'done', message });
   } catch (error) {
     transaction(db, () => {
-      finalizeUsage(db, reservation, 'error');
+      finalizeUsage(db, reservation, 'error', metered);
       release(db, owner, id, job.reply);
     });
     const code = error instanceof WorkspaceError ? error.message : providerError(adapter, error).message;

@@ -4,7 +4,7 @@ import {
 import { workspaceError } from './_workspace';
 
 export interface GemmaBinding {
-  run(model: string, input: { messages: GemmaMessage[]; max_tokens: number; stream: boolean }): Promise<unknown>;
+  run(model: string, input: { messages: GemmaMessage[]; max_completion_tokens: number; stream: boolean }): Promise<unknown>;
 }
 
 const MAX_BYTES = 64 * 1024;
@@ -68,7 +68,7 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     const { messages, max_tokens, stream } = input;
     const answer = await ai.run(GEMMA_MODEL, {
       messages: messages.map(({ role, content }) => ({ role, content })),
-      max_tokens, stream,
+      max_completion_tokens: max_tokens, stream,
     });
     if (stream && !(answer instanceof ReadableStream)) return workspaceError(503, 'provider_unavailable');
     const headers = { 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' };

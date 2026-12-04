@@ -1,7 +1,8 @@
-import ReactMarkdown from 'react-markdown';
 import { Copy, MoreHorizontal } from 'lucide-react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import type { Message } from '../design';
+
+const ReplyMarkdown = lazy(() => import('./ReplyMarkdown'));
 
 type ConversationViewProps = {
   conversation: string | null;
@@ -13,13 +14,14 @@ type ConversationViewProps = {
   partialReply: string | null;
   onStop: () => void;
   onRetry?: () => void;
+  onContinue?: () => void;
   responsePreview?: 'loading' | 'error';
   copied: boolean;
   copyMessage: (text: string) => void;
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onStop, onRetry }: ConversationViewProps) {
+export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onStop, onRetry, onContinue }: ConversationViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,9 +50,14 @@ export function ConversationView({ conversation, messages, composer, responsePre
                   {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                 </div>
                 {message.role === 'assistant' ? (
-                  <div className="markdown-content"><ReactMarkdown disallowedElements={['img']}>{message.text}</ReactMarkdown></div>
+                  <Suspense fallback={<p>{message.text}</p>}><ReplyMarkdown text={message.text} /></Suspense>
                 ) : <p>{message.text}</p>}
                 {message.code && <pre className="code-block"><span className="code-language">JavaScript</span><code>{message.code}</code></pre>}
+                {message.finishReason === 'length' && <div className="reply-limit">
+                  <span>Gemma reached the reply limit.</span>
+                  {onContinue && index === messages.length - 1 &&
+                    <button type="button" className="workspace-action" onClick={onContinue}>Continue reply</button>}
+                </div>}
                 {message.role === 'assistant' && (
                   <div className="message-tools">
                     <button onClick={() => copyMessage(message.code ?? message.text)}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
@@ -65,7 +72,7 @@ export function ConversationView({ conversation, messages, composer, responsePre
               <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>
               <div className="message-body">
                 <div className="message-label">Habibi Intelligence</div>
-                {partialReply ? <div className="markdown-content streaming-reply"><ReactMarkdown disallowedElements={['img']}>{partialReply}</ReactMarkdown></div>
+                {partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} /></Suspense>
                   : <p role="status">Preparing a reply…</p>}
               </div>
             </article>

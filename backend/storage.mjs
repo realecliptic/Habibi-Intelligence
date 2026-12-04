@@ -30,12 +30,13 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 2) return;
+      if (version === 3) return;
+      if (![0, 1, 2].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-      else if (version !== 1) throw new Error('Unsupported workspace database schema');
-      db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
+      if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
+      db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 2');
+      db.exec('PRAGMA user_version = 3');
     });
     db.exec('PRAGMA foreign_keys = ON');
     return db;
@@ -69,7 +70,7 @@ export function getConversation(db, owner, id) {
   const chat = db.prepare('SELECT id, title, provider, updatedAt FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
   const messages = db.prepare(`
-    SELECT id, role, text, timestamp FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence
+    SELECT id, role, text, timestamp, finishReason FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence
   `).all(owner, id);
   return { ...chat, messages };
 }

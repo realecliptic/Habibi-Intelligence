@@ -24,6 +24,7 @@ const messages: Record<string, string> = {
   provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
   generation_in_progress: 'A reply is already being prepared for this conversation.',
   prompt_not_current: 'The conversation has changed. Reopen it and try again.',
+  provider_output_limit: 'Gemma reached the reply limit before it could answer. Your message is saved. Try again or send a shorter prompt.',
   provider_invalid_request: 'Gemma couldn’t process this message. Try a shorter prompt.',
 };
 

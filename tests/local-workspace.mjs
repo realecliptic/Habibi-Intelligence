@@ -10,7 +10,27 @@ const port = 4197;
 if (process.env.HI_FIXTURE_GEMMA === '1') {
   adapters.set('Gemma', {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
-    async *stream({ signal }) {
+    async *stream({ signal, messages }) {
+      const prompt = messages.at(-1)?.text;
+      if (prompt === 'Formatting check') {
+        const text = [
+          '## Area of the square',
+          '',
+          'The side is $s_1 = 10' + '\\text{ cm}$.',
+          '$$A = s_1^2 = 100' + '\\text{ cm}^2$$',
+          '',
+          '| Shape | Side |',
+          '| --- | --- |',
+          '| Square | 10 cm |',
+          '',
+          '~~~js',
+          'const area = 10 ** 2;',
+          '~~~',
+        ].join('\n');
+        yield { type: 'delta', text };
+        yield { type: 'done', result: { text, finishReason: 'length' } };
+        return;
+      }
       const text = 'This is a streamed Gemma fixture reply.';
       yield { type: 'delta', text: 'This is a streamed ' };
       await new Promise((resolve) => setTimeout(resolve, 400));

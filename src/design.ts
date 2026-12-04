@@ -8,7 +8,7 @@ export type Model = SaveProvider | 'Claude';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResponseMode = 'standard' | 'playful';
 export type View = 'chat' | 'settings';
-export type Message = { role: 'user' | 'assistant'; text: string; code?: string; timestamp?: string };
+export type Message = { role: 'user' | 'assistant'; text: string; code?: string; timestamp?: string; finishReason?: 'length' | null };
 
 export type ModelInfo = {
   name: Model;

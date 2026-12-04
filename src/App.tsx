@@ -393,6 +393,9 @@ export default function App() {
             composer={composer}
             partialReply={workspace.replyDraft}
             onStop={workspace.stopReply}
+            onContinue={active && canGenerate && !workspace.busy ? () => {
+              void workspace.save('Continue your previous answer from where it stopped.', active.provider, responseMode, () => undefined);
+            } : undefined}
             onRetry={canGenerate && !workspace.busy && active?.messages.at(-1)?.role === 'user'
               ? () => workspace.retryReply(responseMode) : undefined}
             responsePreview={responsePreview}

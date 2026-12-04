@@ -18,6 +18,7 @@ export interface SavedMessage {
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  finishReason?: 'length' | null;
 }
 
 export interface SavedConversation extends ConversationSummary {

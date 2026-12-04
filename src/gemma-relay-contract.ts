@@ -1,7 +1,7 @@
 export const GEMMA_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const GEMMA_RELAY_PATH = '/__habibi/ai/gemma';
 export const GEMMA_CONTEXT_CHARS = 12_000;
-export const GEMMA_MAX_OUTPUT = 640;
+export const GEMMA_MAX_OUTPUT = 2048;
 export const GEMMA_RELAY_URL = 'https://intelligence.habibiland.org' + GEMMA_RELAY_PATH;
 
 export type GemmaMessage = { role: 'system' | 'user' | 'assistant'; content: string };
