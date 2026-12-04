@@ -45,7 +45,7 @@ On Cloudflare Free, only one rate-limiting rule is available, and its counting a
 
 ## 4. Check the live site
 
-Open `https://intelligence.habibiland.org/` in a private browser window. It should show the passcode screen. A correct passcode opens the app. The Worker responds with **Workspace unavailable** if its secrets are missing; the ordinary app page means the Worker entry point or worker-first routing has not been deployed.
+Open `https://intelligence.habibiland.org/` in a private browser window. The root URL redirects to `/workspace` and shows the passcode screen. A correct passcode opens the app at that address. The Worker responds with **Workspace unavailable** if its secrets are missing; the ordinary app page means the Worker entry point or worker-first routing has not been deployed.
 
 The gate protects requests routed through this Worker. Keep any additional Worker routes attached to the same app only if they should share this gate.
 

@@ -1,4 +1,4 @@
-import { LOGOUT_PATH, PROFILE_PATH } from '../src/access-routes';
+import { LOGOUT_PATH, PROFILE_PATH, WORKSPACE_PATH } from '../src/access-routes';
 import {
   DISCORD_ACCESS_ROLE, DISCORD_CALLBACK_PATH, DISCORD_LOGIN_PATH, DISCORD_SESSION_COOKIE, DISCORD_STATE_COOKIE,
   discordConfig, finishDiscordLogin, getDiscordProfile, readDiscordUser, startDiscordLogin, type DiscordEnvironment,
@@ -57,14 +57,15 @@ function escapeHtml(value: string) {
 }
 
 function safeReturnPath(value: string | null, requestUrl: string) {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return WORKSPACE_PATH;
   try {
     const base = new URL(requestUrl);
     const destination = new URL(value, base);
-    return destination.origin === base.origin && !destination.pathname.startsWith('//')
-      ? `${destination.pathname}${destination.search}${destination.hash}` : '/';
+    if (destination.origin !== base.origin || destination.pathname.startsWith('//')) return WORKSPACE_PATH;
+    const path = destination.pathname === '/' ? WORKSPACE_PATH : destination.pathname;
+    return `${path}${destination.search}${destination.hash}`;
   } catch {
-    return '/';
+    return WORKSPACE_PATH;
   }
 }
 
@@ -378,8 +379,15 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return htmlResponse(renderLegalPage(policy));
   }
 
-  if ((request.method === 'GET' || request.method === 'HEAD') && PUBLIC_LOGIN_ASSETS.has(url.pathname)) {
-    return context.next();
+  const readRequest = request.method === 'GET' || request.method === 'HEAD';
+  if (readRequest && PUBLIC_LOGIN_ASSETS.has(url.pathname)) return context.next();
+
+  // Give Safari a distinct page URL for both login and the signed-in workspace.
+  if (readRequest && url.pathname === '/') {
+    return new Response(null, {
+      status: 302,
+      headers: responseHeaders({ Location: `${WORKSPACE_PATH}${url.search}` }),
+    });
   }
 
   const passcode = env.PASSCODE;
@@ -414,22 +422,22 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   if (url.pathname === DISCORD_LOGIN_PATH || url.pathname === DISCORD_CALLBACK_PATH) {
     if (request.method !== 'GET') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'GET' }) });
     const clearState = sessionCookie(DISCORD_STATE_COOKIE, '', 0, 'Lax');
-    if (!discord) return redirect('/?discord=unavailable', clearState);
+    if (!discord) return redirect(`${WORKSPACE_PATH}?discord=unavailable`, clearState);
     if (url.pathname === DISCORD_LOGIN_PATH) {
       const { location, cookie } = await startDiscordLogin(url, discord, sessionSecret);
       return redirect(location, cookie);
     }
     const result = await finishDiscordLogin(request, url, discord, sessionSecret);
-    if (result.status === 'ok') return redirect('/', clearState, result.cookie);
+    if (result.status === 'ok') return redirect(WORKSPACE_PATH, clearState, result.cookie);
     const params = new URLSearchParams({ discord: result.status });
     if (result.status === 'unavailable') params.set('ref', result.reference);
-    return redirect(`/?${params}`, clearState);
+    return redirect(`${WORKSPACE_PATH}?${params}`, clearState);
   }
 
   if (url.pathname === LOGOUT_PATH) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: responseHeaders({ Allow: 'POST' }) });
     if (request.headers.get('Origin') !== url.origin) return new Response(null, { status: 403, headers: responseHeaders() });
-    return redirect('/',
+    return redirect(WORKSPACE_PATH,
       sessionCookie(SESSION_COOKIE, '', 0, 'Strict'),
       sessionCookie(DISCORD_SESSION_COOKIE, '', 0, 'Lax'),
       sessionCookie(DISCORD_STATE_COOKIE, '', 0, 'Lax'),
@@ -463,10 +471,10 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   if (isUnexpired(pinExpiry) || (discord && await readDiscordUser(request, discord, sessionSecret))) return context.next();
 
   const acceptsHtml = (request.headers.get('Accept') ?? '').includes('text/html');
-  const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : '/';
+  const returnTo = acceptsHtml ? safeReturnPath(`${url.pathname}${url.search}`, request.url) : WORKSPACE_PATH;
   return loginPage(returnTo, {
     discordEnabled,
-    discordStatus: url.pathname === '/' ? url.searchParams.get('discord') ?? '' : '',
+    discordStatus: url.pathname === WORKSPACE_PATH ? url.searchParams.get('discord') ?? '' : '',
     discordReference: url.searchParams.get('ref') ?? '',
   });
 }

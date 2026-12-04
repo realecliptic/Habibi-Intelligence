@@ -1,3 +1,4 @@
+export const WORKSPACE_PATH = '/workspace';
 export const LOGOUT_PATH = '/__habibi/logout';
 export const PROFILE_PATH = '/__habibi/profile';
 

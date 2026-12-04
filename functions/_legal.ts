@@ -1,3 +1,4 @@
+import { WORKSPACE_PATH } from '../src/access-routes';
 import { LEGAL_LINKS } from '../src/legal-links';
 
 type LegalLink = (typeof LEGAL_LINKS)[number];
@@ -122,7 +123,7 @@ export function renderLegalPage({ id, title }: LegalLink) {
   <body>
     <div class="frame">
       <header>
-        <a class="brand" href="/">Habibi Intelligence</a>
+        <a class="brand" href="${WORKSPACE_PATH}">Habibi Intelligence</a>
         ${renderLegalLinks(id)}
       </header>
       <main>
