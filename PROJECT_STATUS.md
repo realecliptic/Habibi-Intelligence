@@ -13,7 +13,7 @@ Last updated 3 December 2026
 | Navigation and responsive verification | Completed | Checked at 1440, 820 and 390 pixels. The mobile drawer moves focus on opening, closes on Escape and restores focus |
 | Production passcode gate | Completed | Previously verified on the custom HTTPS domain. The deployed preview continues to use the passcode |
 
-The current development checkout meets the Stage 1 visual criteria. Sample conversations and response states are demonstrations. They make no provider requests and store no chat history across refreshes. Open **Preview response: loading** or **Preview response: error** in the sidebar to inspect the two states.
+The current development checkout meets the Stage 1 visual criteria. Unsent composer text survives a refresh in the same browser tab. Sample conversations and response states are demonstrations. They make no provider requests and store no chat history across refreshes. Open **Preview response: loading** or **Preview response: error** in the sidebar to inspect the two states.
 
 ## Stage 2 — Functionality and foundation
 

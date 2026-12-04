@@ -12,6 +12,8 @@ import {
 } from './components';
 import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
 
+const DRAFT_STORAGE_KEY = 'hi-composer-draft-v1';
+
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
     .map((part) => String(part).padStart(2, '0'))
@@ -38,7 +40,13 @@ export default function App() {
   const [view, setView] = useState<View>('chat');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => {
+    try {
+      return sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -111,6 +119,16 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  function updateDraft(value: string) {
+    setInput(value);
+    try {
+      if (value) sessionStorage.setItem(DRAFT_STORAGE_KEY, value);
+      else sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // The composer still works when browser storage is unavailable.
+    }
+  }
+
   function newChat() {
     setConversation(null);
     setMessages([]);
@@ -118,7 +136,7 @@ export default function App() {
     setMobileOpen(false);
     setModelOpen(false);
     setModeOpen(false);
-    setInput('');
+    updateDraft('');
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
@@ -151,9 +169,8 @@ export default function App() {
     if (!text) return;
     setConversation((current) => current ?? text.slice(0, 38));
     setMessages((current) => [...current, { role: 'user', text }]);
-    setInput('');
+    updateDraft('');
     setNotice('Provider integrations are planned for a later stage. Your message was not sent.');
-    if (inputRef.current) inputRef.current.style.height = 'auto';
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -189,7 +206,7 @@ export default function App() {
   const composer = (
     <Composer
       input={input}
-      setInput={setInput}
+      setInput={updateDraft}
       submit={submit}
       onKeyDown={onKeyDown}
       inputRef={inputRef}
@@ -264,7 +281,7 @@ export default function App() {
         {view === 'settings' ? (
           <SettingsView themePreference={themePreference} setThemePreference={setThemePreference} />
         ) : messages.length === 0 ? (
-          <WelcomeView composer={composer} setInput={setInput} inputRef={inputRef} />
+          <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} />
         ) : (
           <ConversationView
             conversation={conversation}

@@ -67,9 +67,10 @@ const policies: Record<LegalLink['id'], string> = {
     <h2>Browser settings and security cookies</h2>
     <ul>
       <li><strong>Workspace preferences.</strong> Your browser uses local storage to remember the appearance and response tone you choose. These settings stay on that browser until you clear the site’s data.</li>
+      <li><strong>Unsent drafts.</strong> Your browser uses session storage to keep unsent text in the current tab across refreshes. The draft stays in your browser and is cleared when you submit it or start a new conversation.</li>
       <li><strong>Cloudflare security.</strong> Depending on the security checks applied to your visit, Cloudflare may set cookies such as <code>cf_clearance</code> to remember a completed check. See <a href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">Cloudflare’s cookie documentation</a> for purposes and expiry times.</li>
     </ul>
-    <p>The workspace app uses browser storage for sign-in and preferences. It sets no advertising or analytics cookies.</p>
+    <p>The workspace app uses browser storage for sign-in, preferences and unsent drafts. It sets no advertising or analytics cookies.</p>
 
     <h2>Managing cookies</h2>
     <p>Log out in workspace settings to end your session on this browser. Clearing site data for intelligence.habibiland.org also resets stored preferences. If you block the session cookie, you may be asked for the passcode again when you refresh or open another page.</p>

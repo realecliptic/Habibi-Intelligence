@@ -1,5 +1,5 @@
 import { ArrowUp, Plus } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 
 type ComposerProps = {
   input: string;
@@ -11,10 +11,12 @@ type ComposerProps = {
 };
 
 export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef }: ComposerProps) {
-  function resize(element: HTMLTextAreaElement) {
+  useLayoutEffect(() => {
+    const element = inputRef.current;
+    if (!element) return;
     element.style.height = 'auto';
     element.style.height = `${Math.min(element.scrollHeight, 180)}px`;
-  }
+  }, [input, inputRef]);
 
   return (
     <form className="composer" onSubmit={submit}>
@@ -22,7 +24,7 @@ export function Composer({ input, loading, setInput, submit, onKeyDown, inputRef
         ref={inputRef}
         rows={1}
         value={input}
-        onChange={(event) => { setInput(event.target.value); resize(event.target); }}
+        onChange={(event) => setInput(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Ask anything..."
         aria-label="Message Habibi Intelligence"
