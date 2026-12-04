@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createServer as createVite } from 'vite';
 import { BODY_LIMIT } from '../src/workspace-contract.ts';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { getUsage, generate, reserveUsage } from '../backend/usage.mjs';
+import { GEMMA_RELAY_PATH, GEMMA_RELAY_URL, signGemmaRequest, verifyGemmaRequest } from '../src/gemma-relay-contract.ts';
+import { gemmaAdapter, GEMMA_MODEL } from '../backend/gemma.ts';
 import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 
 const origin = 'https://intelligence.habibiland.org';
@@ -44,6 +47,11 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     DISCORD_CLIENT_ID: owner, DISCORD_GUILD_ID: other, DISCORD_ACCESS_ROLE_ID: admin,
     HI_BACKEND_URL: 'https://workspace-origin.invalid', HI_BACKEND_KEY: backendKey,
     HI_ACCESS_CLIENT_ID: 'test-only-client', HI_ACCESS_CLIENT_SECRET: 'test-only-access-secret',
+    AI: { run: async (model, input) => {
+      assert.equal(model, GEMMA_MODEL);
+      assert.equal(input.messages.at(-1).content, 'Worker authentication fixture');
+      return { response: 'Fixture response' };
+    } },
     ASSETS: { fetch: async () => new Response('Workspace app', { headers: { 'Content-Type': 'text/html' } }) },
   };
 
@@ -83,6 +91,21 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const first = { id: randomUUID(), text: 'Private workspace note' };
   const start = { id, provider: 'Gemini', title: 'Private note', firstMessage: first };
   const read = (session) => api('/conversations/' + id, 'GET', session);
+
+  const relayBody = JSON.stringify({
+    messages: [{ role: 'system', content: 'Fixture' }, { role: 'user', content: 'Worker authentication fixture' }],
+    max_tokens: 64, stream: false,
+  });
+  const relayTime = String(Math.floor(Date.now() / 1000));
+  const relaySig = await signGemmaRequest(backendKey, relayTime, relayBody);
+  const relay = (body, signature) => worker.fetch(new Request(origin + GEMMA_RELAY_PATH, {
+    method: 'POST',
+    headers: { 'X-HI-Gemma-Time': relayTime, 'X-HI-Gemma-Signature': signature, 'Content-Type': 'application/json' },
+    body,
+  }), env);
+  assert.equal((await relay(relayBody, '')).status, 404);
+  assert.equal((await relay(relayBody + ' ', relaySig)).status, 404);
+  assert.deepEqual(await (await relay(relayBody, relaySig)).json(), { response: 'Fixture response' });
 
   assert.equal((await api('', 'GET')).status, 401);
   const loginPage = await request('/workspace', 'GET');
@@ -135,9 +158,91 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.deepEqual((await (await api('', 'GET', await cookie(owner))).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
   const renamed = await api('/conversations/' + id, 'PATCH', memberSession, { title: 'Renamed' });
   assert.equal((await renamed.json()).title, 'Renamed');
-  assert.equal((await api(`/conversations/${id}/generate`, 'POST', memberSession, {})).status, 409);
+  assert.equal((await api(`/conversations/${id}/generate`, 'POST', memberSession, { promptId: appended.id })).status, 409);
   const usage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemini');
   assert.deepEqual([usage.daily, usage.monthly, usage.failuresThisMonth, usage.dailyLimit, usage.monthlyLimit], [0, 0, 1, 1, 2]);
+
+  const gemmaId = randomUUID();
+  const gemmaPrompt = { id: randomUUID(), text: 'Test prompt for Gemma' };
+  const gemmaPath = '/conversations/' + gemmaId;
+  const gemmaStart = await api('/conversations', 'POST', memberSession, {
+    id: gemmaId, provider: 'Gemma', title: 'Gemma conversation', firstMessage: gemmaPrompt,
+  });
+  assert.equal(gemmaStart.status, 200);
+  let calls = 0;
+  let proceed;
+  const continuing = new Promise((resolve) => { proceed = resolve; });
+  adapters.set('Gemma', {
+    models: async () => [{ id: GEMMA_MODEL, name: 'Gemma 4' }],
+    async *stream(input) {
+      calls += 1;
+      assert.equal(input.messages.at(-1).text, gemmaPrompt.text);
+      yield { type: 'delta', text: 'A streamed ' };
+      await continuing;
+      yield { type: 'delta', text: 'reply.' };
+      yield { type: 'done', result: { text: 'A streamed reply.', usage: { inputTokens: 12, outputTokens: 4 } } };
+    },
+    classifyError: () => 'unavailable',
+  });
+  const generateBody = { promptId: gemmaPrompt.id };
+  const consume = async (response) => (await response.text()).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  try {
+    const state = (await (await api('', 'GET', memberSession)).json());
+    assert.deepEqual(state.availableProviders, ['Gemma']);
+    assert.equal((await api(gemmaPath + '/generate', 'POST', otherSession, generateBody)).status, 404);
+    const streaming = await api(gemmaPath + '/generate', 'POST', memberSession, generateBody);
+    assert.match(streaming.headers.get('Content-Type'), /application\/x-ndjson/);
+    const reader = streaming.body.getReader();
+    try {
+      const firstDelta = await reader.read();
+      assert.match(new TextDecoder().decode(firstDelta.value), /A streamed /);
+      assert.equal((await api(gemmaPath + '/generate', 'POST', memberSession, generateBody)).status, 409);
+      assert.equal((await api(gemmaPath + '/messages', 'POST', memberSession, { id: randomUUID(), text: 'Concurrent write' })).status, 409);
+    } finally {
+      proceed();
+      reader.releaseLock();
+    }
+    const later = [];
+    const remaining = streaming.body.getReader();
+    const decoder = new TextDecoder();
+    try {
+      for (;;) {
+        const item = await remaining.read();
+        if (item.done) break;
+        later.push(decoder.decode(item.value, { stream: true }));
+      }
+    } finally { remaining.releaseLock(); }
+    assert.match(later.join(''), /"type":"done"/);
+    const replay = await consume(await api(gemmaPath + '/generate', 'POST', memberSession, generateBody));
+    assert.equal(replay[0].message.text, 'A streamed reply.');
+    assert.equal(calls, 1);
+    const saved = await (await api(gemmaPath, 'GET', memberSession)).json();
+    assert.deepEqual(saved.messages.map(({ role, text }) => [role, text]),
+      [['user', gemmaPrompt.text], ['assistant', 'A streamed reply.']]);
+    const gemmaUsage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemma');
+    assert.deepEqual([gemmaUsage.daily, gemmaUsage.tokensThisMonth], [1, 16]);
+    const nextPrompt = { id: randomUUID(), text: 'Cancel this reply' };
+    const appendedGemma = await api(gemmaPath + '/messages', 'POST', memberSession, nextPrompt);
+    assert.equal(appendedGemma.status, 200);
+    adapters.get('Gemma').stream = async function* ({ signal }) {
+      yield { type: 'delta', text: 'Unfinished' };
+      await new Promise((_, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    };
+    const cancelled = await api(gemmaPath + '/generate', 'POST', memberSession, { promptId: nextPrompt.id });
+    const stop = await api(gemmaPath + '/stop', 'POST', memberSession, { promptId: nextPrompt.id });
+    assert.equal(stop.status, 200);
+    const cancelledEvents = await consume(cancelled);
+    assert.equal(cancelledEvents.at(-1).type, 'error');
+    const afterStop = await (await api(gemmaPath, 'GET', memberSession)).json();
+    assert.equal(afterStop.messages.at(-1).text, nextPrompt.text);
+    assert.equal(afterStop.messages.at(-1).role, 'user');
+  } finally {
+    proceed();
+    adapters.delete('Gemma');
+  }
 
   const snapshot = join(dir, 'backup.sqlite');
   const restored = join(dir, 'restored.sqlite');
@@ -149,7 +254,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const copy = openWorkspace(restored);
   try {
     assert.equal(copy.prepare('SELECT title FROM conversations WHERE owner = ? AND id = ?').get(owner, id).title, 'Renamed');
-    assert.equal(copy.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(owner).total, 2);
+    assert.equal(copy.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(owner).total, 5);
   } finally {
     copy.close();
   }
@@ -190,6 +295,8 @@ test('provider adapter reservations cap spending and record usage and failures',
     adapter.generate = async () => { throw new Error('Fixture failure'); };
     await assert.rejects(generate(db, failedSubject, 'Gemini', input), { message: 'provider_unavailable' });
     assert.throws(() => reserveUsage(db, key(), 'Gemini'), { message: 'provider_quota_reached' });
+    reserveUsage(db, subject, 'Gemma', 1);
+    assert.throws(() => reserveUsage(db, key(), 'Gemma', 1), { message: 'provider_daily_allowance' });
     assert.equal(getUsage(db, subject).find((item) => item.provider === 'Gemini').tokensThisMonth, 5);
     assert.equal(getUsage(db, failedSubject).find((item) => item.provider === 'Gemini').failuresThisMonth, 1);
     await assert.rejects(generate(db, subject, 'ChatGPT', input), WorkspaceError);
@@ -197,4 +304,65 @@ test('provider adapter reservations cap spending and record usage and failures',
     adapters.clear();
     db.close();
   }
+});
+
+test('v1 conversations and messages survive the Gemma schema upgrade', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hi-upgrade-'));
+  try {
+    const path = join(dir, 'original.sqlite');
+    const previous = new DatabaseSync(path);
+    previous.exec(await readFile('backend/schema.sql', 'utf8'));
+    previous.exec('PRAGMA user_version = 1');
+    const id = randomUUID();
+    previous.prepare('INSERT INTO accounts (id) VALUES (?)').run(owner);
+    previous.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run(owner, id, 'Earlier Gemini conversation', 'Gemini', new Date().toISOString());
+    previous.prepare('INSERT INTO messages (owner, conversation, id, role, text, timestamp) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(owner, id, randomUUID(), 'user', 'Keep this message', new Date().toISOString());
+    previous.close();
+    const updated = openWorkspace(path);
+    try {
+      assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
+      assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');
+      assert.equal(updated.prepare('PRAGMA foreign_key_check').get(), undefined);
+      updated.prepare('DELETE FROM accounts WHERE id = ?').run(owner);
+      assert.equal(updated.prepare('SELECT count(*) total FROM messages').get().total, 0);
+    } finally { updated.close(); }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('Gemma adapter parses split Cloudflare binding events and usage', async (t) => {
+  const fixtureKey = key();
+  const adapter = gemmaAdapter({ key: fixtureKey });
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, GEMMA_RELAY_URL);
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(await verifyGemmaRequest(fixtureKey, init.headers['X-HI-Gemma-Time'],
+      init.headers['X-HI-Gemma-Signature'], init.body), true);
+    const request = JSON.parse(init.body);
+    assert.equal(request.model, undefined);
+    assert.equal(request.stream, true);
+    const chunks = [
+      'data: {"response":"Hello"}\r\n\r\n',
+      'data: {"choices":[{"delta":{"con',
+      'tent":" there"},"finish_reason":"stop"}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":5}}\n\n',
+      'data: [DONE]\n\n',
+    ];
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (const line of chunks) controller.enqueue(new TextEncoder().encode(line));
+        controller.close();
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  const events = [];
+  for await (const event of adapter.stream({
+    model: GEMMA_MODEL, messages: [{ role: 'user', text: 'Fixture' }],
+    maxOutputTokens: 80, signal: AbortSignal.timeout(1000),
+  })) events.push(event);
+  assert.deepEqual(events, [
+    { type: 'delta', text: 'Hello' },
+    { type: 'delta', text: ' there' },
+    { type: 'done', result: { text: 'Hello there', usage: { inputTokens: 3, outputTokens: 5 } } },
+  ]);
 });

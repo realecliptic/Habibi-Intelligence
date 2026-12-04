@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-29",
   "workers_dev": false,
   "keep_vars": true,
+  "ai": { "binding": "AI" },
   "vars": {
     "DISCORD_ACCESS_ROLE_ID": "1578136197065347285",
     "DISCORD_CLIENT_ID": "1572315642206621797",

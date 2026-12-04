@@ -8,7 +8,10 @@ import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, transaction, WorkspaceError,
 } from './storage.mjs';
-import { getUsage, pruneUsage, recordDisabled } from './usage.mjs';
+import { getUsage, pruneUsage } from './usage.mjs';
+import { respondToConversation, stopConversation } from './generation.mjs';
+import { adapters } from './provider-contract.ts';
+import { gemmaAdapter } from './gemma.ts';
 
 const userId = /^[1-9]\d{16,19}$/u;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -89,7 +92,13 @@ function send(response, status, body, headers = {}) {
 function route(db, method, path, owner, subject, admin, body) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
-    return { role: admin ? 'admin' : 'member', preferences: JSON.parse(account.preferences), conversations: listConversations(db, owner) };
+    const availableProviders = [...adapters.keys()];
+    return {
+      role: admin ? 'admin' : 'member',
+      preferences: JSON.parse(account.preferences),
+      conversations: listConversations(db, owner),
+      ...(availableProviders.length ? { availableProviders } : {}),
+    };
   }
   if (path === '/preferences' && method === 'PATCH') {
     const changes = JSON.stringify(preferences(body));
@@ -112,16 +121,11 @@ function route(db, method, path, owner, subject, admin, body) {
       firstMessage: body.firstMessage === undefined ? undefined : message(body.firstMessage),
     });
   }
-  const conversation = /^\/conversations\/([^/]+)(?:\/(messages|generate))?$/u.exec(path);
+  const conversation = /^\/conversations\/([^/]+)(?:\/(messages))?$/u.exec(path);
   if (conversation) {
     const [, rawId, action] = conversation;
     const id = identifier(rawId);
     if (action === 'messages' && method === 'POST') return appendMessage(db, owner, id, message(body));
-    if (action === 'generate' && method === 'POST') {
-      const saved = getConversation(db, owner, id);
-      recordDisabled(db, subject, saved.provider);
-      return fail(409, 'provider_unavailable');
-    }
     if (!action && method === 'GET') return getConversation(db, owner, id);
     if (!action && method === 'PATCH') {
       const title = text(body.title, 100);
@@ -180,8 +184,25 @@ export function createWorkspaceServer({ db, key, usageKey, admins = [] }) {
       enforceRequestLimit(db, subject);
       // Provision on the first request for a verified identity, with no Discord profile data.
       db.prepare("INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING").run(owner);
+      const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|stop)$/u.exec(path);
+      if (generatePath) {
+        const id = identifier(generatePath[1]);
+        const prompt = identifier(body.promptId);
+        if (generatePath[2] === 'stop') {
+          send(response, 200, stopConversation(owner, id, prompt));
+          return;
+        }
+        const tone = body.tone === 'playful' ? 'playful' : 'standard';
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone });
+        return;
+      }
       send(response, 200, route(db, method, path, owner, subject, adminIds.has(owner), body));
     } catch (error) {
+      if (response.headersSent) {
+        response.destroy();
+        console.error(JSON.stringify({ event: 'workspace_stream_failed' }));
+        return;
+      }
       if (error instanceof WorkspaceError) {
         const headers = error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {};
         if (error.status === 413) headers.Connection = 'close';
@@ -197,6 +218,11 @@ export function createWorkspaceServer({ db, key, usageKey, admins = [] }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   process.umask(0o077);
+  if (process.env.HI_GEMMA_ENABLED === 'true' && process.env.HI_WORKERS_FREE_VERIFIED === 'true') {
+    adapters.set('Gemma', gemmaAdapter({
+      key: process.env.HI_BACKEND_KEY ?? '',
+    }));
+  }
   const file = resolve(process.env.HI_DB_PATH ?? 'backend/data/workspace.sqlite');
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const db = openWorkspace(file);

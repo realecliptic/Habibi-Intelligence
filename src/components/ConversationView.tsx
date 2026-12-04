@@ -10,19 +10,22 @@ type ConversationViewProps = {
   saved: boolean;
   actions?: ReactNode;
   workspaceStatus?: ReactNode;
+  partialReply: string | null;
+  onStop: () => void;
+  onRetry?: () => void;
   responsePreview?: 'loading' | 'error';
   copied: boolean;
   copyMessage: (text: string) => void;
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus }: ConversationViewProps) {
+export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onStop, onRetry }: ConversationViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const scrollArea = scrollRef.current;
     if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
-  }, [messages]);
+  }, [messages, partialReply]);
 
   return (
     <section className="conversation-view" aria-label="Conversation">
@@ -45,7 +48,7 @@ export function ConversationView({ conversation, messages, composer, responsePre
                   {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                 </div>
                 {message.role === 'assistant' ? (
-                  <div className="markdown-content"><ReactMarkdown>{message.text}</ReactMarkdown></div>
+                  <div className="markdown-content"><ReactMarkdown disallowedElements={['img']}>{message.text}</ReactMarkdown></div>
                 ) : <p>{message.text}</p>}
                 {message.code && <pre className="code-block"><span className="code-language">JavaScript</span><code>{message.code}</code></pre>}
                 {message.role === 'assistant' && (
@@ -57,6 +60,17 @@ export function ConversationView({ conversation, messages, composer, responsePre
               </div>
             </article>
           ))}
+          {partialReply !== null && (
+            <article className="message message-assistant" aria-busy="true">
+              <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>
+              <div className="message-body">
+                <div className="message-label">Habibi Intelligence</div>
+                {partialReply ? <div className="markdown-content streaming-reply"><ReactMarkdown disallowedElements={['img']}>{partialReply}</ReactMarkdown></div>
+                  : <p role="status">Preparing a reply…</p>}
+              </div>
+            </article>
+          )}
+          {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>Try reply again</button>}
           {responsePreview === 'loading' && (
             <p className="response-status" role="status">
               <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -71,6 +85,7 @@ export function ConversationView({ conversation, messages, composer, responsePre
         </div>
       </div>
       <div className="conversation-composer-wrap">
+        {partialReply !== null && <button type="button" className="workspace-action stop-reply" onClick={onStop}>Stop reply</button>}
         {composer}
         <div className="disclaimer">{workspaceStatus ?? 'Sample preview. Messages stay here until you refresh.'}</div>
       </div>

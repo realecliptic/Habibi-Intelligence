@@ -773,3 +773,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 
 .preview-status { display: block; }
 .conversation-title h1 { overflow-wrap: anywhere; }
+
+.gemma-mark { display: inline-grid; place-items: center; color: var(--accent); }
+.stop-reply { display: block; margin: 0 0 0.5rem auto; }

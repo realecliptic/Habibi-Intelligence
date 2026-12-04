@@ -4,6 +4,8 @@ import {
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount,
 } from './workspace-contract';
 
+import { GenerationError, streamReply } from './generation-stream';
+
 const ACTIVE_KEY = 'hi-active-chat-v1';
 
 export type WorkspaceMode = 'loading' | 'ready' | 'preview' | 'expired' | 'unavailable';
@@ -16,6 +18,13 @@ const messages: Record<string, string> = {
   rate_limited: 'Too many requests. Try again in a minute.',
   conversation_limit: 'You have reached the conversation limit. Delete a conversation to make room.',
   message_limit: 'This conversation is full. Start a new conversation to continue.',
+  provider_unavailable: 'Gemma couldn’t reply. Your message is saved. Try again in a moment.',
+  provider_rate_limited: 'Gemma reached a usage limit. Your message is saved.',
+  provider_quota_reached: 'Your AI usage limit has been reached. Your message is saved.',
+  provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
+  generation_in_progress: 'A reply is already being prepared for this conversation.',
+  prompt_not_current: 'The conversation has changed. Reopen it and try again.',
+  provider_invalid_request: 'Gemma couldn’t process this message. Try a shorter prompt.',
 };
 
 export class WorkspaceRequestError extends Error {
@@ -62,6 +71,10 @@ export function useWorkspace(report: (message: string) => void) {
   const [active, setActive] = useState<SavedConversation | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const [replyDraft, setReplyDraft] = useState<string | null>(null);
+  const generation = useRef<{ controller: AbortController; chatId: string; prompt: string } | null>(null);
+
+  useEffect(() => () => generation.current?.controller.abort(), []);
   const lock = useRef(false);
   const version = useRef(0);
   const pendingSave = useRef<{ chatId: string; messageId: string; key: string } | null>(null);
@@ -167,7 +180,41 @@ export function useWorkspace(report: (message: string) => void) {
     });
   }
 
-  function save(text: string, provider: SaveProvider) {
+  async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number) {
+    const controller = new AbortController();
+    generation.current = { controller, chatId: chat.id, prompt };
+    setReplyDraft('');
+    try {
+      const message = await streamReply(chat.id, prompt, tone, controller.signal,
+        (delta) => setReplyDraft((text) => (text ?? '') + delta));
+      const refreshed = { ...chat, updatedAt: message.timestamp, messages: [...chat.messages, message] };
+      updateConversation(refreshed, current === version.current);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        report('Stopped. Your message is saved.');
+        return;
+      }
+      throw new WorkspaceRequestError(error instanceof GenerationError ? error.code : 'provider_unavailable');
+    } finally {
+      generation.current = null;
+      setReplyDraft(null);
+    }
+  }
+
+  function retryReply(tone: Preferences['responseMode']) {
+    if (!active) return;
+    const last = active.messages.at(-1);
+    if (last?.role === 'user') void run((current) => reply(active, last.id, tone, current));
+  }
+
+  function stopReply() {
+    const current = generation.current;
+    if (!current) return;
+    current.controller.abort();
+    void workspaceRequest(`/conversations/${current.chatId}/stop`, 'POST', { promptId: current.prompt }).catch(() => undefined);
+  }
+
+  function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void) {
     return run(async (current) => {
       const existingId = active?.id;
       const key = JSON.stringify([existingId, provider, text]);
@@ -183,7 +230,11 @@ export function useWorkspace(report: (message: string) => void) {
         });
       pendingSave.current = null;
       updateConversation(chat, current === version.current);
-      return current === version.current;
+      if (current !== version.current) return false;
+      onSaved();
+      if (account?.availableProviders?.includes(provider)) await reply(chat, messageId, tone, current);
+      else report('Message saved.');
+      return true;
     });
   }
 
@@ -229,7 +280,7 @@ export function useWorkspace(report: (message: string) => void) {
   }
 
   return {
-    mode, account, active, busy, resetActive, open, create, save, rename, remove, savePreference, deleteAccountData,
+    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, create, save, rename, remove, savePreference, deleteAccountData,
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }

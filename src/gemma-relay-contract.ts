@@ -1,0 +1,29 @@
+export const GEMMA_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+export const GEMMA_RELAY_PATH = '/__habibi/ai/gemma';
+export const GEMMA_CONTEXT_CHARS = 12_000;
+export const GEMMA_MAX_OUTPUT = 640;
+export const GEMMA_RELAY_URL = 'https://intelligence.habibiland.org' + GEMMA_RELAY_PATH;
+
+export type GemmaMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+const encoder = new TextEncoder();
+
+async function signingKey(secret: string) {
+  return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+function signedData(timestamp: string, body: string) {
+  return encoder.encode(`habibi-gemma-relay-v1:${timestamp}:${body}`);
+}
+
+export async function signGemmaRequest(secret: string, timestamp: string, body: string) {
+  const signed = await crypto.subtle.sign('HMAC', await signingKey(secret), signedData(timestamp, body));
+  return Array.from(new Uint8Array(signed), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function verifyGemmaRequest(secret: string, timestamp: string, signature: string, body: string) {
+  if (!/^\d{10,12}$/u.test(timestamp) || !/^[a-f0-9]{64}$/u.test(signature)) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 45) return false;
+  const bytes = Uint8Array.from(signature.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16));
+  return crypto.subtle.verify('HMAC', await signingKey(secret), bytes, signedData(timestamp, body));
+}

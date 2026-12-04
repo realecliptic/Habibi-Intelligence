@@ -1,4 +1,4 @@
-import { API_PATH, BODY_LIMIT } from '../src/workspace-contract';
+import { API_PATH, BODY_LIMIT, GENERATION_CONTENT_TYPE } from '../src/workspace-contract';
 
 export interface WorkspaceEnvironment {
   HI_BACKEND_URL?: string;
@@ -74,15 +74,17 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   });
   if (body) headers.set('Content-Type', 'application/json');
 
+  const streaming = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/generate$/u.test(origin.pathname);
   try {
     const upstream = await fetch(origin, {
-      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(8000),
+      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming ? 70_000 : 8000)]),
     });
-    if (!upstream.headers.get('Content-Type')?.startsWith('application/json') ||
-        upstream.status === 401 || upstream.status >= 500) return workspaceError(503, 'storage_unavailable');
+    const contentType = upstream.headers.get('Content-Type')?.split(';')[0];
+    const validStream = streaming && upstream.status === 200 && contentType === GENERATION_CONTENT_TYPE;
+    if ((!validStream && contentType !== 'application/json') || upstream.status === 401 || upstream.status >= 500) return workspaceError(503, 'storage_unavailable');
     const outgoing = {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Content-Type': (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     };

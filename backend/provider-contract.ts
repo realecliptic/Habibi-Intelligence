@@ -7,7 +7,7 @@ export interface ModelOption {
 
 export interface GenerateInput {
   model: string;
-  messages: Pick<SavedMessage, 'role' | 'text'>[];
+  messages: { role: SavedMessage['role'] | 'system'; text: string }[];
   signal: AbortSignal;
   maxOutputTokens: number;
 }
@@ -26,5 +26,5 @@ export interface ProviderAdapter {
   classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request';
 }
 
-// Stage 3 registers server-side adapters here. Stage 2 has no outbound AI calls.
+// Adapters are registered only by the backend when their configuration is enabled.
 export const adapters = new Map<SaveProvider, ProviderAdapter>();

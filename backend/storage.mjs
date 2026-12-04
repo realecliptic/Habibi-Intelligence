@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 
 export class WorkspaceError extends Error {
   constructor(status, code, retryAfter) {
@@ -22,16 +23,21 @@ export function transaction(db, run) {
 }
 
 export function openWorkspace(filename) {
-  const db = new DatabaseSync(filename);
+  const db = new DatabaseSync(filename, { enableForeignKeyConstraints: false });
   try {
-    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON');
+    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON');
+    // Disable FK enforcement only for the isolated table rebuild. Verify the
+    // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 1) return;
-      if (version !== 0) throw new Error('Unsupported workspace database schema');
-      db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-      db.exec('PRAGMA user_version = 1');
+      if (version === 2) return;
+      if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+      else if (version !== 1) throw new Error('Unsupported workspace database schema');
+      db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
+      db.exec('PRAGMA user_version = 2');
     });
+    db.exec('PRAGMA foreign_keys = ON');
     return db;
   } catch (error) {
     db.close();
@@ -74,6 +80,11 @@ function insertMessage(db, owner, conversation, { id, text }, now) {
   if (existing) {
     if (existing.text !== text || existing.role !== 'user') throw new WorkspaceError(409, 'message_conflict');
     return;
+  }
+  if (db.prepare(`
+    SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0 AND started >= ?
+  `).get(owner, conversation, Date.now() - GENERATION_LEASE_AGE)) {
+    throw new WorkspaceError(409, 'generation_in_progress');
   }
   if (count(db, 'SELECT count(*) total FROM messages WHERE owner = ? AND conversation = ?', owner, conversation) >= 300) {
     throw new WorkspaceError(409, 'message_limit');

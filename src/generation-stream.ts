@@ -1,0 +1,44 @@
+import { API_PATH, GENERATION_CONTENT_TYPE, type GenerationEvent, type SavedMessage } from './workspace-contract';
+
+export class GenerationError extends Error {
+  constructor(readonly code: string) { super(code); }
+}
+
+export async function streamReply(
+  id: string, promptId: string, tone: string, signal: AbortSignal, onDelta: (text: string) => void,
+): Promise<SavedMessage> {
+  const response = await fetch(`${API_PATH}/conversations/${id}/generate`, {
+    method: 'POST', signal, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ promptId, tone }),
+  });
+  if (!response.ok) throw new GenerationError((await response.json()).error);
+  if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {
+    throw new GenerationError('provider_unavailable');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new GenerationError('provider_unavailable');
+      pending += decoder.decode(value, { stream: true });
+      let end: number;
+      while ((end = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, end).trim();
+        pending = pending.slice(end + 1);
+        if (!line) continue;
+        const event = JSON.parse(line) as GenerationEvent;
+        if (event.type === 'delta') onDelta(event.text);
+        if (event.type === 'error') throw new GenerationError(event.code);
+        if (event.type === 'done') return event.message;
+      }
+      if (pending.length > 64_000) throw new GenerationError('provider_unavailable');
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}

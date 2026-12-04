@@ -28,19 +28,17 @@ export function getUsage(db, subject) {
 }
 
 export function recordDisabled(db, subject, provider) {
-  if (!adapters.has(provider)) {
-    // Keep at most one disabled attempt per provider/user/minute.
-    const { iso, minute } = periods();
-    db.prepare(`
-      INSERT INTO usage(id, subject, provider, timestamp, status)
-      SELECT ?, ?, ?, ?, 'disabled' WHERE NOT EXISTS (
-        SELECT 1 FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status = 'disabled'
-      )
-    `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
-  }
+  // Keep at most one disabled attempt per provider/user/minute.
+  const { iso, minute } = periods();
+  db.prepare(`
+    INSERT INTO usage(id, subject, provider, timestamp, status)
+    SELECT ?, ?, ?, ?, 'disabled' WHERE NOT EXISTS (
+      SELECT 1 FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status = 'disabled'
+    )
+  `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider) {
+export function reserveUsage(db, subject, provider, globalDaily = Infinity) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
@@ -51,6 +49,10 @@ export function reserveUsage(db, subject, provider) {
       SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
     `, provider, month);
     if (used(minute) >= limits.perMinute) throw new WorkspaceError(429, 'provider_rate_limited', 60);
+    const dailyTotal = count(db, `
+      SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
+    `, provider, day);
+    if (dailyTotal >= globalDaily) throw new WorkspaceError(429, 'provider_daily_allowance');
     if (used(day) >= limits.daily || used(month) >= limits.monthly || total >= limits.globalMonthly) {
       throw new WorkspaceError(429, 'provider_quota_reached');
     }
@@ -59,6 +61,18 @@ export function reserveUsage(db, subject, provider) {
       .run(reservation, subject, provider, iso);
     return reservation;
   });
+}
+
+export function finalizeUsage(db, reservation, status, usage) {
+  const tokens = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
+  db.prepare("UPDATE usage SET status = ?, tokens = ? WHERE id = ?")
+    .run(status, Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : 0, reservation);
+}
+
+export function providerError(adapter, error) {
+  const kind = adapter.classifyError(error);
+  const status = kind === 'rate_limited' ? 429 : kind === 'invalid_request' ? 422 : 503;
+  return new WorkspaceError(status, 'provider_' + kind);
 }
 
 export async function generate(db, subject, provider, input) {
@@ -70,15 +84,11 @@ export async function generate(db, subject, provider, input) {
   const reservation = reserveUsage(db, subject, provider);
   try {
     const result = await adapter.generate(input);
-    const tokens = (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
-    db.prepare("UPDATE usage SET status = 'success', tokens = ? WHERE id = ?")
-      .run(Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : 0, reservation);
+    finalizeUsage(db, reservation, 'success', result.usage);
     return result;
   } catch (error) {
-    db.prepare("UPDATE usage SET status = 'error' WHERE id = ?").run(reservation);
-    const kind = adapter.classifyError(error);
-    const status = kind === 'rate_limited' ? 429 : kind === 'invalid_request' ? 422 : 502;
-    throw new WorkspaceError(status, 'provider_' + kind);
+    finalizeUsage(db, reservation, 'error');
+    throw providerError(adapter, error);
   }
 }
 

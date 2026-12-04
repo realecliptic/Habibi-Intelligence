@@ -1,22 +1,23 @@
-import { Check, ChevronDown, ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { models, type Model, type ModelInfo } from '../design';
 
 type ModelPickerProps = {
   currentModel: ModelInfo;
   selectedModel: Model;
+  available: readonly Model[];
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
   onSelect: (model: Model) => void;
 };
 
-export function ModelPicker({ currentModel, selectedModel, open, onToggle, onClose, onSelect }: ModelPickerProps) {
+export function ModelPicker({ currentModel, selectedModel, available, open, onToggle, onClose, onSelect }: ModelPickerProps) {
   return (
     <div className="model-wrap">
       <button className={`model-trigger ${open ? 'is-open' : ''}`} onClick={onToggle} aria-expanded={open} aria-haspopup="menu">
-        <img className="provider-mark" src={currentModel.logo} alt="" width={25} height={25} />
-        <span className="model-name">{selectedModel}</span>
-        <span className="model-status">{currentModel.status}</span>
+        <ProviderMark model={currentModel} />
+        <span className="model-name">{currentModel.label ?? selectedModel}</span>
+        <span className="model-status">{available.includes(currentModel.name) ? 'Available' : currentModel.status}</span>
         <ChevronDown size={14} />
       </button>
       {open && <>
@@ -32,15 +33,20 @@ export function ModelPicker({ currentModel, selectedModel, open, onToggle, onClo
               onClick={() => onSelect(model.name)}
               disabled={model.name === 'Claude'}
             >
-              <img className="provider-mark" src={model.logo} alt="" width={25} height={25} />
-              <span className="model-option-name"><strong>{model.name}</strong><small>{model.vendor}</small></span>
-              <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.status}</span>
+              <ProviderMark model={model} />
+              <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
+              <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{available.includes(model.name) ? 'Available' : model.status}</span>
               {selectedModel === model.name && <Check size={15} className="selected-check" />}
             </button>
           ))}
-          <div className="menu-foot"><ShieldCheck size={14} /><span>Provider connections are planned</span></div>
         </div>
       </>}
     </div>
   );
+}
+
+export function ProviderMark({ model }: { model: ModelInfo }) {
+  return model.logo
+    ? <img className="provider-mark" src={model.logo} alt="" width={25} height={25} />
+    : <span className="provider-mark gemma-mark" aria-hidden="true"><Sparkles size={18} /></span>;
 }

@@ -1,7 +1,9 @@
 export const API_PATH = '/api/workspace';
 export const BODY_LIMIT = 32 * 1024;
 export const MESSAGE_LIMIT = 8000;
-export const SAVE_PROVIDERS = ['Gemini', 'ChatGPT'] as const;
+export const GENERATION_LEASE_AGE = 65_000;
+export const GENERATION_CONTENT_TYPE = 'application/x-ndjson';
+export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 
 export interface ConversationSummary {
@@ -32,6 +34,7 @@ export interface WorkspaceAccount {
   role: 'member' | 'admin';
   preferences: Partial<Preferences>;
   conversations: ConversationSummary[];
+  availableProviders?: SaveProvider[];
 }
 
 export interface UsageRow {
@@ -43,3 +46,8 @@ export interface UsageRow {
   dailyLimit: number;
   monthlyLimit: number;
 }
+
+export type GenerationEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; message: SavedMessage }
+  | { type: 'error'; code: string };

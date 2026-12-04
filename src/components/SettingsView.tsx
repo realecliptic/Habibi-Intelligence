@@ -7,6 +7,8 @@ import { models, workspace, type ThemePreference } from '../design';
 import { LOGOUT_PATH } from '../access-routes';
 import { LEGAL_LINKS } from '../legal-links';
 import { clearWorkspaceTab, type WorkspaceMode } from '../useWorkspace';
+import { ProviderMark } from './ModelPicker';
+import type { SaveProvider } from '../workspace-contract';
 import { WorkspaceUsage } from './WorkspaceUsage';
 
 const settingsNavigation = [
@@ -21,12 +23,13 @@ const settingsNavigation = [
 type SettingsViewProps = {
   themePreference: ThemePreference;
   workspaceMode: WorkspaceMode;
+  available: readonly SaveProvider[];
   role?: 'member' | 'admin';
   deleteAccountData: () => Promise<boolean>;
   setThemePreference: (value: ThemePreference) => void;
 };
 
-export function SettingsView({ themePreference, setThemePreference, workspaceMode, role, deleteAccountData }: SettingsViewProps) {
+export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, role, deleteAccountData }: SettingsViewProps) {
   const [activeSection, setActiveSection] = useState('appearance');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -97,7 +100,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             <div className="setting-title"><div><h2>Privacy</h2><p>How your information is handled.</p></div></div>
             <div className="privacy-note">
               <ShieldCheck size={17} />
-              <p>Discord members can save conversations to their workspace. The passcode preview keeps unsent drafts in the current tab. AI providers receive no messages during Stage 2.</p>
+              <p>Discord members can save conversations to their workspace. The passcode preview keeps unsent drafts in the current tab. When Gemma replies, Cloudflare Workers AI processes your message and recent conversation context.</p>
             </div>
             {workspaceMode === 'ready' && (
               <div className="setting-row">
@@ -134,16 +137,16 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             <div className="setting-title"><div><h2>Providers</h2><p>Services available in Habibi Intelligence.</p></div></div>
             {models.map((model) => (
               <div className="provider-row" key={model.name}>
-                <img className="provider-mark" src={model.logo} alt="" width={25} height={25} />
-                <span className="setting-row-copy"><strong>{model.name}</strong><small>{model.vendor}</small></span>
-                <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.status}</span>
+                <ProviderMark model={model} />
+                <span className="setting-row-copy"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
+                <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.name !== 'Claude' && available.includes(model.name) ? 'Available' : model.status}</span>
               </div>
             ))}
           </section>
 
           <section className="settings-section about-section" id="about">
             <div className="setting-title"><div><h2>About Habibi Intelligence</h2><p>A considered space to work with AI, built for the Habibi Land community.</p></div></div>
-            <div className="about-footer"><span>Preview · Stage 2</span><a href="https://habibiland.org" target="_blank" rel="noreferrer">Habibi Land <ExternalLink size={13} /></a></div>
+            <div className="about-footer"><span>Preview</span><a href="https://habibiland.org" target="_blank" rel="noreferrer">Habibi Land <ExternalLink size={13} /></a></div>
           </section>
         </div>
       </div>

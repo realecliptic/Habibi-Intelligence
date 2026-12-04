@@ -15,7 +15,7 @@ import { models, responsePreviews, type Message, type Model, type ResponseMode, 
 import { ConversationActions } from './components/ConversationActions';
 import { DISCORD_LOGIN_PATH, WORKSPACE_PATH } from './access-routes';
 import { DRAFT_STORAGE_KEY, useWorkspace } from './useWorkspace';
-import { MESSAGE_LIMIT, type SaveProvider } from './workspace-contract';
+import { MESSAGE_LIMIT, SAVE_PROVIDERS, type SaveProvider } from './workspace-contract';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -39,8 +39,10 @@ export default function App() {
     return saved === 'playful' ? 'playful' : 'standard';
   });
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
-  const [selectedModel, setSelectedModel] = useState<SaveProvider>(() =>
-    localStorage.getItem('hi-provider-v1') === 'ChatGPT' ? 'ChatGPT' : 'Gemini');
+  const [selectedModel, setSelectedModel] = useState<SaveProvider>(() => {
+    const saved = localStorage.getItem('hi-provider-v1');
+    return SAVE_PROVIDERS.find((name) => name === saved) ?? 'Gemma';
+  });
   const [view, setView] = useState<View>('chat');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -55,6 +57,7 @@ export default function App() {
   const workspace = useWorkspace(setNotice);
   const preferences = workspace.account?.preferences;
   const active = workspace.active;
+  const available = workspace.account?.availableProviders ?? [];
 
   useEffect(() => {
     if (preferences?.theme) setThemePreference(preferences.theme);
@@ -197,7 +200,7 @@ export default function App() {
         role: 'assistant',
         text: isCodeSample
           ? 'You can use the **remainder operator** to check whether a number divides evenly by two.'
-          : 'This is a sample conversation preview. Provider connections are not active yet, so new messages will not be sent to an AI service.',
+          : 'This is a sample conversation. Open a new conversation to talk with an available model.',
         code: isCodeSample ? 'function isEven(number) {\n  return number % 2 === 0;\n}\n\nisEven(8); // true' : undefined,
         timestamp: 'Sample · Today',
       },
@@ -215,16 +218,13 @@ export default function App() {
         setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
         return;
       }
-      if (await workspace.save(text, active?.provider ?? selectedModel)) {
-        updateDraft('');
-        setNotice('Message saved. AI providers are planned.');
-      }
+      await workspace.save(text, active?.provider ?? selectedModel, responseMode, () => updateDraft(''));
       return;
     }
     setConversation((current) => current ?? text.slice(0, 38));
     setMessages((current) => [...current, { role: 'user', text }]);
     updateDraft('');
-    setNotice('Provider integrations are planned for a later stage. Your message was not sent.');
+    setNotice('This preview keeps your message in this tab.');
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -251,14 +251,14 @@ export default function App() {
     localStorage.setItem('hi-provider-v1', model);
     workspace.savePreference({ provider: model });
     setModelOpen(false);
-    setNotice(`${model} is planned. Messages can be saved without an AI response.`);
+    if (!available.includes(model)) setNotice('Messages can be saved while this provider is unavailable.');
   }
 
   function chooseResponseMode(mode: ResponseMode) {
     setResponseMode(mode);
     workspace.savePreference({ responseMode: mode });
     setModeOpen(false);
-    setNotice(`${mode === 'playful' ? 'Playful' : 'Standard'} tone saved. It will apply when a provider is connected.`);
+    setNotice(`${mode === 'playful' ? 'Playful' : 'Standard'} tone saved.`);
   }
 
   async function copyMessage(text: string) {
@@ -272,6 +272,7 @@ export default function App() {
   }
 
   const displayedModel = active?.provider ?? selectedModel;
+  const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
   const displayedMessages = active?.messages.map((message) => ({
     ...message, timestamp: new Date(message.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
@@ -282,7 +283,9 @@ export default function App() {
     <>Your session expired. <a href={WORKSPACE_PATH}>Sign in again</a> to save your draft.</>
   ) : workspace.mode === 'unavailable' ? (
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
-  ) : workspace.mode === 'loading' ? 'Checking your workspace…' : 'AI providers are planned. Messages you save stay in your workspace.';
+  ) : workspace.mode === 'loading' ? 'Checking your workspace…'
+    : canGenerate ? 'Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.'
+    : 'This model is unavailable. You can still save messages.';
   const composer = (
     <Composer
       input={input}
@@ -293,7 +296,7 @@ export default function App() {
       loading={responsePreview === 'loading' || workspace.busy}
       readOnly={workspace.busy}
       maxLength={MESSAGE_LIMIT}
-      actionLabel={workspace.mode === 'ready' ? 'Save message' : 'Send message'}
+      actionLabel={workspace.mode === 'ready' && !canGenerate ? 'Save message' : 'Send message'}
     />
   );
 
@@ -346,6 +349,7 @@ export default function App() {
               <ModelPicker
                 currentModel={currentModel}
                 selectedModel={displayedModel}
+                available={available}
                 open={modelOpen}
                 onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
                 onClose={() => setModelOpen(false)}
@@ -368,7 +372,7 @@ export default function App() {
         </header>
 
         {view === 'settings' ? (
-          <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode}
+          <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
             role={workspace.account?.role} deleteAccountData={async () => {
               if (!await workspace.deleteAccountData()) return false;
               updateDraft('');
@@ -387,6 +391,10 @@ export default function App() {
             actions={active && <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
               rename={workspace.rename} remove={workspace.remove} />}
             composer={composer}
+            partialReply={workspace.replyDraft}
+            onStop={workspace.stopReply}
+            onRetry={canGenerate && !workspace.busy && active?.messages.at(-1)?.role === 'user'
+              ? () => workspace.retryReply(responseMode) : undefined}
             responsePreview={responsePreview}
             copied={copied}
             copyMessage={copyMessage}

@@ -28,13 +28,20 @@ The current development checkout meets the Stage 1 visual criteria. Unsent compo
 | Administrator permissions and data deletion | Completed | Discord-ID-based administration can configure provider limits. Ownership applies to administrators too. Member data deletion and admin denial passed local integration tests. |
 | Request and session security | Completed | Same-origin writes, HTTPS origin forwarding, Access service credentials, private responses, size caps, rate limits, server-only keys and limited logging are implemented and tested locally where applicable. |
 | Raspberry Pi, Cloudflare Access and Tunnel | Completed | `ssh pi` reaches the ARM64 host. The backend passed a loopback smoke test with a temporary Node 24 runtime, including saved messages, account isolation, and backup restoration. The permanent Pi service and managed Tunnel are healthy. Cloudflare Access blocks unauthenticated origin requests. A protected origin test verified message saving, retrieval and account isolation. The Worker runtime bindings are configured. |
-| End-to-end production acceptance | In Progress | The protected production backend is verified. The public Worker is live. Saving and reopening after refresh passed with one real Discord account in Safari. Two-account isolation passed through the production Tunnel with fixture identities. Live administrator access awaits a designated Discord user ID. |
+| End-to-end production acceptance | Completed | The protected production backend is verified. The public Worker is live. Saving and reopening after refresh passed with one real Discord account in Safari. Two-account isolation passed through the production Tunnel with fixture identities. The user confirmed the second real Discord account check. The designated production administrator was verified in the live Usage settings. |
 
-Stage 2 acceptance is met in the local Worker and backend fixture for conversation persistence, user permissions, quotas and errors. Production Cloudflare connectivity and one real signed-in conversation flow are verified. Administrator access has not been assigned in production. A second real Discord account has not been tested through the browser. See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md).
+Stage 2 acceptance is met in the local Worker and backend fixture for conversation persistence, user permissions, quotas and errors. Production Cloudflare connectivity and one real signed-in conversation flow are verified. The designated administrator is active in production. The user confirmed that the second real Discord account could save its own conversation and could not see the first account’s history. See [Stage 2 setup and acceptance checks](STAGE2_SETUP.md).
 
 ## Stage 3 — Provider integrations, administration and launch
 
-**Planned.** Gemini first, then OpenAI, followed by the UX and administration work, Claude preparation, and launch review.
+| Feature | Status | Notes |
+|---|---|---|
+| Gemma 4 on Cloudflare Workers AI | In Progress | Implemented and verified with local streaming fixtures. The Cloudflare account was verified on Workers Free. The deployment uses a Workers AI binding and an authenticated inference relay. |
+| Gemini API | Deferred | Gemma 4 is the first integration to meet the free usage requirement. Gemini remains a separate planned model. |
+| OpenAI / ChatGPT integration | Planned | Follows the first provider integration. |
+| UX, administration, Claude and launch review | Planned | See the original Stage 3 milestones. |
+
+See [Gemma 4 setup and testing](GEMMA_SETUP.md).
 
 ## Future features
 

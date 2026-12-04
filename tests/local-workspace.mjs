@@ -1,10 +1,26 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
+import { adapters } from '../backend/provider-contract.ts';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { openWorkspace } from '../backend/storage.mjs';
 
 const port = 4197;
+if (process.env.HI_FIXTURE_GEMMA === '1') {
+  adapters.set('Gemma', {
+    models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
+    async *stream({ signal }) {
+      const text = 'This is a streamed Gemma fixture reply.';
+      yield { type: 'delta', text: 'This is a streamed ' };
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      signal.throwIfAborted();
+      yield { type: 'delta', text: 'Gemma fixture reply.' };
+      yield { type: 'done', result: { text, usage: { inputTokens: 10, outputTokens: 8 } } };
+    },
+    classifyError: () => 'unavailable',
+  });
+}
 const fixtureOrigin = 'https://intelligence.habibiland.org';
 const ids = { member: '111111111111111111', other: '222222222222222222', admin: '333333333333333333' };
 const key = () => randomBytes(32).toString('hex');
@@ -68,7 +84,11 @@ const app = createServer(async (req, res) => {
       method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
     }), env);
     res.writeHead(result.status, Object.fromEntries(result.headers));
-    res.end(Buffer.from(await result.arrayBuffer()));
+    if (!result.body) { res.end(); return; }
+    const source = Readable.fromWeb(result.body);
+    source.on('error', () => res.destroy());
+    res.once('close', () => source.destroy());
+    source.pipe(res);
   } catch (error) {
     console.error(error.message);
     res.writeHead(500).end();

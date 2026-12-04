@@ -1,6 +1,9 @@
+import { relayGemma, type GemmaBinding } from '../functions/_gemma';
+import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
 import { onRequest, type AuthEnvironment } from '../functions/_middleware';
 
 interface WorkerEnvironment extends AuthEnvironment {
+  AI?: GemmaBinding;
   ASSETS: {
     fetch(request: Request): Promise<Response>;
   };
@@ -21,6 +24,8 @@ export default {
       url.protocol = 'https:';
       return Promise.resolve(Response.redirect(url.toString(), 308));
     }
+
+    if (url.pathname === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
 
     return onRequest({
       request,
