@@ -40,6 +40,7 @@ export function openWorkspace(filename) {
       db.exec('PRAGMA user_version = 4');
     });
     db.exec('PRAGMA foreign_keys = ON');
+    db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
     return db;
   } catch (error) {
     db.close();
@@ -65,6 +66,34 @@ export function enforceRequestLimit(db, subject, max = 90) {
 
 export function listConversations(db, owner) {
   return db.prepare('SELECT id, title, provider, updatedAt FROM conversations WHERE owner = ? ORDER BY updatedAt DESC, id').all(owner);
+}
+
+export function searchConversations(db, owner, query) {
+  const limit = 25;
+  const hits = db.prepare(`
+    WITH matches AS MATERIALIZED (
+      SELECT c.id, c.title, c.provider, c.updatedAt,
+        CASE WHEN instr(search_fold(c.title), $query) > 0 THEN 1 ELSE 0 END AS titleMatch,
+        CASE WHEN instr(search_fold(c.title), $query) = 0 THEN (
+          SELECT sequence FROM messages
+          WHERE owner = c.owner AND conversation = c.id AND instr(search_fold(text), $query) > 0
+          ORDER BY sequence DESC LIMIT 1
+        ) END AS sequence
+      FROM conversations c WHERE c.owner = $owner
+    )
+    SELECT c.id, c.title, c.provider, c.updatedAt, m.id AS messageId,
+      CASE WHEN m.sequence IS NOT NULL THEN
+        CASE WHEN instr(search_fold(m.text), $query) > 33 THEN '…' ELSE '' END ||
+        substr(m.text, max(1, instr(search_fold(m.text), $query) - 32), max(112, length($query) + 48)) ||
+        CASE WHEN length(m.text) >= max(1, instr(search_fold(m.text), $query) - 32) + max(112, length($query) + 48)
+          THEN '…' ELSE '' END
+      END AS excerpt
+    FROM matches c LEFT JOIN messages m ON m.sequence = c.sequence AND m.owner = $owner
+    WHERE c.titleMatch = 1 OR m.sequence IS NOT NULL
+    ORDER BY c.titleMatch DESC, c.updatedAt DESC, c.id
+    LIMIT $limit
+  `).all({ query: query.toLowerCase(), owner, limit: limit + 1 });
+  return { hits: hits.slice(0, limit), hasMore: hits.length > limit };
 }
 
 export function getConversation(db, owner, id) {

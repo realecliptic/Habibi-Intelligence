@@ -135,7 +135,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.match(response.headers.get('Cache-Control'), /no-store/);
     assert.deepEqual((await response.json()).messages.map(({ text }) => text), [first.text]);
   }
-  const appended = { id: randomUUID(), text: 'Second message' };
+  const appended = { id: randomUUID(), text: 'Second message about ŁÓDŹ' };
   for (let retry = 0; retry < 2; retry += 1) {
     const response = await api(`/conversations/${id}/messages`, 'POST', memberSession, appended);
     assert.deepEqual((await response.json()).messages.map(({ text }) => text), [first.text, appended.text]);
@@ -143,6 +143,27 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('/conversations', 'POST', memberSession, { id: emptyId, title: 'Empty', provider: 'Gemini' })).status, 200);
   const otherProvider = await api('/conversations', 'POST', memberSession, { id: secondId, title: 'Different provider', provider: 'ChatGPT' });
   assert.equal((await otherProvider.json()).provider, 'ChatGPT');
+
+  const search = (session, query) => api('/conversations/search', 'POST', session, { query });
+  const titleSearch = await search(memberSession, 'private NOTE');
+  assert.equal(titleSearch.status, 200);
+  assert.match(titleSearch.headers.get('Cache-Control'), /no-store/);
+  const byTitle = await titleSearch.json();
+  assert.deepEqual(byTitle.hits.map(({ id, messageId, excerpt }) => ({ id, messageId, excerpt })), [
+    { id, messageId: null, excerpt: null },
+  ]);
+  const byMessage = await (await search(memberSession, '  WORKSPACE note  ')).json();
+  assert.deepEqual(byMessage.hits.map(({ id, messageId, excerpt }) => ({ id, messageId, excerpt })), [
+    { id, messageId: first.id, excerpt: first.text },
+  ]);
+  for (const session of [otherSession, adminSession]) {
+    assert.deepEqual(await (await search(session, 'workspace note')).json(), { hits: [], hasMore: false });
+  }
+  assert.deepEqual(await (await search(memberSession, '%_')).json(), { hits: [], hasMore: false });
+  assert.equal((await (await search(memberSession, 'łódź')).json()).hits[0].messageId, appended.id);
+  assert.equal((await search(memberSession, 'p')).status, 400);
+  assert.equal((await search(memberSession, 'x'.repeat(161))).status, 400);
+  assert.equal((await search(undefined, 'workspace note')).status, 401);
 
   assert.equal((await read(otherSession)).status, 404);
   assert.equal((await read(adminSession)).status, 404);
@@ -157,6 +178,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.deepEqual((await (await api('', 'GET', memberSession)).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
   const renamed = await api('/conversations/' + id, 'PATCH', memberSession, { title: 'Renamed' });
   assert.equal((await renamed.json()).title, 'Renamed');
+  assert.equal((await (await search(memberSession, 'RENAMED')).json()).hits[0].id, id);
   assert.equal((await api(`/conversations/${id}/generate`, 'POST', memberSession, { promptId: appended.id })).status, 409);
   const usage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemini');
   assert.deepEqual([usage.daily, usage.monthly, usage.failuresThisMonth, usage.dailyLimit, usage.monthlyLimit], [0, 0, 1, 1, 2]);

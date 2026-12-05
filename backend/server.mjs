@@ -6,10 +6,10 @@ import { pathToFileURL } from 'node:url';
 import { GOOGLE_CHALLENGE, GOOGLE_SESSION, IMPORT_LIMIT } from '../src/google-contract.ts';
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
-import { BODY_LIMIT, MESSAGE_LIMIT, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
+import { BODY_LIMIT, MESSAGE_LIMIT, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT } from '../src/workspace-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
-  openWorkspace, transaction, WorkspaceError,
+  openWorkspace, searchConversations, transaction, WorkspaceError,
 } from './storage.mjs';
 import { pruneUsage } from './usage.mjs';
 import { respondToConversation, stopConversation } from './generation.mjs';
@@ -99,6 +99,7 @@ function route(db, method, path, owner, admin, body) {
       role: admin ? 'admin' : 'member',
       preferences: JSON.parse(account.preferences),
       conversations: listConversations(db, owner),
+      conversationSearch: true,
       ...(availableProviders.length ? { availableProviders } : {}),
     };
   }
@@ -113,6 +114,12 @@ function route(db, method, path, owner, admin, body) {
       id: identifier(body.id), title: text(body.title, 100), provider: provider(body.provider),
       firstMessage: body.firstMessage === undefined ? undefined : message(body.firstMessage),
     });
+  }
+  if (path === '/conversations/search') {
+    if (method !== 'POST') fail(405, 'method_not_allowed');
+    const query = text(body.query, SEARCH_QUERY_LIMIT);
+    if (query.length < SEARCH_MIN_LENGTH) fail(400, 'invalid_text');
+    return searchConversations(db, owner, query);
   }
   const conversation = /^\/conversations\/([^/]+)(?:\/(messages))?$/u.exec(path);
   if (conversation) {

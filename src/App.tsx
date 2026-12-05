@@ -12,9 +12,10 @@ import {
 } from './components';
 import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
 
+import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions } from './components/ConversationActions';
 import { getDraft, setDraft, useWorkspace } from './useWorkspace';
-import { MESSAGE_LIMIT, type SaveProvider } from './workspace-contract';
+import { MESSAGE_LIMIT, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -34,6 +35,8 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchHit, setSearchHit] = useState<ConversationSearchHit>();
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -93,10 +96,11 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const newConversationShortcut = useEffectEvent(() => { void newChat(); });
+  const newConversationShortcut = useEffectEvent(() => { clearChat(); });
 
   useEffect(() => {
     const onShortcut = (event: globalThis.KeyboardEvent) => {
+      if (searchOpen) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         newConversationShortcut();
@@ -109,7 +113,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
-  }, []);
+  }, [searchOpen]);
 
   useEffect(() => {
     const showNotice = (event: Event) => setNotice((event as CustomEvent<string>).detail);
@@ -141,27 +145,14 @@ export default function App() {
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
-  async function newChat() {
-    if (workspace.busy) return;
-    if (workspace.mode === 'ready') {
-      if (!await workspace.create(selectedModel)) return;
-      setConversation(null);
-      setMessages([]);
-      setView('chat');
-      setMobileOpen(false);
-      updateDraft('');
-      window.setTimeout(() => inputRef.current?.focus(), 50);
-      return;
-    }
-    clearChat();
-  }
-
-  async function openSaved(id: string) {
-    if (!await workspace.open(id)) return;
+  async function openSaved(id: string, hit?: ConversationSearchHit) {
+    if (!await workspace.open(id)) return false;
+    setSearchHit(hit);
     setConversation(null);
     setMessages([]);
     setView('chat');
     setMobileOpen(false);
+    return true;
   }
 
   function openPreview(title: string) {
@@ -294,15 +285,14 @@ export default function App() {
         savedEnabled={workspace.mode === 'ready'}
         busy={workspace.busy}
         onOpenSaved={(id) => { void openSaved(id); }}
-        onHome={clearChat}
         collapsed={collapsed}
-        onNewConversation={newChat}
+        onNewConversation={clearChat}
         onOpenPreview={openPreview}
-        onOpenSettings={(section) => { setSettingsSection(section ?? 'appearance'); setView('settings'); setMobileOpen(false); }}
+        onOpenSettings={() => { setSettingsSection('appearance'); setView('settings'); setMobileOpen(false); }}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
         mobileCloseRef={mobileCloseRef}
-        onSearch={() => setNotice('Conversation search will be available in a later stage.')}
+        onSearch={workspace.account?.conversationSearch ? () => setSearchOpen(true) : undefined}
       />
       {mobileOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
 
@@ -363,6 +353,7 @@ export default function App() {
         ) : (
           <ConversationView
             key={active?.id ?? conversation ?? 'new'}
+            searchHit={searchHit?.id === active?.id ? searchHit : undefined}
             conversation={active?.title ?? conversation}
             messages={displayedMessages}
             saved={Boolean(active)}
@@ -384,6 +375,11 @@ export default function App() {
         )}
         {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
       </main>
+      {searchOpen && workspace.mode === 'ready' && <ConversationSearch
+        recent={workspace.account?.conversations ?? []}
+        onClose={() => setSearchOpen(false)}
+        onOpen={(hit) => openSaved(hit.id, hit)}
+      />}
     </div>
   );
 }

@@ -26,7 +26,7 @@ async function signOut(next: string) {
   leave(next);
 }
 
-export function AccountMenu({ profile, openSettings }: { profile: GoogleProfile; openSettings: () => void }) {
+export function AccountMenu({ profile }: { profile: GoogleProfile }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,6 @@ export function AccountMenu({ profile, openSettings }: { profile: GoogleProfile;
         <ChevronDown className="account-chevron" size={15} />
       </summary>
       <div className="account-menu-panel">
-        <button onClick={() => { if (ref.current) ref.current.open = false; openSettings(); }}><UserRound size={16} /> Account settings</button>
         <button disabled={busy} onClick={() => { void endSession('/login'); }}><RefreshCw size={16} /> Switch Google Account</button>
         <button disabled={busy} onClick={() => { void endSession('/'); }}><LogOut size={16} /> Sign out</button>
         {message && <p role="alert">{message}</p>}

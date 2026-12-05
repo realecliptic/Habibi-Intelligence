@@ -151,6 +151,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal((await guest('/guest/session', { headers: { Cookie }, overrides: { PASSCODE: '492811' } })).status, 401);
     assert.equal((await guest('/workspace', { headers: { Cookie } })).headers.get('Location'), '/login');
     assert.equal((await guest(apiPath, { headers: { Cookie } })).status, 401);
+    assert.equal((await guest(apiPath + '/conversations/search', { method: 'POST', headers: { Cookie }, body: { query: 'Private' } })).status, 401);
     assert.equal((await guest(apiPath + '/admin/accounts', { headers: { Cookie } })).status, 401);
     assert.equal((await guest(apiPath + '/conversations/' + randomUUID() + '/generate',
       { method: 'POST', headers: { Cookie }, body: { promptId: randomUUID() } })).status, 401);

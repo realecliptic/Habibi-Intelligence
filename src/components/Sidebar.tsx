@@ -17,24 +17,23 @@ type SidebarProps = {
   savedEnabled: boolean;
   busy: boolean;
   onOpenSaved: (id: string) => void;
-  onHome: () => void;
   onNewConversation: () => void;
   onOpenPreview: (title: string) => void;
-  onOpenSettings: (section?: 'account') => void;
+  onOpenSettings: () => void;
   onToggleCollapsed: () => void;
   onCloseMobile: () => void;
   mobileCloseRef: RefObject<HTMLButtonElement | null>;
-  onSearch: () => void;
+  onSearch?: () => void;
 };
 
 export function Sidebar({
-  view, conversation, collapsed, onNewConversation, onOpenPreview, activeId, profile, saved, savedEnabled, busy, onOpenSaved, onHome,
+  view, conversation, collapsed, onNewConversation, onOpenPreview, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch,
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="sidebar-top">
-        <button className="brand" onClick={onHome} aria-label="Habibi Intelligence home">
+        <button className="brand" onClick={onNewConversation} aria-label="Habibi Intelligence home">
           <img className="brand-logo" src="/habibi-intelligence-logo.png" alt="" />
           <span className="brand-name">habibi<span> intelligence</span></span>
         </button>
@@ -48,15 +47,10 @@ export function Sidebar({
         <Plus size={17} /><span>New conversation</span><kbd>⌘ K</kbd>
       </button>
 
-      <div className="sidebar-section-label"><span>Workspace</span></div>
-      <nav className="side-nav" aria-label="Workspace">
-        <button className={`nav-item ${view === 'chat' && !conversation ? 'selected' : ''}`} onClick={onHome} title="Conversations">
-          <MessageSquare size={17} /><span>Conversations</span>
-        </button>
-        <button className={`nav-item ${view === 'settings' ? 'selected' : ''}`} onClick={() => onOpenSettings()} title="Settings">
-          <Settings2 size={17} /><span>Settings</span>
-        </button>
-      </nav>
+      {onSearch && <button type="button" className="nav-item search-shortcut" aria-label="Search conversations"
+        title="Search conversations" onClick={onSearch} disabled={busy}>
+        <Search size={17} /><span>Search conversations</span>
+      </button>}
 
       <div className="sidebar-history">
         {savedEnabled && (
@@ -76,7 +70,6 @@ export function Sidebar({
         )}
         <div className="history-heading">
           <span>Try a preview</span>
-          <button className="icon-button subtle" aria-label="Search conversations" title="Search conversations" onClick={onSearch}><Search size={15} /></button>
         </div>
         <nav className="history-list" aria-label="Sample conversations">
           {seedHistory.map((item) => (
@@ -88,8 +81,9 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footnote"><ShieldCheck size={15} /><span>Your conversations stay yours.</span></div>
-      {profile && <AccountMenu profile={profile} openSettings={() => onOpenSettings('account')} />}
-      <button className="account-button" onClick={() => onOpenSettings()} aria-label={`${workspace.name} workspace settings`} title="Workspace settings">
+      {profile && <AccountMenu profile={profile} />}
+      <button className="account-button" onClick={onOpenSettings} aria-current={view === 'settings' ? 'page' : undefined}
+        aria-label={`${workspace.name} workspace settings`} title="Workspace settings">
         <img className="workspace-avatar" src={workspace.logo} alt="" width={36} height={36} />
         <span className="account-copy"><strong>{workspace.name}</strong><small>Personal workspace</small></span>
         <Settings2 size={16} />

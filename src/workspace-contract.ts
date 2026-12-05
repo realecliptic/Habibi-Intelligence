@@ -1,6 +1,8 @@
 export const API_PATH = '/api/workspace';
 export const BODY_LIMIT = 32 * 1024;
 export const MESSAGE_LIMIT = 8000;
+export const SEARCH_MIN_LENGTH = 2;
+export const SEARCH_QUERY_LIMIT = 160;
 export const GENERATION_LEASE_AGE = 65_000;
 export const GENERATION_CONTENT_TYPE = 'application/x-ndjson';
 export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
@@ -11,6 +13,16 @@ export interface ConversationSummary {
   title: string;
   provider: SaveProvider;
   updatedAt: string;
+}
+
+export interface ConversationSearchHit extends ConversationSummary {
+  messageId: string | null;
+  excerpt: string | null;
+}
+
+export interface ConversationSearchResults {
+  hits: ConversationSearchHit[];
+  hasMore: boolean;
 }
 
 export interface SavedMessage {
@@ -37,6 +49,7 @@ export interface WorkspaceAccount {
   preferences: Partial<Preferences>;
   conversations: ConversationSummary[];
   availableProviders?: SaveProvider[];
+  conversationSearch?: true;
 }
 
 export interface UsageRow {

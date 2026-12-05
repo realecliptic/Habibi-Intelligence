@@ -114,7 +114,6 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const lock = useRef(false);
   const version = useRef(0);
   const pendingSave = useRef<{ chatId: string; messageId: string; key: string } | null>(null);
-  const pendingEmpty = useRef<{ id: string; provider: SaveProvider } | null>(null);
   const preferenceQueue = useRef(Promise.resolve());
 
   useEffect(() => {
@@ -200,7 +199,6 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   function resetActive() {
     version.current += 1;
     pendingSave.current = null;
-    pendingEmpty.current = null;
     setActive(null);
     rememberConversation();
   }
@@ -238,18 +236,6 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       const chat = await workspaceRequest<SavedConversation>('/conversations/' + id);
       if (current !== version.current) return false;
       updateConversation(chat, true, false);
-    });
-  }
-
-  function create(provider: SaveProvider) {
-    return run(async (current) => {
-      if (pendingEmpty.current?.provider !== provider) pendingEmpty.current = { id: crypto.randomUUID(), provider };
-      const chat = await workspaceRequest<SavedConversation>('/conversations', 'POST', {
-        id: pendingEmpty.current.id, provider, title: 'Untitled conversation',
-      });
-      pendingEmpty.current = null;
-      updateConversation(chat, current === version.current);
-      return current === version.current;
     });
   }
 
@@ -343,7 +329,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   return {
-    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, create, save, rename, remove, savePreference,
+    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, save, rename, remove, savePreference,
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }

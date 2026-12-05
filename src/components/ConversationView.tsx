@@ -1,11 +1,13 @@
 import { ArrowDown, Copy, MoreHorizontal } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
+import type { ConversationSearchHit } from '../workspace-contract';
 
 const ReplyMarkdown = lazy(() => import('./ReplyMarkdown'));
 
 type ConversationViewProps = {
   conversation: string | null;
+  searchHit?: ConversationSearchHit;
   messages: Message[];
   composer: ReactNode;
   saved: boolean;
@@ -20,8 +22,10 @@ type ConversationViewProps = {
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onRetry, onContinue }: ConversationViewProps) {
+export function ConversationView({ conversation, searchHit, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onRetry, onContinue }: ConversationViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const matchRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const [showLatest, setShowLatest] = useState(false);
@@ -39,6 +43,16 @@ export function ConversationView({ conversation, messages, composer, responsePre
     observer.observe(scroll);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    const match = searchHit?.messageId ? matchRef.current : titleRef.current;
+    if (!searchHit || !scroll || !match) return;
+    followLatest.current = false;
+    scroll.scrollTop += match.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 28;
+    const focus = requestAnimationFrame(() => match.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(focus);
+  }, [searchHit]);
 
   function updateScroll() {
     const scroll = scrollRef.current;
@@ -59,7 +73,8 @@ export function ConversationView({ conversation, messages, composer, responsePre
       <div className="conversation-scroll" ref={scrollRef} tabIndex={0} onScroll={updateScroll}>
         <div className="conversation-content" ref={contentRef}>
           {conversation && (
-            <div className="conversation-title">
+            <div className="conversation-title" ref={titleRef}
+                tabIndex={searchHit && !searchHit.messageId ? -1 : undefined}>
               {!saved && <span className="preview-label">Preview</span>}
               <h1>{conversation}</h1>
               {actions ?? <button className="icon-button subtle conversation-options" aria-label="Conversation options" title="Conversation options" onClick={onConversationOptions}><MoreHorizontal size={18} /></button>}
@@ -68,7 +83,10 @@ export function ConversationView({ conversation, messages, composer, responsePre
           <div className="messages">
             {saved && messages.length === 0 && <p className="empty-conversation">Save your first message to this conversation.</p>}
             {messages.map((message, index) => (
-              <article className={`message message-${message.role}`} key={message.id ?? index}>
+              <article className={`message message-${message.role}`} key={message.id ?? index}
+                ref={searchHit?.messageId && searchHit.messageId === message.id ? matchRef : undefined}
+                data-search-match={searchHit?.messageId && searchHit.messageId === message.id ? true : undefined}
+                tabIndex={searchHit?.messageId && searchHit.messageId === message.id ? -1 : undefined}>
                 {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
                 <div className="message-body">
                   <div className="message-label">
