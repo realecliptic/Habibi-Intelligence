@@ -1,21 +1,33 @@
 import { Activity, ArrowRight, CircleAlert, RefreshCw, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { models } from '../design';
-import { workspaceRequest } from '../useWorkspace';
-import type { AdminOverview, AdminProviderSummary, WorkspaceProviderState } from '../workspace-contract';
+import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
+import { PROVIDER_CHECK_PATH, type AdminOverview, type AdminProviderSummary, type ProviderCheck,
+  type SaveProvider, type WorkspaceProviderState } from '../workspace-contract';
 import { ProviderAvailability, ProviderMark } from './ModelPicker';
 
 const formatCount = new Intl.NumberFormat();
 const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+const checkErrors: Record<string, string> = {
+  provider_paused: 'Resume the provider before running a connectivity check.',
+  provider_rate_limited: 'The provider reached a request limit. Try again later.',
+  provider_quota_reached: 'Your AI quota is exhausted. The check could not run.',
+  provider_daily_allowance: 'The workspace’s daily AI allowance is exhausted. Try again after midnight UTC.',
+  sign_in_required: 'Your session has ended. Sign in again to run the check.',
+};
 
-export function AdminDashboard({ onProviderState, onSectionChange }: {
+export function AdminDashboard({ onProviderState, onSectionChange, canCheckProviders }: {
   onProviderState: (state: WorkspaceProviderState) => void;
   onSectionChange: (section: string) => void;
+  canCheckProviders: boolean;
 }) {
   const [data, setData] = useState<AdminOverview>();
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState<SaveProvider>();
+  const [checks, setChecks] = useState<Partial<Record<SaveProvider, ProviderCheck>>>({});
+  const [checkError, setCheckError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
@@ -50,11 +62,28 @@ export function AdminDashboard({ onProviderState, onSectionChange }: {
     }
   }
 
+  async function checkConnection(provider: SaveProvider) {
+    setChecking(provider);
+    setCheckError('');
+    try {
+      const result = await workspaceRequest<ProviderCheck>(PROVIDER_CHECK_PATH, 'POST', { provider });
+      setChecks((previous) => ({ ...previous, [provider]: result }));
+      reload();
+    } catch (error) {
+      const code = error instanceof WorkspaceRequestError ? error.code : '';
+      setCheckError(checkErrors[code] ?? 'The connectivity check could not be completed. Try again.');
+    } finally {
+      setChecking(undefined);
+    }
+  }
+
+  const controlsBusy = loading || busy || Boolean(checking);
+
   return <>
     <div className="admin-dashboard-toolbar">
       <p role="status">{loading ? 'Refreshing workspace status…' : data &&
         <>{error ? 'Last checked' : 'Backend reachable'} · <time dateTime={data.checkedAt}>{formatTime.format(new Date(data.checkedAt))}</time></>}</p>
-      <button className="workspace-action" type="button" disabled={loading || busy} onClick={reload}>
+      <button className="workspace-action" type="button" disabled={controlsBusy} onClick={reload}>
         <RefreshCw size={14} aria-hidden="true" /> Refresh
       </button>
     </div>
@@ -70,17 +99,19 @@ export function AdminDashboard({ onProviderState, onSectionChange }: {
           <dd>{data.accounts.registered}</dd><dd className="admin-metric-detail">{data.accounts.approved} approved · {data.accounts.suspended} suspended</dd></div>
       </dl>
       <div className="admin-dashboard-toolbar admin-provider-heading">
-        <div><h3>Providers</h3><p>Daily and monthly totals use UTC.</p></div>
+        <div><h3>Providers</h3><p>Daily and monthly totals use UTC. {canCheckProviders && 'A connectivity check uses one AI request.'}</p></div>
         <button type="button" className="workspace-action" onClick={() => onSectionChange('usage')}>
           Provider limits <ArrowRight size={14} aria-hidden="true" />
         </button>
       </div>
+      {checkError && <p className="account-status" role="alert">{checkError}</p>}
       <ul className="admin-provider-list">
         {data.providers.map((row) => {
           const model = models.find(({ name }) => name === row.provider);
           if (!model) return null;
           const configured = row.state !== 'planned';
           const label = model.label ?? model.name;
+          const check = checks[row.provider];
           return <li key={row.provider}>
             <div className="admin-provider-identity">
               <ProviderMark model={model} />
@@ -98,10 +129,20 @@ export function AdminDashboard({ onProviderState, onSectionChange }: {
               <div className="admin-dashboard-toolbar">
                 <p>{row.lastResult ? <>Latest request {row.lastResult.status === 'success' ? 'succeeded' : 'didn’t complete'} ·
                   {' '}<time dateTime={row.lastResult.timestamp}>{formatTime.format(new Date(row.lastResult.timestamp))}</time></> : 'No completed requests yet'}</p>
-                <button className="workspace-action" type="button" disabled={busy || loading || Boolean(error)} onClick={() => void toggleProvider(row)}>
-                  {row.state === 'available' ? `Pause ${label}` : `Resume ${label}`}
-                </button>
+                <div className="admin-provider-actions">
+                  {canCheckProviders && <button className="workspace-action" type="button" aria-label={`Check ${label} connection`}
+                    disabled={controlsBusy || row.state !== 'available' || Boolean(error)} onClick={() => void checkConnection(row.provider)}>
+                    {checking === row.provider ? 'Checking…' : 'Check connection'}
+                  </button>}
+                  <button className="workspace-action" type="button" disabled={controlsBusy || Boolean(error)} onClick={() => void toggleProvider(row)}>
+                    {row.state === 'available' ? `Pause ${label}` : `Resume ${label}`}
+                  </button>
+                </div>
               </div>
+              {check && <p className="account-status" role="status">
+                {check.status === 'connected' ? `Connected in ${formatCount.format(check.elapsedMs)} ms` : 'The provider did not return a usable reply'}
+                {' · '}<time dateTime={check.checkedAt}>{formatTime.format(new Date(check.checkedAt))}</time>
+              </p>}
             </>}
           </li>;
         })}

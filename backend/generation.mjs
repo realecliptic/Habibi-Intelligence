@@ -7,7 +7,6 @@ import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './u
 const TIMEOUT = 55_000;
 const REPLY_CHARS = 24_000;
 const MAX_MESSAGES = 300;
-const GEMMA_DAILY_LIMIT = 100;
 const active = new Map();
 
 export function stopAccountGenerations(owner) {
@@ -147,7 +146,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
 
   let reservation;
   try {
-    reservation = reserveUsage(db, subject, chat.provider, chat.provider === 'Gemma' ? GEMMA_DAILY_LIMIT : Infinity, owner);
+    reservation = reserveUsage(db, subject, chat.provider, undefined, owner);
   } catch (error) {
     release(db, owner, id, job.reply, replace);
     throw error;

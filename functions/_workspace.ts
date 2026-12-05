@@ -1,5 +1,5 @@
 import { IMPORT_LIMIT } from '../src/google-contract';
-import { BODY_LIMIT, GENERATION_CONTENT_TYPE } from '../src/workspace-contract';
+import { BODY_LIMIT, GENERATION_CONTENT_TYPE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT } from '../src/workspace-contract';
 
 export interface WorkspaceEnvironment {
   HI_BACKEND_URL?: string;
@@ -99,9 +99,11 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   if (body) headers.set('Content-Type', 'application/json');
 
   const streaming = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/(?:generate|regenerate)$/u.test(origin.pathname);
+  const timeout = streaming || path === '/account/export' ? 70_000
+    : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
     const upstream = await fetch(origin, {
-      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming || path === '/account/export' ? 70_000 : 8000)]),
+      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]),
     });
     const contentType = upstream.headers.get('Content-Type')?.split(';')[0];
     const validStream = streaming && upstream.status === 200 && contentType === GENERATION_CONTENT_TYPE;

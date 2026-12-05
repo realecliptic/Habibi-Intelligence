@@ -5,6 +5,8 @@ export const SEARCH_MIN_LENGTH = 2;
 export const SEARCH_QUERY_LIMIT = 160;
 export const GENERATION_LEASE_AGE = 65_000;
 export const GENERATION_CONTENT_TYPE = 'application/x-ndjson';
+export const PROVIDER_CHECK_PATH = '/admin/providers/check';
+export const PROVIDER_CHECK_TIMEOUT = 15_000;
 export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 
@@ -56,7 +58,16 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   conversationSearch?: true;
   regenerateReply?: true;
   adminDashboard?: true;
+  providerConnectivity?: true;
 }
+
+export type ProviderCheck = {
+  provider: SaveProvider;
+  model: string;
+  checkedAt: string;
+  elapsedMs: number;
+  status: 'connected' | 'unreachable';
+};
 
 export interface AdminProviderSummary {
   provider: SaveProvider;

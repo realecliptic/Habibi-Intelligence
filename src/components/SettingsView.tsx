@@ -116,7 +116,8 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
 
           {dashboard && <section className="settings-section" id="administration" hidden={selected !== 'administration'}>
             <div className="setting-title"><div><h2>Administration</h2><p>Workspace activity, provider availability and access.</p></div></div>
-            {selected === 'administration' && <AdminDashboard onProviderState={onProviderState} onSectionChange={selectSection} />}
+            {selected === 'administration' && <AdminDashboard onProviderState={onProviderState} onSectionChange={selectSection}
+              canCheckProviders={account.providerConnectivity === true} />}
           </section>}
           {admin && <section className="settings-section" id="management" hidden={selected !== 'management'}>
             <div className="setting-title"><div><h2>Access</h2><p>Manage the five private workspace places and review usage.</p></div></div>

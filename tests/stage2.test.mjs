@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createServer as createVite } from 'vite';
-import { BODY_LIMIT } from '../src/workspace-contract.ts';
+import { BODY_LIMIT, PROVIDER_CHECK_PATH } from '../src/workspace-contract.ts';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { getUsage, generate, reserveUsage } from '../backend/usage.mjs';
@@ -41,6 +41,8 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   t.after(() => vite.close());
   const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
+  let probeRuns = 0;
+  let emptyProbe = false;
 
   const env = {
     GOOGLE_CLIENT_ID: clientId, HI_LOGIN_RATE: { limit: async () => ({ success: true }) },
@@ -48,6 +50,17 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     HI_ACCESS_CLIENT_ID: 'test-only-client', HI_ACCESS_CLIENT_SECRET: 'test-only-access-secret',
     AI: { run: async (model, input) => {
       assert.equal(model, GEMMA_MODEL);
+      if (input.stream) {
+        probeRuns++;
+        assert.equal(input.max_completion_tokens, 128);
+        assert.deepEqual(input.messages, [
+          { role: 'system', content: 'This is a connectivity check. Return one short word.' },
+          { role: 'user', content: 'Reply OK.' },
+        ]);
+        const event = { choices: [{ delta: { content: emptyProbe ? '' : 'OK' }, finish_reason: emptyProbe ? 'length' : 'stop' }],
+          usage: { prompt_tokens: 11, completion_tokens: 1 } };
+        return new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`).body;
+      }
       assert.equal(input.messages.at(-1).content, 'Worker authentication fixture');
       return { response: 'Fixture response' };
     } },
@@ -57,6 +70,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (input, init) => {
     const url = new URL(input);
+    if (url.href === GEMMA_RELAY_URL) return worker.fetch(new Request(url, init), env);
     assert.equal(url.origin, env.HI_BACKEND_URL);
     assert.equal(init.headers.get('CF-Access-Client-Id'), env.HI_ACCESS_CLIENT_ID);
     assert.equal(init.headers.get('CF-Access-Client-Secret'), env.HI_ACCESS_CLIENT_SECRET);
@@ -349,7 +363,37 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     const afterStop = await (await api(gemmaPath, 'GET', memberSession)).json();
     assert.equal(afterStop.messages.at(-1).text, nextPrompt.text);
     assert.equal(afterStop.messages.at(-1).role, 'user');
+    adapters.set('Gemma', gemmaAdapter({ key: backendKey }));
+    const probe = (session, from, body = { provider: 'Gemma' }) => api(PROVIDER_CHECK_PATH, 'POST', session, body, from);
+    assert.equal((await probe(undefined)).status, 401);
+    assert.equal((await probe(memberSession)).status, 403);
+    assert.equal((await probe(adminSession, 'https://wrong.invalid')).status, 403);
+    assert.equal((await probe(adminSession, origin, { provider: 'Gemini' })).status, 409);
+    assert.equal(probeRuns, 0);
+    const beforeProbe = (await (await api('', 'GET', adminSession)).json()).conversations;
+    const connected = await probe(adminSession, origin, { provider: 'Gemma', prompt: 'Never forward this text' });
+    assert.equal(connected.status, 200);
+    const check = await connected.json();
+    assert.equal(check.provider, 'Gemma');
+    assert.equal(check.model, GEMMA_MODEL);
+    assert.equal(check.status, 'connected');
+    assert.ok(Number.isFinite(check.elapsedMs) && Number.isFinite(Date.parse(check.checkedAt)));
+    assert.deepEqual(Object.keys(check).sort(), ['checkedAt', 'elapsedMs', 'model', 'provider', 'status']);
+    emptyProbe = true;
+    const failedProbe = await probe(adminSession);
+    assert.equal(failedProbe.status, 200);
+    assert.equal((await failedProbe.json()).status, 'unreachable');
+    assert.equal(probeRuns, 2);
+    assert.deepEqual((await (await api('', 'GET', adminSession)).json()).conversations, beforeProbe);
+    const probeUsage = (await (await api('/usage', 'GET', adminSession)).json()).usage.find(({ provider }) => provider === 'Gemma');
+    assert.deepEqual([probeUsage.daily, probeUsage.tokensThisMonth, probeUsage.failuresThisMonth], [2, 24, 1]);
+    db.prepare("INSERT INTO account_provider_limits VALUES (?, 'Gemma', 2, 2)").run(adminSession.owner);
+    const quotaProbe = await probe(adminSession);
+    assert.equal(quotaProbe.status, 429);
+    assert.equal((await quotaProbe.json()).error, 'provider_quota_reached');
     assert.equal((await pause(true)).status, 200);
+    assert.equal((await (await probe(adminSession)).json()).error, 'provider_paused');
+    assert.equal(probeRuns, 2);
   } finally {
     proceed();
     adapters.delete('Gemma');

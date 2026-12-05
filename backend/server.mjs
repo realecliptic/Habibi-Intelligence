@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { GOOGLE_CHALLENGE, GOOGLE_SESSION, IMPORT_LIMIT } from '../src/google-contract.ts';
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
-import { BODY_LIMIT, MESSAGE_LIMIT, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT } from '../src/workspace-contract.ts';
+import { BODY_LIMIT, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT } from '../src/workspace-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, searchConversations, transaction, WorkspaceError,
@@ -16,6 +16,7 @@ import { respondToConversation, stopConversation } from './generation.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { adminOverview } from './admin-overview.mjs';
+import { checkProvider } from './provider-connectivity.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -99,7 +100,7 @@ function providerState(db) {
     pausedProviders: configured.filter((provider) => paused.has(provider)) };
 }
 
-async function route(db, method, path, owner, admin, body) {
+async function route(db, { method, path, owner, admin, subject, body }) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     return {
@@ -109,6 +110,7 @@ async function route(db, method, path, owner, admin, body) {
       conversationSearch: true,
       regenerateReply: true,
       adminDashboard: admin || undefined,
+      providerConnectivity: admin || undefined,
       ...providerState(db),
     };
   }
@@ -154,6 +156,7 @@ async function route(db, method, path, owner, admin, body) {
   if (path.startsWith('/admin/')) {
     if (!admin) fail(403, 'admin_required');
     if (path === '/admin/overview' && method === 'GET') return adminOverview(db);
+    if (path === PROVIDER_CHECK_PATH && method === 'POST') return checkProvider(db, { provider: provider(body.provider), owner, subject });
     if (path === '/admin/providers' && method === 'PUT') {
       const selected = provider(body.provider);
       if (typeof body.paused !== 'boolean') fail(400, 'invalid_provider_state');
@@ -257,7 +260,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId });
         return;
       }
-      const content = await route(db, method, path, owner, identity.role === 'admin', body);
+      const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });
       if (path === '/') {
         const { sessionId: _sessionId, owner: accountId, role: _role, ...profile } = identity;
         content.profile = { id: accountId, ...profile };

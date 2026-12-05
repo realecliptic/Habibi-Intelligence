@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { adapters } from './provider-contract.ts';
 import { count, transaction, WorkspaceError } from './storage.mjs';
 
+const GEMMA_DAILY_LIMIT = 100;
+
 export function periods() {
   const now = new Date();
   const iso = now.toISOString();
@@ -48,7 +50,7 @@ function recordDisabled(db, subject, provider) {
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider, globalDaily = Infinity, owner = null) {
+export function reserveUsage(db, subject, provider, globalDaily = provider === 'Gemma' ? GEMMA_DAILY_LIMIT : Infinity, owner = null) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
@@ -90,16 +92,27 @@ export function providerError(adapter, error) {
   return new WorkspaceError(status, 'provider_' + kind);
 }
 
-export async function generate(db, subject, provider, input) {
+export async function generate(db, subject, provider, input, owner = null) {
   const adapter = providerAdapter(db, subject, provider);
-  const reservation = reserveUsage(db, subject, provider);
+  const reservation = reserveUsage(db, subject, provider, undefined, owner);
+  let result;
   try {
     if (input.model) db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(input.model, reservation);
-    const result = await adapter.generate(input);
+    if (adapter.stream) {
+      for await (const piece of adapter.stream(input)) {
+        input.signal.throwIfAborted();
+        if (piece.type === 'done') result = piece.result;
+      }
+    } else {
+      result = await adapter.generate(input);
+    }
+    input.signal.throwIfAborted();
+    if (typeof result?.text !== 'string' || !result.text.trim()) throw new WorkspaceError(503, 'provider_unavailable');
     finalizeUsage(db, reservation, 'success', result.usage);
     return result;
   } catch (error) {
-    finalizeUsage(db, reservation, 'error');
+    finalizeUsage(db, reservation, 'error', result?.usage);
+    if (error instanceof WorkspaceError) throw error;
     throw providerError(adapter, error);
   }
 }
