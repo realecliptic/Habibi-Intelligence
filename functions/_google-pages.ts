@@ -88,15 +88,157 @@ export function twoFactorPage() {
     </main>`, true);
 }
 
+const homeQuestions = [
+  ['Can I sign up on my own?', 'Access is by invitation. Ask the Tech Kidz workspace administrator to approve your Google Account, then select that account on the sign-in page. If you see “Access unavailable”, check which account you selected.'],
+  ['Do I need a separate AI subscription?', 'Your approved Google Account is enough to access Gemma 4 within the workspace’s usage limits. You don’t need a separate ChatGPT or Gemini subscription.'],
+  ['Do I need to install anything?', 'Open Habibi Intelligence in a browser on your phone, tablet, or computer. If you turn on Advanced Account Security, you’ll also need an authenticator app for the extra sign-in code.'],
+  ['Can I send attachments or ask it to browse the web?', 'Chat currently accepts text. You can paste an excerpt or a code snippet into the composer. File and image uploads, voice chat, and live web search are unavailable.'],
+  ['Why is a model unavailable or a reply limited?', 'Gemma 4 is the supported model for live replies. The workspace applies usage limits and an administrator can pause a provider. Open Usage in Settings to see your request totals and limits.'],
+  ['What does a private chat do?', 'A private chat stays out of saved history and won’t sync to your other devices. If you ask for an AI reply, Cloudflare Workers AI still processes your prompt and recent conversation context.'],
+  ['Can I export or remove my data?', 'Delete a saved chat from its conversation menu. In Account settings, you can export your data, manage active sessions, or delete your account. See the <a href="/privacy">Privacy Policy</a> for storage, retention, and deletion details.'],
+  ['What if an answer is wrong?', 'Gemma 4 can make mistakes. Ask for a clearer explanation or regenerate the latest reply. Check important facts with a source you trust before relying on an answer.'],
+] as const;
+
+function homeGuide(entry: string, action: string) {
+  return `
+      <nav class="home-contents" aria-label="Homepage sections">
+        <a href="#workspace-tools">Workspace tools</a>
+        <a href="#supported-models">AI models</a>
+        <a href="#getting-started">Getting started</a>
+        <a href="#about-habibi-land">Habibi Land</a>
+        <a href="#questions">Common questions</a>
+      </nav>
+      <section id="workspace-tools" class="home-guide" aria-labelledby="tools-title">
+        <h2 id="tools-title">What you can do</h2>
+        <dl class="home-tools">
+          <div>
+            <dt>Write, learn, and build</dt>
+            <dd>Ask for a revision plan, turn rough notes into an outline, or paste a code snippet and ask how it works. Replies can display formatted lists, tables, equations, and code with syntax highlighting.</dd>
+          </div>
+          <div>
+            <dt>Guide the reply</dt>
+            <dd>Watch a reply arrive as it’s written. Stop it mid-reply, regenerate the latest answer, copy a response, or ask a follow-up in the same chat.</dd>
+          </div>
+          <div>
+            <dt>Manage your history and account</dt>
+            <dd>Search saved chats by title or message, rename them, and delete the ones you’re finished with. Account settings let you export your data and sign out other sessions.</dd>
+          </div>
+          <div>
+            <dt>Set up your workspace</dt>
+            <dd>Choose a light, dark, or system theme. The clock and weather widget show local conditions, a forecast, UV, and air quality. Weather starts at Grantham, and you can change the location and temperature units in Settings.</dd>
+          </div>
+        </dl>
+      </section>
+      <section id="supported-models" class="home-guide" aria-labelledby="models-title">
+        <h2 id="models-title">Supported AI models</h2>
+        <ul class="home-models">
+          <li><div><strong>Gemma 4</strong><p>Google’s model, run through Cloudflare Workers AI. Use it for text chat in the signed-in workspace.</p></div><span class="home-model-status home-model-live">Supported</span></li>
+          <li><div><strong>Gemini</strong><p>Google</p></div><span class="home-model-status">Planned</span></li>
+          <li><div><strong>ChatGPT</strong><p>OpenAI</p></div><span class="home-model-status">Planned</span></li>
+          <li><div><strong>Claude</strong><p>Anthropic</p></div><span class="home-model-status">Coming soon</span></li>
+        </ul>
+      </section>
+      <section id="getting-started" class="home-guide" aria-labelledby="access-title">
+        <h2 id="access-title">Getting started with Tech Kidz</h2>
+        <p>Tech Kidz is the private workspace inside Habibi Intelligence. Choose the access option your administrator shared with you.</p>
+        <div class="home-access-options">
+          <article>
+            <h3>Use your approved Google Account</h3>
+            <ol>
+              <li>Open the sign-in page and choose <strong>Sign in with Google</strong>.</li>
+              <li>Select the Google Account your administrator approved. If you’ve enabled Advanced Account Security, enter your authenticator code when asked.</li>
+              <li>Choose <strong>New conversation</strong>, select Gemma 4, and send your first message. Saved chats follow your account across devices.</li>
+            </ol>
+          </article>
+          <article>
+            <h3>Look around with a guest PIN</h3>
+            <p>If your administrator gives you a guest PIN, enter it on the sign-in page and choose <strong>Open guest workspace</strong>.</p>
+            <p>Guest access lets you explore the interface and try sample conversations. Guest messages clear when you refresh or close the tab. Live AI replies and saved chats require an approved Google Account.</p>
+          </article>
+        </div>
+        <a class="home-button" href="${entry}">${action} <span aria-hidden="true">→</span></a>
+      </section>
+      <section id="about-habibi-land" class="home-guide home-about" aria-labelledby="habibi-title">
+        <div>
+          <h2 id="habibi-title">Part of Habibi Land</h2>
+          <p>Habibi Land is the parent project behind Habibi Intelligence. Habibi Intelligence is its dedicated space for AI conversations, with a separate sign-in for the Tech Kidz workspace. You can share this homepage so friends can see what it does before asking for an invitation.</p>
+        </div>
+        <a class="home-link" href="https://habibiland.org/">Visit Habibi Land <span aria-hidden="true">↗</span></a>
+      </section>
+      <section id="questions" class="home-guide" aria-labelledby="questions-title">
+        <h2 id="questions-title">Common questions</h2>
+        <div class="home-questions">
+          ${homeQuestions.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join('')}
+        </div>
+        <p class="home-help">Need a hand with the workspace? <a href="/help">Read the workspace help</a>.</p>
+      </section>`;
+}
+
+function homePage(hasSession: boolean) {
+  const entry = hasSession ? '/workspace' : '/login';
+  const action = hasSession ? 'Open workspace' : 'Sign in';
+  return renderPage('Habibi Intelligence · Private AI workspace', 'home.css', `
+  <div class="home-shell">
+    <header class="home-header">
+      <a class="home-brand" href="/"><img src="/habibi-intelligence-logo.png" width="36" height="36" alt="">Habibi Intelligence</a>
+      <a class="home-link" href="${entry}">${action} <span aria-hidden="true">↗</span></a>
+    </header>
+    <main>
+      <section class="home-hero" aria-labelledby="home-title">
+        <div class="home-intro">
+          <p class="home-eyebrow">A private AI workspace from Habibi Land</p>
+          <h1 id="home-title">Think it <span>through.</span></h1>
+          <p class="home-description">Ask a tricky question, make a plan with Gemma 4, and pick up your conversations on another device.</p>
+          <div class="home-actions">
+            <a class="home-button" href="${entry}">${action} <span aria-hidden="true">→</span></a>
+            <a class="home-secondary" href="#workspace-features">Explore the workspace <span aria-hidden="true">↓</span></a>
+          </div>
+          <p class="home-access">Access by invitation</p>
+        </div>
+        <div class="home-preview">
+          <div class="home-orbits" aria-hidden="true"></div>
+          <figure class="preview-window">
+            <figcaption class="preview-header">
+              <img src="/habibi-intelligence-logo.png" width="30" height="30" alt="">
+              <span>Workspace preview</span>
+              <span class="preview-model">Gemma 4</span>
+            </figcaption>
+            <div class="preview-conversation">
+              <p class="preview-prompt">How can I tell which spot in my room gets the most light for a plant?</p>
+              <div class="preview-answer">
+                <p class="preview-author"><img src="/habibi-intelligence-mark.svg" width="22" height="21" alt=""> Habibi Intelligence</p>
+                <p>Start with a one-day light audit. Check your windowsill, desk and shelf at <strong>9 am, noon and 3 pm.</strong> Note where direct sunlight lands each time. A spot that stays bright without getting hot is a good place to start.</p>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+      <section id="workspace-features" class="home-features" aria-labelledby="features-title">
+        <h2 id="features-title">Inside the workspace</h2>
+        <ul>
+          <li><h3>Work through ideas with Gemma 4</h3><p>Get help with a first draft, a tricky concept, or a project you’re planning.</p></li>
+          <li><h3>Keep your conversations organised</h3><p>Search your saved chats and pick up where you left off when you change devices.</p></li>
+          <li><h3>Choose what you save</h3><p>Start a private chat when you want to keep a conversation out of your saved history.</p></li>
+        </ul>
+      </section>
+      ${homeGuide(entry, action)}
+    </main>
+    <footer class="home-footer">
+      <p>Habibi Land</p>
+      ${renderLegalLinks()}
+    </footer>
+  </div>`, true);
+}
+
 export function googlePage(clientId: string | undefined, page: 'home' | 'login' | 'denied' | 'unavailable', hasSession = false, guest?: GuestLogin) {
   if (page === 'login') return loginPage(clientId, guest);
+  if (page === 'home') return homePage(hasSession);
   const content = {
-    home: ['Private AI workspace', 'Habibi Intelligence', 'Ask questions, explore ideas and keep your conversations organised in a private AI workspace from Habibi Land. Access is by invitation.', hasSession ? '<a class="button" href="/workspace">Open workspace</a>' : '<a class="button" href="/login">Sign in</a>'],
     denied: ['Private workspace', 'Access unavailable', 'This Google Account does not have access to the workspace. Try a different account or contact the workspace administrator to check your invitation.', '<a class="button" href="/login">Choose a Google Account</a>'],
     unavailable: ['Private workspace', 'Workspace unavailable', 'The workspace could not be reached. Please try again shortly.', '<a class="button" href="/workspace">Try again</a>'],
   }[page];
 
-  return renderPage(page === 'home' ? 'Habibi Intelligence' : content[1] + ' · Habibi Intelligence', 'google-access.css', `
+  return renderPage(content[1] + ' · Habibi Intelligence', 'google-access.css', `
   <header><a class="brand" href="/"><img width="34" height="34" src="/habibi-intelligence-logo.png" alt="">Habibi Intelligence</a></header>
   <main>
     <div class="intro">

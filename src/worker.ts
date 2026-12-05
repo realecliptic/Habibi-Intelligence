@@ -19,7 +19,7 @@ interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
 
 const PUBLIC_HOST = 'intelligence.habibiland.org';
 const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
-  '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css']);
+  '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css']);
 
 function documentHeaders(headers: Headers, login: boolean) {
   headers.set('Cache-Control', 'private, no-store');

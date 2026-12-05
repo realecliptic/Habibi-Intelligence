@@ -77,10 +77,14 @@ try {
   google.disableAutoSelect();
   panel.hidden = false;
   google.renderButton(button, {
+    type: 'standard',
     theme: 'outline_dark',
     size: 'large',
     shape: 'pill',
     text: 'signin_with',
+    logo_alignment: 'left',
+    // Google uses a non-personalized button below 200px, keeping the brand mark in the leading slot.
+    width: 192,
     click_listener: () => {
       retry.hidden = true;
       status.textContent = 'Choose your account in the Google sign-in prompt.';
