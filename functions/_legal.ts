@@ -20,6 +20,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Conversations.</strong> The workspace stores your messages, replies, conversation titles, timestamps and selected model under your account so you can reopen chats on another device. When you ask Gemma 4 for a reply, Cloudflare Workers AI processes your prompt and recent conversation context. Browser drafts stay in the current tab.</li>
       <li><strong>Security and usage.</strong> We store session activity and pseudonymous request counters. Where the AI provider supplies token counts, we store them to report usage. Administrators can see account access information and usage totals through the app. Access to the database and backups is restricted to authorised infrastructure operators.</li>
       <li><strong>Support.</strong> If you email us, we use your email address and the information you provide to respond to your request.</li>
+      <li><strong>Weather.</strong> When you search for a place, the workspace sends the search term to Open-Meteo. It sends the selected place’s coordinates to retrieve weather and air quality. The location and temperature unit preferences are stored in your browser.</li>
     </ul>
 
     <h2>Service providers and transfers</h2>
@@ -60,7 +61,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li>Google and Cloudflare may use cookies for sign-in and security. See <a href="https://policies.google.com/technologies/cookies">Google’s cookie guidance</a> and <a href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">Cloudflare’s cookie documentation</a>.</li>
     </ul>
     <h2>Browser storage</h2>
-    <p>Browser storage remembers the current tab’s unsent draft and open conversation. Clearing site data removes those browser copies. Appearance, response tone and selected model are saved to your account along with your conversations.</p>
+    <p>Browser storage remembers the current tab’s unsent draft and open conversation, and saves the weather widget’s location and temperature unit on this device. Clearing site data removes those browser copies. Appearance, response tone and selected model are saved to your account along with your conversations.</p>
     <p>See the <a href="/privacy">Privacy Policy</a> for more information. Questions about cookies can go to ${contact}.</p>
   `,
 };

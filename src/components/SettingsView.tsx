@@ -1,5 +1,5 @@
 import {
-  Activity, Check, CircleHelp, ExternalLink, FolderOpen, LayoutDashboard,
+  Activity, Check, CircleHelp, CloudSun, ExternalLink, FolderOpen, LayoutDashboard,
   ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -12,9 +12,12 @@ import { AccountSettings, AccountPrivacy } from './AccountSettings';
 import { AccountManagement } from './AccountManagement';
 import { WorkspaceUsage } from './WorkspaceUsage';
 import { AdminDashboard } from './AdminDashboard';
+import { WeatherSettings } from './WeatherSettings';
+import type { WeatherPreferences } from '../weather-contract';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
+  { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'account', label: 'Account', icon: FolderOpen },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
   { id: 'usage', label: 'Usage', icon: Activity },
@@ -34,10 +37,12 @@ type SettingsViewProps = {
   activeSection: string;
   onSectionChange: (section: string) => void;
   setThemePreference: (value: ThemePreference) => void;
+  weatherPreferences: WeatherPreferences;
+  onWeatherChange: (value: WeatherPreferences) => void;
 };
 
 export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport, onProviderState,
-  activeSection, onSectionChange }: SettingsViewProps) {
+  activeSection, onSectionChange, weatherPreferences, onWeatherChange }: SettingsViewProps) {
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
   const dashboard = admin && account.adminDashboard;
@@ -85,6 +90,11 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className="settings-section" id="weather" hidden={selected !== 'weather'}>
+            <div className="setting-title"><div><h2>Weather</h2><p>Choose the temperature unit and location for this device.</p></div></div>
+            {selected === 'weather' && <WeatherSettings preferences={weatherPreferences} onChange={onWeatherChange} />}
           </section>
 
           <section className="settings-section" id="account" hidden={selected !== 'account'}>

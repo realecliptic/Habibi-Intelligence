@@ -7,6 +7,8 @@ import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
 import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_SESSION, SESSION_TOKEN } from './google-contract';
 import { LEGAL_LINKS } from './legal-links';
 import { API_PATH } from './workspace-contract';
+import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
+import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
 
 interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
@@ -56,6 +58,15 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
 
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
+  if (path === WEATHER_PATH || path === WEATHER_LOCATIONS_PATH) {
+    if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
+    if (!token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
+    const source = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
+    if (env.HI_LOGIN_RATE && !(await env.HI_LOGIN_RATE.limit({ key: `weather:${path}:${source}` })).success) {
+      return workspaceError(429, 'rate_limited', { 'Retry-After': '60' });
+    }
+    return path === WEATHER_PATH ? workspaceWeather(url.searchParams) : findWeatherLocations(url.searchParams);
+  }
   if (path === API_PATH || path.startsWith(API_PATH + '/')) {
     const upstreamPath = path.slice(API_PATH.length) || '/';
     if (['/auth/google', '/auth/challenge'].includes(upstreamPath)) {

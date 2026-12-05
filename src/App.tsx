@@ -14,6 +14,8 @@ import { models, responsePreviews, type Message, type Model, type ResponseMode, 
 
 import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions } from './components/ConversationActions';
+import { WeatherWidget } from './components/WeatherWidget';
+import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace } from './useWorkspace';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
 
@@ -33,6 +35,8 @@ export default function App() {
   const [modeOpen, setModeOpen] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('standard');
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
+  const [weatherPreferences, setWeatherPreferences] = useState(getWeatherPreferences);
+  useEffect(() => { saveWeatherPreferences(weatherPreferences); }, [weatherPreferences]);
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -319,8 +323,10 @@ export default function App() {
             />
             <time className="live-clock" aria-label={`Local time ${currentTime}`} title="Local time">
               <Clock3 size={14} aria-hidden="true" />
-              <span>{currentTime}</span>
+              <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
             </time>
+            <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
+              preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
             {view === 'chat' && (
               <ModelPicker
                 currentModel={currentModel}
@@ -351,7 +357,7 @@ export default function App() {
         {view === 'settings' ? (
           <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
-            onProviderState={workspace.updateProviders} />
+            onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
         ) : !active && messages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
