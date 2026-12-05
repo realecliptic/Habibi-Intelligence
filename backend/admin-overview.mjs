@@ -1,5 +1,6 @@
 import { adapters } from './provider-contract.ts';
 import { periods } from './usage.mjs';
+import { providerModels } from './provider-models.mjs';
 
 export async function adminOverview(db) {
   const { day, month, iso } = periods();
@@ -25,14 +26,15 @@ export async function adminOverview(db) {
   `);
   const rows = summaries.map(({ paused, ...summary }) => {
     const adapter = adapters.get(summary.provider);
-    return { ...summary, adapter, state: !adapter ? 'planned' : paused ? 'paused' : 'available',
+    return { ...summary, configured: Boolean(adapter), state: !adapter ? 'planned' : paused ? 'paused' : 'available',
       lastResult: lastResult.get(summary.provider) ?? null };
-  }).sort((a, b) => Number(Boolean(b.adapter)) - Number(Boolean(a.adapter)));
-  const providers = await Promise.all(rows.map(async ({ adapter, ...row }) => {
+  }).sort((a, b) => Number(b.configured) - Number(a.configured));
+  const providers = await Promise.all(rows.map(async ({ configured: _configured, ...row }) => {
     try {
-      return { ...row, models: adapter ? await adapter.models() : [] };
+      const { models, selected } = await providerModels(db, row.provider);
+      return { ...row, models, selectedModel: selected?.id ?? null };
     } catch {
-      return { ...row, models: null };
+      return { ...row, models: null, selectedModel: null };
     }
   }));
   return { checkedAt: iso, accounts, providers };

@@ -37,15 +37,17 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Feature | Status | Notes |
 |---|---|---|
 | Gemma 4 on Cloudflare Workers AI | Completed | Deployed on Workers Free. Verified a real response in Safari, persistence after refresh, and recorded token usage. The production Worker uses an AI binding and a signed relay. |
-| Gemini API | Deferred | Gemma 4 is the first integration to meet the free usage requirement. Gemini remains a separate planned model. |
-| OpenAI / ChatGPT integration | Planned | Follows the first provider integration. |
+| Gemini API | Deferred | The Gemini free tier has separate credentials and data-use terms. Gemma 4 remains the only enabled launch provider. |
+| OpenAI / ChatGPT integration | Deferred | No free API entitlement is configured for this workspace. OpenAI API billing is separate from ChatGPT. |
 | Chat and Settings polish | Completed | The owner confirmed scrolling, Stop, syntax colours, history after signing out and back in, private chats and refresh. The single-line provider label is live. |
 | Conversation search | In Progress | Owner-scoped title and message search opens the matching chat or message. Integration tests cover private results. The shortcut appears once the Raspberry Pi backend advertises search support. |
 | Regenerate reply | In Progress | The owner verified the local workflow. The original remains saved if generation stops or fails. A successful replacement is saved in the same position and uses the existing quota. Production rollout is pending. |
 | Administration dashboard | In Progress | The administrator can see workspace status, registered and approved accounts, usage totals, recent provider outcomes and error counts. Gemma can be paused and resumed. The dashboard links to existing access and quota controls and uses no chat data or AI requests. Production rollout is pending. |
 | Provider connectivity | In Progress | The owner verified the local admin check. It sends a fixed test prompt through the normal provider stream without using or creating a chat. Checks count toward existing quotas and are blocked while the provider is paused. Production verification is pending. |
-| Provider model management | Planned | The dashboard shows the configured model. Selection will be available when a provider offers more than one supported model. |
-| Claude and launch review | Planned | See the original Stage 3 milestones. |
+| Provider model management | In Progress | The admin can choose from configured adapter models. Generation, regeneration, connection checks and usage share the selection. Integration tests cover two fixture models. Gemma 4 is the only configured production model. |
+| Claude | Deferred | Displayed as Coming Soon. Private launch has no Claude credentials or active integration. |
+| Help and outage pages | In Progress | Public workspace help is implemented and tested. The Worker serves an outage page when it cannot reach the Pi. |
+| Release verification | In Progress | See the [Stage 3 release and operations checklist](STAGE3_RELEASE.md). |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
 

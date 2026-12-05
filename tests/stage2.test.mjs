@@ -131,6 +131,9 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('', 'GET')).status, 401);
   assert.equal((await request('/workspace', 'GET')).headers.get('Location'), '/login');
   const loginPage = await request('/login', 'GET');
+  const helpPage = await request('/help', 'GET');
+  assert.equal(helpPage.status, 200);
+  assert.match(await helpPage.text(), /Workspace help[\s\S]*Regenerate reply/u);
   assert.match(await loginPage.text(), /Google Account/);
   const appPage = await request('/workspace', 'GET', memberSession);
   assert.equal(appPage.headers.get('Referrer-Policy'), 'same-origin');
@@ -205,12 +208,14 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   });
   assert.equal(gemmaStart.status, 200);
   let calls = 0;
+  const alternateModel = { id: 'test-alternate-model', name: 'Alternate test model' };
   let proceed;
   const continuing = new Promise((resolve) => { proceed = resolve; });
   adapters.set('Gemma', {
-    models: async () => [{ id: GEMMA_MODEL, name: 'Gemma 4' }],
+    models: async () => [{ id: GEMMA_MODEL, name: 'Gemma 4' }, alternateModel],
     async *stream(input) {
       calls += 1;
+      assert.equal(input.model, GEMMA_MODEL);
       assert.equal(input.messages.at(-1).text, gemmaPrompt.text);
       yield { type: 'delta', text: 'A streamed ' };
       await continuing;
@@ -233,6 +238,9 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemma', paused: 'true' })).status, 400);
     assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemini', paused: false })).status, 409);
     assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemma', paused: true }, 'https://wrong.invalid')).status, 403);
+    const chooseModel = (session, model) => api('/admin/providers/model', 'PUT', session, { provider: 'Gemma', model });
+    assert.equal((await chooseModel(memberSession, alternateModel.id)).status, 403);
+    assert.equal((await chooseModel(adminSession, 'unsupported')).status, 400);
     assert.equal((await api(gemmaPath + '/generate', 'POST', otherSession, generateBody)).status, 404);
     const streaming = await api(gemmaPath + '/generate', 'POST', memberSession, generateBody);
     assert.match(streaming.headers.get('Content-Type'), /application\/x-ndjson/);
@@ -291,8 +299,10 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal((await consume(interrupted)).at(-1).type, 'error');
     assert.deepEqual((await (await api(gemmaPath, 'GET', memberSession)).json()).messages, saved.messages);
 
-    adapters.get('Gemma').stream = async function* ({ messages }) {
+    assert.deepEqual(await (await chooseModel(adminSession, alternateModel.id)).json(), { model: alternateModel.id });
+    adapters.get('Gemma').stream = async function* ({ messages, model }) {
       calls += 1;
+      assert.equal(model, alternateModel.id);
       assert.deepEqual(messages.slice(1), [{ role: 'user', text: gemmaPrompt.text }]);
       yield { type: 'delta', text: 'An updated reply.' };
       yield { type: 'done', result: { text: 'An updated reply.', usage: { inputTokens: 14, outputTokens: 5 } } };
@@ -313,7 +323,8 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.deepEqual(dashboard.accounts, { registered: 3, approved: 3, suspended: 0 });
     const gemmaSummary = dashboard.providers.find(({ provider }) => provider === 'Gemma');
     assert.equal(gemmaSummary.state, 'available');
-    assert.deepEqual(gemmaSummary.models, [{ id: GEMMA_MODEL, name: 'Gemma 4' }]);
+    assert.deepEqual(gemmaSummary.models, [{ id: GEMMA_MODEL, name: 'Gemma 4' }, alternateModel]);
+    assert.equal(gemmaSummary.selectedModel, alternateModel.id);
     assert.deepEqual([gemmaSummary.requestsToday, gemmaSummary.requestsThisMonth, gemmaSummary.errorsThisMonth,
       gemmaSummary.tokensThisMonth, gemmaSummary.lastResult.status], [3, 3, 1, 35, 'success']);
     assert.doesNotMatch(JSON.stringify(dashboard), /Private workspace note|A streamed reply|member@gmail.com/u);
@@ -363,6 +374,12 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     const afterStop = await (await api(gemmaPath, 'GET', memberSession)).json();
     assert.equal(afterStop.messages.at(-1).text, nextPrompt.text);
     assert.equal(afterStop.messages.at(-1).role, 'user');
+    adapters.get('Gemma').stream = async function* ({ model }) {
+      assert.equal(model, alternateModel.id);
+      yield { type: 'done', result: { text: 'OK' } };
+    };
+    const selectedProbe = await api(PROVIDER_CHECK_PATH, 'POST', adminSession, { provider: 'Gemma' });
+    assert.equal((await selectedProbe.json()).model, alternateModel.id);
     adapters.set('Gemma', gemmaAdapter({ key: backendKey }));
     const probe = (session, from, body = { provider: 'Gemma' }) => api(PROVIDER_CHECK_PATH, 'POST', session, body, from);
     assert.equal((await probe(undefined)).status, 401);
@@ -386,8 +403,8 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal(probeRuns, 2);
     assert.deepEqual((await (await api('', 'GET', adminSession)).json()).conversations, beforeProbe);
     const probeUsage = (await (await api('/usage', 'GET', adminSession)).json()).usage.find(({ provider }) => provider === 'Gemma');
-    assert.deepEqual([probeUsage.daily, probeUsage.tokensThisMonth, probeUsage.failuresThisMonth], [2, 24, 1]);
-    db.prepare("INSERT INTO account_provider_limits VALUES (?, 'Gemma', 2, 2)").run(adminSession.owner);
+    assert.deepEqual([probeUsage.daily, probeUsage.tokensThisMonth, probeUsage.failuresThisMonth], [3, 24, 1]);
+    db.prepare("INSERT INTO account_provider_limits VALUES (?, 'Gemma', 3, 3)").run(adminSession.owner);
     const quotaProbe = await probe(adminSession);
     assert.equal(quotaProbe.status, 429);
     assert.equal((await quotaProbe.json()).error, 'provider_quota_reached');
@@ -475,7 +492,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 6);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 7);
       assert.equal(updated.prepare("SELECT paused FROM provider_limits WHERE provider = 'Gemma'").get().paused, 0);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');

@@ -590,6 +590,9 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .admin-provider-metrics dd { margin: 2px 0 0; color: var(--text-2); font-size: 13px; font-weight: 600; }
 .admin-provider-model { margin: 10px 0 6px; color: var(--muted); font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
 .admin-provider-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-model-form { align-items: end; margin: 9px 0; }
+.admin-model-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.admin-model-form select { min-height: 44px; max-width: 100%; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface); color: var(--text); }
 
 /* Status and overlays */
 .toast { position: absolute; z-index: 60; right: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; max-width: min(510px, calc(100% - 32px)); padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); color: var(--text-2); font-size: 12px; line-height: 1.5; animation: toast-in .16s ease-out; }

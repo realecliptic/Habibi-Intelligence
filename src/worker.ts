@@ -1,7 +1,7 @@
 import { relayGemma, type GemmaBinding } from '../functions/_gemma';
 import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
 import { googlePage } from '../functions/_google-pages';
-import { renderLegalPage } from '../functions/_legal';
+import { renderHelpPage, renderLegalPage } from '../functions/_legal';
 import { workspaceError, workspaceProxy, type WorkspaceEnvironment } from '../functions/_workspace';
 import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
 import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_SESSION, SESSION_TOKEN } from './google-contract';
@@ -81,6 +81,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const head = request.method === 'HEAD';
   const legal = LEGAL_LINKS.find((link) => link.path === path || '/legal/' + link.id === path);
   if (legal) return html(renderLegalPage(legal), 200, false, head);
+  if (path === '/help') return html(renderHelpPage(), 200, false, head);
   if (path === '/') return html(googlePage(undefined, 'home', Boolean(token)), 200, false, head);
   if (path === '/login') return html(googlePage(env.GOOGLE_CLIENT_ID, 'login', false, {
     enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),

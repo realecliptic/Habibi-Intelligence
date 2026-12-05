@@ -59,6 +59,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   regenerateReply?: true;
   adminDashboard?: true;
   providerConnectivity?: true;
+  providerModelManagement?: true;
 }
 
 export type ProviderCheck = {
@@ -73,6 +74,7 @@ export interface AdminProviderSummary {
   provider: SaveProvider;
   state: 'available' | 'paused' | 'planned';
   models: { id: string; name: string }[] | null;
+  selectedModel: string | null;
   requestsToday: number;
   requestsThisMonth: number;
   errorsThisMonth: number;

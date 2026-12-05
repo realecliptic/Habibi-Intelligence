@@ -68,6 +68,23 @@ export function renderLegalLinks(current?: LegalLink['id']) {
 }
 
 export function renderLegalPage({ id, title }: LegalLink) {
+  return renderArticle(title, `<p class="updated">Last updated ${updated}</p>${policies[id]}`, id);
+}
+
+export function renderHelpPage() {
+  return renderArticle('Workspace help', `
+    <h2>Sign in to Tech Kidz</h2>
+    <p>Use the Google Account approved by your workspace administrator. Guest PIN access opens a temporary space. Guest drafts and messages clear when you refresh or close the tab.</p>
+    <h2>Find and manage chats</h2>
+    <p>Use New conversation to start a chat, or Search conversations to look through your saved chats. Open the options beside a chat title to rename or delete it. Your Google account syncs saved chats across devices.</p>
+    <h2>Try a reply again</h2>
+    <p>Use Stop while a reply is being generated. Use Regenerate reply on your latest Gemma answer to try a replacement. If the replacement stops or fails, your previous reply stays saved. The Usage section in Settings shows your request totals.</p>
+    <h2>Get help</h2>
+    <p>If the workspace is unavailable, try again shortly. For sign-in or access issues, ask your workspace administrator. For privacy and data requests, see the <a href="/privacy">Privacy Policy</a>.</p>
+    <p><a href="/workspace">Return to the workspace</a></p>`);
+}
+
+function renderArticle(title: string, content: string, id?: LegalLink['id']) {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -123,8 +140,7 @@ export function renderLegalPage({ id, title }: LegalLink) {
       </header>
       <main>
         <h1>${title}</h1>
-        <p class="updated">Last updated ${updated}</p>
-        ${policies[id]}
+        ${content}
       </main>
     </div>
   </body>

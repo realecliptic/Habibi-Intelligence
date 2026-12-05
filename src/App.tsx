@@ -342,9 +342,9 @@ export default function App() {
             >
               {dark ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <button className="help-button" onClick={() => setNotice('Habibi Intelligence help is coming soon.')}>
+            <a className="help-button" href="/help" target="_blank" rel="noopener" aria-label="Help (opens in a new tab)">
               <CircleHelp size={16} /><span>Help</span>
-            </button>
+            </a>
           </div>
         </header>
 

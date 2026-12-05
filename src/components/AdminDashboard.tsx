@@ -16,10 +16,11 @@ const checkErrors: Record<string, string> = {
   sign_in_required: 'Your session has ended. Sign in again to run the check.',
 };
 
-export function AdminDashboard({ onProviderState, onSectionChange, canCheckProviders }: {
+export function AdminDashboard({ onProviderState, onSectionChange, canCheckProviders, canManageModels }: {
   onProviderState: (state: WorkspaceProviderState) => void;
   onSectionChange: (section: string) => void;
   canCheckProviders: boolean;
+  canManageModels: boolean;
 }) {
   const [data, setData] = useState<AdminOverview>();
   const [refresh, setRefresh] = useState(0);
@@ -77,6 +78,22 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
     }
   }
 
+  async function changeModel(provider: SaveProvider, model: string) {
+    setBusy(true);
+    setFeedback('');
+    setError('');
+    try {
+      await workspaceRequest('/admin/providers/model', 'PUT', { provider, model });
+      setChecks((previous) => ({ ...previous, [provider]: undefined }));
+      setFeedback('Model saved. New replies and connectivity checks will use it.');
+      reload();
+    } catch {
+      setError('The model could not be saved. Refresh and check which models are available.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const controlsBusy = loading || busy || Boolean(checking);
 
   return <>
@@ -112,6 +129,8 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
           const configured = row.state !== 'planned';
           const label = model.label ?? model.name;
           const check = checks[row.provider];
+          const choices = row.models ?? [];
+          const selected = choices.find(({ id }) => id === (row.selectedModel ?? choices[0]?.id));
           return <li key={row.provider}>
             <div className="admin-provider-identity">
               <ProviderMark model={model} />
@@ -125,7 +144,20 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
               <div><dt>Reported tokens</dt><dd>{row.tokensThisMonth === null ? '—' : formatCount.format(row.tokensThisMonth)}</dd></div>
             </dl>}
             {configured && <>
-              <p className="admin-provider-model">{row.models?.length ? row.models.map(({ id }) => id).join(', ') : 'Model information unavailable'}</p>
+              <p className="admin-provider-model">{selected?.id ?? 'Model information unavailable'}</p>
+              {canManageModels && choices.length > 1 && <form className="admin-provider-actions admin-model-form" key={selected?.id}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const modelId = new FormData(event.currentTarget).get('model');
+                  if (typeof modelId === 'string' && modelId !== selected?.id) void changeModel(row.provider, modelId);
+                }}>
+                <label>Default model for {label}
+                  <select name="model" defaultValue={selected?.id} disabled={controlsBusy || Boolean(error)}>
+                    {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+                <button className="workspace-action" type="submit" disabled={controlsBusy || Boolean(error)}>Save model</button>
+              </form>}
               <div className="admin-dashboard-toolbar">
                 <p>{row.lastResult ? <>Latest request {row.lastResult.status === 'success' ? 'succeeded' : 'didn’t complete'} ·
                   {' '}<time dateTime={row.lastResult.timestamp}>{formatTime.format(new Date(row.lastResult.timestamp))}</time></> : 'No completed requests yet'}</p>

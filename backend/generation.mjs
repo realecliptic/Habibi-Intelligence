@@ -3,6 +3,7 @@ import { GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-
 import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT } from '../src/gemma-relay-contract.ts';
 import { transaction, count, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
+import { providerModels } from './provider-models.mjs';
 
 const TIMEOUT = 55_000;
 const REPLY_CHARS = 24_000;
@@ -165,15 +166,15 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   }, 10_000);
   let metered;
   try {
-    const [model] = await adapter.models();
+    const { selected: model } = await providerModels(db, chat.provider);
     if (!model) throw new WorkspaceError(409, 'provider_unavailable');
     if (db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(chat.provider).paused) {
       throw new WorkspaceError(409, 'provider_paused');
     }
     db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
     const system = tone === 'playful'
-      ? 'You are Habibi Intelligence, powered by Gemma 4. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
-      : 'You are Habibi Intelligence, powered by Gemma 4. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
+      ? 'You are Habibi Intelligence. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
+      : 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system }, ...job.messages],

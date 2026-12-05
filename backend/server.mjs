@@ -17,6 +17,7 @@ import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
+import { selectProviderModel } from './provider-models.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -111,6 +112,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       regenerateReply: true,
       adminDashboard: admin || undefined,
       providerConnectivity: admin || undefined,
+      providerModelManagement: admin || undefined,
       ...providerState(db),
     };
   }
@@ -157,6 +159,9 @@ async function route(db, { method, path, owner, admin, subject, body }) {
     if (!admin) fail(403, 'admin_required');
     if (path === '/admin/overview' && method === 'GET') return adminOverview(db);
     if (path === PROVIDER_CHECK_PATH && method === 'POST') return checkProvider(db, { provider: provider(body.provider), owner, subject });
+    if (path === '/admin/providers/model' && method === 'PUT') {
+      return selectProviderModel(db, provider(body.provider), text(body.model, 200));
+    }
     if (path === '/admin/providers' && method === 'PUT') {
       const selected = provider(body.provider);
       if (typeof body.paused !== 'boolean') fail(400, 'invalid_provider_state');
