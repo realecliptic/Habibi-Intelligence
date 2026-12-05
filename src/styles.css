@@ -977,6 +977,21 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .account-subtitle { margin: 22px 0 8px; font-size: 14px; }
 .account-setting-profile .setting-row-copy small { overflow-wrap: anywhere; white-space: normal; }
 .account-status, .import-filename { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.authenticator-setup { margin-top: 14px; padding: 13px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--accent-wash); }
+.authenticator-setup h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 5px; font-size: 14px; }
+.authenticator-setup h3 svg { flex-shrink: 0; color: var(--accent); }
+.authenticator-setup p { margin: 0 0 9px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.authenticator-qr { display: block; width: min(196px, 100%); height: auto; margin: 10px 0; border-radius: 6px; }
+.authenticator-qr[hidden] { display: none; }
+.authenticator-key { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.authenticator-recovery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr)); gap: 4px; margin: 8px 0; padding: 0; list-style: none; }
+.authenticator-recovery li { padding: 5px; border-radius: 4px; background: var(--surface); font-size: 11px; overflow-wrap: anywhere; }
+.authenticator-saved { display: inline-flex; align-items: center; gap: 5px; min-height: 37px; font-size: 13px; }
+.authenticator-saved input { accent-color: var(--accent-fill); }
+.authenticator-form { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-top: 12px; }
+.authenticator-form label { display: grid; gap: 5px; width: min(250px, 100%); font-size: 13px; }
+.authenticator-form input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.authenticator-form .workspace-action { min-height: 44px; }
 .account-approval { display: grid; gap: 10px; justify-items: start; margin: 13px 0; }
 .account-approval label { display: grid; gap: 5px; font-size: 13px; color: var(--text-2); }
 .account-approval input:not([type=checkbox]), .account-approval select {

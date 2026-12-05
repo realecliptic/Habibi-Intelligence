@@ -67,6 +67,14 @@ The owner signs in to Google and chooses **Settings → Privacy → Import conve
 
 ## Raspberry Pi and Cloudflare rollout
 
+### Advanced Account Security
+
+The optional authenticator feature adds migration v8. Test the migration on a restored copy, then deploy the matching Pi backend and Worker. Existing accounts and sessions start with the feature off. The backend derives an authenticator encryption key from its server-only `HI_USAGE_KEY`. Keep that key available securely for recovery alongside the encrypted database. Rotating it without migrating authenticator secrets would prevent enrolled accounts from using their authenticator apps.
+
+Use the [v8 rollout commands](TWO_FACTOR_ROLLOUT.md) for the current production deployment. The general rollout notes later in this document describe the earlier Google account release.
+
+In **Settings → Security**, sign in with Google again if prompted, set up an authenticator, save the displayed recovery codes and confirm with a fresh six-digit code. Enabling the feature revokes other sessions. A new Google sign-in issues a short-lived cookie and opens `/two-factor`. Private APIs require a full session, which is issued only after successful verification. A recovery code is consumed once and leaves the feature enabled. Turning it off requires an authenticator or unused recovery code and revokes other sessions. Backups keep the enabled encrypted factors and remove incomplete setups and sign-in sessions.
+
 For a future cutover, schedule a short maintenance window for the Pi and Worker.
 
 1. Validate the procedure on a separate restored database and a local Worker using a development client. Keep the public site reachable for legal review. At the start of the approved maintenance window, stop the Pi backend and take a verified snapshot before replacing application files or running the migration. Retain the prior Worker version, Pi code, environment settings and verified pre-migration DB for rollback. The older Pi backend expects schema v3. Rolling it back would require the v3 snapshot. Preserve any v4 data before rollback and reconcile new changes and deletion requests.

@@ -1,10 +1,10 @@
 import { relayGemma, type GemmaBinding } from '../functions/_gemma';
 import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
-import { googlePage } from '../functions/_google-pages';
+import { googlePage, twoFactorPage } from '../functions/_google-pages';
 import { renderHelpPage, renderLegalPage } from '../functions/_legal';
 import { workspaceError, workspaceProxy, type WorkspaceEnvironment } from '../functions/_workspace';
 import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
-import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_SESSION, SESSION_TOKEN } from './google-contract';
+import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_PENDING, GOOGLE_SESSION, SESSION_TOKEN, TWO_FACTOR_PAGE, TWO_FACTOR_VERIFY } from './google-contract';
 import { LEGAL_LINKS } from './legal-links';
 import { API_PATH } from './workspace-contract';
 import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
@@ -19,7 +19,7 @@ interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
 
 const PUBLIC_HOST = 'intelligence.habibiland.org';
 const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
-  '/habibi-intelligence-mark.png', '/google-login.js', '/google-login.css', '/google-access.css']);
+  '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css']);
 
 function documentHeaders(headers: Headers, login: boolean) {
   headers.set('Cache-Control', 'private, no-store');
@@ -58,6 +58,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
 
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
+  const pending = cookie(request, GOOGLE_PENDING);
   if (path === WEATHER_PATH || path === WEATHER_LOCATIONS_PATH) {
     if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
     if (!token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
@@ -69,6 +70,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   }
   if (path === API_PATH || path.startsWith(API_PATH + '/')) {
     const upstreamPath = path.slice(API_PATH.length) || '/';
+    if (upstreamPath === TWO_FACTOR_VERIFY) {
+      if (request.method !== 'POST') return workspaceError(405, 'method_not_allowed');
+      if (!pending) return workspaceError(401, 'sign_in_required');
+      return workspaceProxy(request, env, { path: upstreamPath, token: pending, local });
+    }
     if (['/auth/google', '/auth/challenge'].includes(upstreamPath)) {
       if (request.method !== 'POST') return workspaceError(405, 'method_not_allowed');
       if (request.headers.get('Origin') !== url.origin || request.headers.get('X-HI-CSRF') !== '1') {
@@ -90,6 +96,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return workspaceError(405, 'method_not_allowed');
   const head = request.method === 'HEAD';
+  const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
+  if (path === TWO_FACTOR_PAGE) {
+    if (token) return redirect('/workspace');
+    return pending ? html(twoFactorPage(), 200, false, head) : redirect('/login');
+  }
   const legal = LEGAL_LINKS.find((link) => link.path === path || '/legal/' + link.id === path);
   if (legal) return html(renderLegalPage(legal), 200, false, head);
   if (path === '/help') return html(renderHelpPage(), 200, false, head);
@@ -109,9 +120,9 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const workspace = path === '/workspace' || path === '/workspace/' || path === '/index.html';
   const privateAsset = path.startsWith('/assets/') || path.startsWith('/providers/') || path === '/tech-kidz-workspace.jpg';
   if (!workspace && !guestPage && !privateAsset) return new Response('Not found', { status: 404 });
-  const signIn = () => new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'no-store' } });
+  const signIn = () => redirect('/login');
   if (guestPage && !await validGuest(request, env, local)) return signIn();
-  if (workspace && !token) return signIn();
+  if (workspace && !token) return pending ? redirect(TWO_FACTOR_PAGE) : signIn();
   if (privateAsset && !token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
   // Validate against the Pi on every workspace document load. Bundled assets are
   // static files with no user data. Account data comes only from the protected API.

@@ -7,7 +7,7 @@ function verify(db) {
   const check = db.prepare('PRAGMA integrity_check').all();
   if (check.length !== 1 || check[0].integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      ![1, 2, 3, 4, 5, 6, 7].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
+      ![1, 2, 3, 4, 5, 6, 7, 8].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
 }
 
 async function copy(source, destination) {
@@ -21,14 +21,15 @@ async function copy(source, destination) {
     const snapshot = new DatabaseSync(pending);
     try {
       verify(snapshot);
-      if (snapshot.prepare('PRAGMA user_version').get().user_version >= 4) {
+      const version = snapshot.prepare('PRAGMA user_version').get().user_version;
+      if (version >= 4) {
         snapshot.exec(`PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON;
           BEGIN IMMEDIATE;
           DELETE FROM google_sessions;
           DELETE FROM google_challenges;
-          UPDATE google_allowlist SET code_hash = NULL, code_expires = NULL;
-          COMMIT;
-          VACUUM`);
+          UPDATE google_allowlist SET code_hash = NULL, code_expires = NULL;`);
+        if (version >= 8) snapshot.exec('DELETE FROM account_two_factor WHERE enabled = 0');
+        snapshot.exec('COMMIT; VACUUM');
         verify(snapshot);
       }
     } finally { snapshot.close(); }

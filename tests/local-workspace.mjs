@@ -115,12 +115,15 @@ const handleRequest = async (req, res) => {
       if (!Object.hasOwn(emails, name) || !email) { res.writeHead(404).end(); return; }
       approveAccount(db, email, { admin: name === 'admin' });
       const { nonce } = issueChallenge(db);
-      const { token } = await signIn(db, { clientId, verify: googleVerifier(clientId) }, {
+      const { token, twoFactorRequired } = await signIn(db, { clientId, verify: googleVerifier(clientId) }, {
         credential: fixtureToken(email, nonce, { name: name[0].toUpperCase() + name.slice(1) + ' Test', picture: undefined }),
       }, nonce);
       res.writeHead(303, {
-        'Set-Cookie': `__Host-hi-google=${token}; Secure; HttpOnly; SameSite=Lax; Path=/`,
-        'Location': '/workspace', 'Cache-Control': 'no-store',
+        'Set-Cookie': twoFactorRequired ? [
+          `__Host-hi-google-mfa=${token}; Secure; HttpOnly; SameSite=Lax; Path=/`,
+          '__Host-hi-google=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+        ] : `__Host-hi-google=${token}; Secure; HttpOnly; SameSite=Lax; Path=/`,
+        'Location': twoFactorRequired ? '/two-factor' : '/workspace', 'Cache-Control': 'no-store',
       });
       res.end();
       return;

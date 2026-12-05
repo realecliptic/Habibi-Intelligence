@@ -9,6 +9,7 @@ import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { openWorkspace } from '../backend/storage.mjs';
 import { approveAccount, approveMembers } from '../backend/google-auth.mjs';
+import { totpAtStep } from '../backend/two-factor.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
 
@@ -92,9 +93,10 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     const response = await open(email, oldSession);
     await expect(response.clone(), 200);
     const cookies = response.headers.getSetCookie();
-    assert.equal(cookies.length, 2);
+    assert.equal(cookies.length, 3);
     assert.match(cookies[0], /__Host-hi-google=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800/u);
     assert.match(cookies[1], /__Host-hi-google-nonce=;.+Max-Age=0/u);
+    assert.match(cookies[2], /__Host-hi-google-mfa=;.+Max-Age=0/u);
     const cookie = cookies[0].split(';')[0];
     const profile = (await expect(api('', { headers: { Cookie: cookie } }), 200)).profile;
     const token = cookie.split('=')[1];
@@ -287,6 +289,95 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal(db.prepare('SELECT 1 FROM google_accounts WHERE email = ?').get('hosted@project.example'), undefined);
     await expect(post('/account/logout', {}, { session: admin }), 200);
     await expect(api('', { session: admin }), 401);
+  });
+
+  await t.test('authenticator 2FA gates private APIs and supports one-time recovery', async (t) => {
+    const realTime = Date.now();
+    let now = realTime;
+    t.mock.method(Date, 'now', () => now);
+    const stale = await login('member@gmail.com');
+    assert.deepEqual(await expect(api('/account/security', { session: stale }), 200), { enabled: false, recoveryCodesRemaining: 0 });
+    db.prepare('UPDATE google_sessions SET created_at = ? WHERE token_hash = ?')
+      .run(Math.floor(now / 1000) - 660, digest(stale.cookie.split('=')[1]));
+    await expect(post('/account/security/setup', {}, { session: stale }), 409, 'recent_google_sign_in_required');
+    const current = await login('member@gmail.com');
+    const setup = await expect(post('/account/security/setup', {}, { session: current }), 200);
+    assert.equal(new URL(setup.uri).searchParams.get('secret'), setup.secret);
+    assert.match(setup.secret, /^[A-Z2-7]{32}$/u);
+    assert.equal(new Set(setup.recoveryCodes).size, 8);
+    assert.ok(setup.recoveryCodes.every((code) => /^[a-f0-9]{8}(?:-[a-f0-9]{8}){3}$/u.test(code)));
+    const encrypted = db.prepare('SELECT encrypted_secret, recovery_hashes FROM account_two_factor WHERE owner = ?').get(current.account);
+    assert.ok(!JSON.stringify(encrypted).includes(setup.secret));
+    assert.ok(!encrypted.recovery_hashes.includes(setup.recoveryCodes[0].replaceAll('-', '')));
+
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bits = [...setup.secret].map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, '0')).join('');
+    const decoded = Buffer.from(bits.match(/.{8}/gu).map((byte) => Number.parseInt(byte, 2)));
+    assert.equal(totpAtStep(Buffer.from('12345678901234567890'), 1), '287082');
+    const code = () => totpAtStep(decoded, Math.floor(now / 30_000));
+    await expect(post('/account/security/enable', { code: code() }, { session: stale }), 409, 'two_factor_setup_expired');
+    assert.deepEqual(await expect(post('/account/security/enable', { code: code() }, { session: current }), 200),
+      { enabled: true, recoveryCodesRemaining: 8 });
+    await expect(api('', { session: stale }), 401);
+    await expect(api('', { session: current }), 200);
+
+    async function pendingSignIn() {
+      const response = await open('member@gmail.com');
+      assert.deepEqual(await expect(response.clone(), 200), { twoFactorRequired: true });
+      const [pending, nonce, cleared] = response.headers.getSetCookie();
+      assert.match(pending, /__Host-hi-google-mfa=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300/u);
+      assert.match(nonce, /__Host-hi-google-nonce=;.+Max-Age=0/u);
+      assert.match(cleared, /__Host-hi-google=;.+Max-Age=0/u);
+      return pending.split(';')[0];
+    }
+    const attempt = await pendingSignIn();
+    const headers = { Cookie: attempt };
+    assert.equal((await call('/workspace', { headers })).headers.get('Location'), '/two-factor');
+    const page = await call('/two-factor', { headers });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Authenticator code/u);
+    await expect(api('', { headers }), 401, 'sign_in_required');
+    await expect(post('/conversations/' + randomUUID() + '/generate', { promptId: randomUUID() }, { headers }), 401, 'sign_in_required');
+    await expect(api('', { headers: { Cookie: attempt.replace('-mfa=', '=') } }), 401, 'sign_in_required');
+    await expect(post('/auth/two-factor', { code: code() }, { headers: { ...headers, Origin: 'https://other.invalid' } }), 403, 'invalid_origin');
+    await expect(post('/auth/two-factor', { code: code() }, { headers }), 400, 'invalid_authenticator_code');
+
+    now += 60_000;
+    const verified = await post('/auth/two-factor', { code: code() }, { headers });
+    assert.deepEqual(await expect(verified.clone(), 200), { signedIn: true });
+    const [cookie, cleared] = verified.headers.getSetCookie();
+    assert.match(cookie, /__Host-hi-google=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800/u);
+    assert.match(cleared, /__Host-hi-google-mfa=;.+Max-Age=0/u);
+    assert.notEqual(cookie.split(';')[0].split('=')[1], attempt.split('=')[1]);
+    const verifiedSession = { cookie: cookie.split(';')[0], account: current.account };
+    await expect(api('', { session: verifiedSession }), 200);
+    await expect(post('/auth/two-factor', { code: code() }, { headers }), 401, 'sign_in_required');
+
+    const nextHeaders = { Cookie: await pendingSignIn() };
+    await expect(post('/auth/two-factor', { code: code() }, { headers: nextHeaders }), 400, 'invalid_authenticator_code');
+    await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: nextHeaders }), 200);
+    assert.deepEqual(await expect(api('/account/security', { session: verifiedSession }), 200), { enabled: true, recoveryCodesRemaining: 7 });
+    const throttled = { Cookie: await pendingSignIn() };
+    await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: throttled }), 400, 'invalid_authenticator_code');
+    await expect(post('/auth/two-factor', { code: 'invalid' }, { headers: throttled }), 400, 'invalid_authenticator_code');
+    await expect(post('/auth/two-factor', { code: code() }, { headers: throttled }), 429, 'rate_limited');
+
+    const backup = join(directory, 'two-factor.sqlite');
+    const copied = spawnSync(process.execPath, ['backend/backup.mjs', 'backup', file, backup], { encoding: 'utf8' });
+    assert.equal(copied.status, 0, copied.stderr);
+    const snapshot = openWorkspace(backup);
+    try {
+      assert.equal(snapshot.prepare('SELECT enabled FROM account_two_factor WHERE owner = ?').get(current.account).enabled, 1);
+      assert.equal(snapshot.prepare('SELECT count(*) AS n FROM google_sessions').get().n, 0);
+    } finally { snapshot.close(); }
+
+    now += 301_000;
+    await expect(post('/auth/two-factor', { code: code() }, { headers: throttled }), 401, 'sign_in_required');
+    assert.deepEqual(await expect(post('/account/security/disable', { code: code() }, { session: verifiedSession }), 200),
+      { enabled: false, recoveryCodesRemaining: 0 });
+    assert.equal(db.prepare('SELECT 1 FROM account_two_factor WHERE owner = ?').get(current.account), undefined);
+    now = realTime;
+    await login('member@gmail.com');
   });
 
   await t.test('backups preserve chats and approvals and discard transient Google authentication', async () => {

@@ -19,7 +19,7 @@ function detachUsage(db, subject) {
 function activeSessions(db, { sessionId, owner }) {
   return db.prepare(`
     SELECT id, created_at AS createdAt, last_seen AS lastSeen, expires AS expiresAt, id = ? AS current
-    FROM google_sessions WHERE owner = ? AND expires > ? ORDER BY current DESC, last_seen DESC
+    FROM google_sessions WHERE owner = ? AND expires > ? AND mfa_pending = 0 ORDER BY current DESC, last_seen DESC
   `).all(sessionId, owner, Math.floor(Date.now() / 1000));
 }
 

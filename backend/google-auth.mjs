@@ -10,6 +10,13 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 const secret = () => randomBytes(32).toString('hex');
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 
+function trimSessions(db, owner, pending, keep = '') {
+  db.prepare(`DELETE FROM google_sessions WHERE id IN (
+    SELECT id FROM google_sessions WHERE owner = ? AND mfa_pending = ? AND id <> ?
+    ORDER BY last_seen DESC, created_at DESC, id LIMIT -1 OFFSET 9
+  )`).run(owner, Number(pending), keep);
+}
+
 export function normalizeEmail(value) {
   if (typeof value !== 'string') throw new WorkspaceError(400, 'invalid_email');
   const email = value.trim().toLowerCase();
@@ -67,6 +74,7 @@ export function pruneGoogleAuth(db, now = nowSeconds()) {
   db.prepare('DELETE FROM google_challenges WHERE expires <= ?').run(now);
   db.prepare('DELETE FROM google_sessions WHERE expires <= ?').run(now);
   db.prepare('UPDATE google_allowlist SET code_hash = NULL, code_expires = NULL WHERE code_expires <= ?').run(now);
+  db.prepare('DELETE FROM account_two_factor WHERE enabled = 0 AND setup_expires <= ?').run(now);
 }
 
 export function issueChallenge(db) {
@@ -152,13 +160,13 @@ export async function signIn(db, { clientId, verify }, { credential }, nonce, ol
 
     revokeToken(db, oldToken);
     db.prepare('DELETE FROM google_sessions WHERE expires <= ?').run(now);
-    db.prepare(`DELETE FROM google_sessions WHERE id IN (
-      SELECT id FROM google_sessions WHERE owner = ? ORDER BY last_seen DESC, created_at DESC, id LIMIT -1 OFFSET 9
-    )`).run(owner);
+    const twoFactorRequired = Boolean(db.prepare('SELECT enabled FROM account_two_factor WHERE owner = ?').get(owner)?.enabled);
+    trimSessions(db, owner, twoFactorRequired);
     const token = secret();
-    db.prepare('INSERT INTO google_sessions VALUES (?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(), hash(token), owner, now, now, now + SESSION_TTL);
-    return { token, maxAge: SESSION_TTL };
+    const maxAge = twoFactorRequired ? CHALLENGE_TTL : SESSION_TTL;
+    db.prepare('INSERT INTO google_sessions (id, token_hash, owner, created_at, last_seen, expires, mfa_pending) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(randomUUID(), hash(token), owner, now, now, now + maxAge, Number(twoFactorRequired));
+    return { token, maxAge, twoFactorRequired };
   });
 }
 
@@ -168,19 +176,29 @@ export function revokeToken(db, token) {
   }
 }
 
-export function readSession(db, token) {
+export function readSession(db, token, pending = false) {
   if (typeof token !== 'string' || !SESSION_TOKEN.test(token)) throw new WorkspaceError(401, 'sign_in_required');
   const now = nowSeconds();
   const identity = db.prepare(`
-    SELECT s.id AS sessionId, a.owner, a.email, a.display_name AS displayName, a.picture,
+    SELECT s.id AS sessionId, s.created_at AS sessionCreatedAt, a.owner, a.email, a.display_name AS displayName, a.picture,
       a.created_at AS createdAt, a.last_sign_in AS lastSignIn, l.role
     FROM google_sessions s JOIN google_accounts a ON a.owner = s.owner
     JOIN google_allowlist l ON l.email = a.email
-    WHERE s.token_hash = ? AND s.expires > ? AND l.status = 'approved'
-  `).get(hash(token), now);
+    WHERE s.token_hash = ? AND s.expires > ? AND s.mfa_pending = ? AND l.status = 'approved'
+  `).get(hash(token), now, Number(pending));
   if (!identity) throw new WorkspaceError(401, 'sign_in_required');
   db.prepare('UPDATE google_sessions SET last_seen = ? WHERE id = ? AND last_seen < ?').run(now, identity.sessionId, now - 60);
   return identity;
+}
+
+export function completePendingSession(db, sessionId) {
+  const token = secret();
+  const now = nowSeconds();
+  const session = db.prepare(`UPDATE google_sessions SET token_hash = ?, created_at = ?, last_seen = ?, expires = ?, mfa_pending = 0
+    WHERE id = ? AND expires > ? AND mfa_pending = 1 RETURNING owner`).get(hash(token), now, now, now + SESSION_TTL, sessionId, now);
+  if (!session) throw new WorkspaceError(401, 'sign_in_required');
+  trimSessions(db, session.owner, false, sessionId);
+  return { token, maxAge: SESSION_TTL };
 }
 
 export function deleteGoogleAccount(db, email, owner) {

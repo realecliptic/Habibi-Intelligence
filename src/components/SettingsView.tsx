@@ -13,12 +13,14 @@ import { AccountManagement } from './AccountManagement';
 import { WorkspaceUsage } from './WorkspaceUsage';
 import { AdminDashboard } from './AdminDashboard';
 import { WeatherSettings } from './WeatherSettings';
+import { SecuritySettings } from './SecuritySettings';
 import type { WeatherPreferences } from '../weather-contract';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
   { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'account', label: 'Account', icon: FolderOpen },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
   { id: 'usage', label: 'Usage', icon: Activity },
   { id: 'administration', label: 'Admin', icon: LayoutDashboard },
@@ -46,7 +48,8 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
   const dashboard = admin && account.adminDashboard;
-  const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard));
+  const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
+    (id !== 'security' || account?.twoFactorSupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
   function selectSection(section: string) {
     onSectionChange(section);
@@ -118,6 +121,11 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
               {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{title}</a>)}
             </nav>
           </section>
+
+          {account?.twoFactorSupported && <section className="settings-section" id="security" hidden={selected !== 'security'}>
+            <div className="setting-title"><div><h2>Security</h2><p>Require an authenticator code after Google sign-in.</p></div></div>
+            {selected === 'security' && <SecuritySettings />}
+          </section>}
 
           <section className="settings-section" id="usage" hidden={selected !== 'usage'}>
             <div className="setting-title"><div><h2>Usage</h2><p>Track activity across your providers.</p></div></div>

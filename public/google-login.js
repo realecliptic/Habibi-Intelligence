@@ -44,13 +44,13 @@ async function receive({ credential }) {
   retry.hidden = true;
   status.textContent = 'Verifying your Google Account…';
   try {
-    await post('google', { credential });
+    const result = await post('google', { credential });
     if ('BroadcastChannel' in window) {
       const channel = new BroadcastChannel('habibi-account-session');
       channel.postMessage('changed');
       channel.close();
     }
-    window.location.replace('/workspace');
+    window.location.replace(result.twoFactorRequired ? '/two-factor' : '/workspace');
   } catch (error) {
     if (error.message === 'access_denied') {
       window.location.replace('/access-denied');

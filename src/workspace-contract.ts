@@ -58,6 +58,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   conversationSearch?: true;
   regenerateReply?: true;
   adminDashboard?: true;
+  twoFactorSupported?: true;
   providerConnectivity?: true;
   providerModelManagement?: true;
 }

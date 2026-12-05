@@ -1,4 +1,4 @@
-import { IMPORT_LIMIT } from '../src/google-contract';
+import { IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract';
 import { BODY_LIMIT, GENERATION_CONTENT_TYPE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT } from '../src/workspace-contract';
 
 export interface WorkspaceEnvironment {
@@ -114,12 +114,12 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     });
-    if (upstream.ok && ['/auth/challenge', '/auth/google', '/account/logout', '/account'].includes(path)) {
+    if (upstream.ok && ['/auth/challenge', '/auth/google', TWO_FACTOR_VERIFY, '/account/logout', '/account'].includes(path)) {
       // Workers provides getAll for Set-Cookie on runtimes without getSetCookie.
       const headers = upstream.headers as Headers & { getAll?(name: string): string[] };
       const cookies = headers.getSetCookie?.() ?? headers.getAll?.('Set-Cookie') ?? [];
       for (const cookie of cookies) {
-        if (/^__Host-hi-google(?:-nonce)?=/u.test(cookie)) outgoing.append('Set-Cookie', cookie);
+        if (/^__Host-hi-google(?:-nonce|-mfa)?=/u.test(cookie)) outgoing.append('Set-Cookie', cookie);
       }
     }
     if (upstream.ok && path === '/account/export') {

@@ -234,6 +234,11 @@ input:focus-visible, a:focus-visible {
 .guest-submit:hover { filter: brightness(1.12); }
 .guest-submit:focus-visible { outline: 2px solid #d9b8ff; outline-offset: 3px; }
 .guest-error { color: #ffc0d5; font-size: 13px; margin: 10px 0 0; }
+.guest-submit:disabled { opacity: .68; cursor: wait; }
+.factor-links { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 12px; }
+.factor-links button, .factor-links a { padding: 0; border: 0; background: none; color: #e3c6fb; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.factor-links button { cursor: pointer; }
+.factor-links button:focus-visible { outline: 2px solid #d9b8ff; outline-offset: 3px; }
 .auth-divider {
   display: flex;
   align-items: center;

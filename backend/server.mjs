@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { GOOGLE_CHALLENGE, GOOGLE_SESSION, IMPORT_LIMIT } from '../src/google-contract.ts';
+import { ACCOUNT_SECURITY, GOOGLE_CHALLENGE, GOOGLE_PENDING, GOOGLE_SESSION, IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract.ts';
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import { BODY_LIMIT, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT } from '../src/workspace-contract.ts';
@@ -12,12 +12,13 @@ import {
   openWorkspace, searchConversations, transaction, WorkspaceError,
 } from './storage.mjs';
 import { pruneUsage } from './usage.mjs';
-import { respondToConversation, stopConversation } from './generation.mjs';
+import { respondToConversation, stopAccountGenerations, stopConversation } from './generation.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
 import { selectProviderModel } from './provider-models.mjs';
+import { beginTwoFactor, disableTwoFactor, enableTwoFactor, mfaEncryptionKey, securityStatus, verifyPendingTwoFactor } from './two-factor.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -113,6 +114,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       adminDashboard: admin || undefined,
       providerConnectivity: admin || undefined,
       providerModelManagement: admin || undefined,
+      twoFactorSupported: true,
       ...providerState(db),
     };
   }
@@ -197,6 +199,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
     throw new Error('Invalid workspace server configuration');
   }
   const auth = { clientId, verify: verifyGoogle };
+  const mfaKey = mfaEncryptionKey(usageKey);
   const expected = Buffer.from('Bearer ' + key);
   const server = createServer({ requestTimeout: 12_000, headersTimeout: 8000 }, async (request, response) => {
     try {
@@ -217,10 +220,21 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         } else {
           const credential = await readJson(request, 20_000);
           const session = await signIn(db, auth, credential, request.headers['x-hi-nonce'], token);
-          send(response, 200, { signedIn: true }, {
-            'Set-Cookie': [authCookie(GOOGLE_SESSION, session.token, session.maxAge), authCookie(GOOGLE_CHALLENGE, '', 0)],
+          const pending = session.twoFactorRequired;
+          send(response, 200, pending ? { twoFactorRequired: true } : { signedIn: true }, {
+            'Set-Cookie': [authCookie(pending ? GOOGLE_PENDING : GOOGLE_SESSION, session.token, session.maxAge),
+              authCookie(GOOGLE_CHALLENGE, '', 0), authCookie(pending ? GOOGLE_SESSION : GOOGLE_PENDING, '', 0)],
           });
         }
+        return;
+      }
+      if (path === TWO_FACTOR_VERIFY && method === 'POST') {
+        const body = await readJson(request);
+        const identity = readSession(db, token, true);
+        const session = verifyPendingTwoFactor(db, mfaKey, identity, subjectFor(identity.owner), body.code);
+        send(response, 200, { signedIn: true }, {
+          'Set-Cookie': [authCookie(GOOGLE_SESSION, session.token, session.maxAge), authCookie(GOOGLE_PENDING, '', 0)],
+        });
         return;
       }
       const identity = readSession(db, token);
@@ -240,6 +254,21 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === ACCOUNT_SECURITY && method === 'GET') {
+        send(response, 200, securityStatus(db, identity));
+        return;
+      }
+      if (method === 'POST' && path === ACCOUNT_SECURITY + '/setup') {
+        send(response, 200, beginTwoFactor(db, mfaKey, identity));
+        return;
+      }
+      if (method === 'POST' && [ACCOUNT_SECURITY + '/enable', ACCOUNT_SECURITY + '/disable'].includes(path)) {
+        const action = path.endsWith('/enable') ? enableTwoFactor : disableTwoFactor;
+        const status = action(db, mfaKey, identity, subject, body.code);
+        stopAccountGenerations(owner);
+        send(response, 200, status);
+        return;
+      }
       if (path === '/account/export' && method === 'GET') {
         await exportAccount(db, response, { identity, subject, token });
         return;
@@ -267,7 +296,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });
       if (path === '/') {
-        const { sessionId: _sessionId, owner: accountId, role: _role, ...profile } = identity;
+        const { sessionId: _sessionId, sessionCreatedAt: _sessionCreatedAt, owner: accountId, role: _role, ...profile } = identity;
         content.profile = { id: accountId, ...profile };
       }
       send(response, 200, content);

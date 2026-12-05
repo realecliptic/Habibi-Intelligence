@@ -19,6 +19,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Guest access.</strong> We check the shared PIN and issue a temporary guest session. Guest messages stay in the open browser tab and clear when it reloads or closes.</li>
       <li><strong>Conversations.</strong> The workspace stores your messages, replies, conversation titles, timestamps and selected model under your account so you can reopen chats on another device. When you ask Gemma 4 for a reply, Cloudflare Workers AI processes your prompt and recent conversation context. Browser drafts stay in the current tab.</li>
       <li><strong>Security and usage.</strong> We store session activity and pseudonymous request counters. Where the AI provider supplies token counts, we store them to report usage. Administrators can see account access information and usage totals through the app. Access to the database and backups is restricted to authorised infrastructure operators.</li>
+      <li><strong>Optional two-factor authentication.</strong> If you enable Advanced Account Security, we store your authenticator setup key encrypted and save hashes of your recovery codes. We record verification attempts to limit guessing. Turning off the feature or deleting your account removes your live two-factor settings.</li>
       <li><strong>Support.</strong> If you email us, we use your email address and the information you provide to respond to your request.</li>
       <li><strong>Weather.</strong> When you search for a place, the workspace sends the search term to Open-Meteo. It sends the selected place’s coordinates to retrieve weather and air quality. The location and temperature unit preferences are stored in your browser.</li>
     </ul>
@@ -58,6 +59,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><code>__Host-hi-guest</code> keeps the PIN guest workspace open for up to 12 hours.</li>
       <li><code>__Host-hi-google-nonce</code> ties the Google sign-in attempt to your browser for up to five minutes.</li>
       <li><code>__Host-hi-google</code> holds a random session identifier valid for up to seven days. You can sign out in Settings and revoke other sessions from the active session list.</li>
+      <li><code>__Host-hi-google-mfa</code> keeps a Google sign-in pending for up to five minutes while you enter an authenticator or recovery code.</li>
       <li>Google and Cloudflare may use cookies for sign-in and security. See <a href="https://policies.google.com/technologies/cookies">Google’s cookie guidance</a> and <a href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">Cloudflare’s cookie documentation</a>.</li>
     </ul>
     <h2>Browser storage</h2>

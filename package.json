@@ -15,6 +15,7 @@
     "google-auth-library": "^11.3.4",
     "katex": "^0.19.1",
     "lucide-react": "^1.74.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

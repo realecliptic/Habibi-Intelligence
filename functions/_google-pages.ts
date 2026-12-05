@@ -22,6 +22,13 @@ function renderPage(title: string, stylesheet: string, body: string, dark = fals
 </html>`;
 }
 
+const artwork = `<div class="artwork" aria-hidden="true">
+      <div class="orbit"><span class="orbit-light"></span></div>
+      <img class="mark-glow" src="/habibi-intelligence-mark.svg" width="168" height="157" alt="">
+      <img class="mark" src="/habibi-intelligence-mark.svg" width="168" height="157" alt="">
+    </div>`;
+const brand = '<div class="brand"><img src="/habibi-intelligence-logo.png" width="42" height="42" alt="">habibi intelligence</div>';
+
 function loginPage(clientId: string | undefined, guest?: GuestLogin) {
   const configured = GOOGLE_CLIENT_ID.test(clientId ?? '');
   const pinError = guest?.feedback === 'limited'
@@ -29,13 +36,9 @@ function loginPage(clientId: string | undefined, guest?: GuestLogin) {
     : guest?.feedback === 'invalid' ? 'That PIN could not be verified.' : '';
   return renderPage('Welcome back · Habibi Intelligence', 'google-login.css', `
   <main>
-    <div class="artwork" aria-hidden="true">
-      <div class="orbit"><span class="orbit-light"></span></div>
-      <img class="mark-glow" src="/habibi-intelligence-mark.svg" width="168" height="157" alt="">
-      <img class="mark" src="/habibi-intelligence-mark.svg" width="168" height="157" alt="">
-    </div>
+    ${artwork}
     <div class="access">
-      <div class="brand"><img src="/habibi-intelligence-logo.png" width="42" height="42" alt="">habibi intelligence</div>
+      ${brand}
       <h1>Welcome back</h1>
       <p class="intro">Choose a Google Account approved for the Tech Kidz Workspace.</p>
       ${guest?.enabled ? `
@@ -58,6 +61,31 @@ function loginPage(clientId: string | undefined, guest?: GuestLogin) {
       ${renderLegalLinks()}
     </div>
   </main>`, true);
+}
+
+export function twoFactorPage() {
+  return renderPage('Two-factor verification · Habibi Intelligence', 'google-login.css', `
+    <main>
+      ${artwork}
+      <div class="access">
+        ${brand}
+        <h1>Verify it’s you</h1>
+        <p class="intro">Enter the six-digit code from your authenticator app.</p>
+        <form class="guest-form" id="two-factor-form" action="/api/workspace/auth/two-factor" method="post">
+          <label for="factor-code">Authenticator code</label>
+          <input id="factor-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="48" required>
+          <button class="guest-submit" type="submit" disabled>Verify and open workspace <span aria-hidden="true">→</span></button>
+          <p id="factor-status" class="guest-error" role="status" aria-live="polite"></p>
+        </form>
+        <div class="factor-links">
+          <button id="factor-method" type="button">Use a recovery code</button>
+          <a href="/login">Restart Google sign-in</a>
+        </div>
+        <noscript><p>Enable JavaScript to verify your sign-in.</p></noscript>
+        ${renderLegalLinks()}
+        <script type="module" src="/two-factor.js"></script>
+      </div>
+    </main>`, true);
 }
 
 export function googlePage(clientId: string | undefined, page: 'home' | 'login' | 'denied' | 'unavailable', hasSession = false, guest?: GuestLogin) {
