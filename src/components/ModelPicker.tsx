@@ -1,4 +1,5 @@
 import { Check, ChevronDown, Sparkles } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
 import { models, type Model, type ModelInfo } from '../design';
 
 type ModelPickerProps = {
@@ -12,37 +13,74 @@ type ModelPickerProps = {
 };
 
 export function ModelPicker({ currentModel, selectedModel, available, open, onToggle, onClose, onSelect }: ModelPickerProps) {
+  const menuId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || !menu.current) return;
+    const selected = menu.current.querySelector<HTMLButtonElement>('button[aria-checked="true"]:not(:disabled)');
+    (selected ?? menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+  }, [open]);
+
+  const online = models.filter(({ name }) => available.includes(name));
+  const groups = [
+    { label: 'Available', items: online },
+    { label: 'Other providers', items: models.filter(({ name }) => !available.includes(name)) },
+  ];
+
   return (
     <div className="model-wrap">
-      <button className={`model-trigger ${open ? 'is-open' : ''}`} onClick={onToggle} aria-expanded={open} aria-haspopup="menu">
+      <button ref={trigger} className={`model-trigger ${open ? 'is-open' : ''}`} onClick={onToggle} aria-expanded={open}
+        aria-haspopup="menu" aria-controls={open ? menuId : undefined}>
         <ProviderMark model={currentModel} />
         <span className="model-name">{currentModel.label ?? selectedModel}</span>
-        <span className="model-status">{available.includes(currentModel.name) ? 'Available' : currentModel.status}</span>
-        <ChevronDown size={14} />
+        {available.includes(currentModel.name) && <span className="model-online-dot" title="Available" />}
+        <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open && <>
-        <button className="popup-dismiss" aria-label="Close provider menu" onClick={onClose} />
-        <div className="model-menu" role="menu" aria-label="Choose a provider">
-          <div className="menu-eyebrow"><span>Providers</span><span>Availability</span></div>
-          {models.map((model) => (
-            <button
-              role="menuitemradio"
-              aria-checked={selectedModel === model.name}
-              className="model-option"
-              key={model.name}
-              onClick={() => onSelect(model.name)}
-              disabled={model.name === 'Claude'}
-            >
-              <ProviderMark model={model} />
-              <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-              <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{available.includes(model.name) ? 'Available' : model.status}</span>
-              {selectedModel === model.name && <Check size={15} className="selected-check" />}
-            </button>
+        <button className="popup-dismiss" tabIndex={-1} aria-label="Close provider menu" onClick={onClose} />
+        <div className="model-menu" role="menu" aria-label="Choose a provider" id={menuId} ref={menu}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              onClose();
+              trigger.current?.focus();
+              return;
+            }
+            if (event.key === 'Tab') { onClose(); trigger.current?.focus(); return; }
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const rows = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+            const current = rows.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 :
+              (current + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+            rows[next]?.focus();
+          }}>
+          {groups.filter(({ items }) => items.length).map(({ items, label }) => (
+            <div role="group" aria-label={label} className="model-group" key={label}>
+              <div className="model-group-heading" aria-hidden="true">{label}</div>
+              {items.map((model) => (
+                <button role="menuitemradio" aria-checked={selectedModel === model.name} className="model-option" key={model.name}
+                  tabIndex={-1} onClick={() => { onSelect(model.name); trigger.current?.focus(); }} disabled={model.name === 'Claude'}>
+                  <ProviderMark model={model} />
+                  <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
+                  <ProviderAvailability model={model} online={available.includes(model.name)} />
+                  <span className="model-option-indicator" aria-hidden="true">{selectedModel === model.name && <Check size={14} />}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       </>}
     </div>
   );
+}
+
+export function ProviderAvailability({ model, online }: { model: ModelInfo; online: boolean }) {
+  return <span className={`availability provider-status${online ? ' online' : model.name === 'Claude' ? ' soon' : ''}`}>
+    {online ? 'Available' : model.status}
+  </span>;
 }
 
 export function ProviderMark({ model }: { model: ModelInfo }) {

@@ -34,6 +34,7 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
+  const [settingsSection, setSettingsSection] = useState('appearance');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -271,6 +272,7 @@ export default function App() {
       onKeyDown={onKeyDown}
       inputRef={inputRef}
       loading={responsePreview === 'loading' || workspace.busy}
+      onStop={workspace.replyDraft !== null ? workspace.stopReply : undefined}
       readOnly={workspace.busy}
       maxLength={MESSAGE_LIMIT}
       actionLabel={workspace.mode === 'ready' && !canGenerate ? 'Save message' : 'Send message'}
@@ -296,7 +298,7 @@ export default function App() {
         collapsed={collapsed}
         onNewConversation={newChat}
         onOpenPreview={openPreview}
-        onOpenSettings={() => { setView('settings'); setMobileOpen(false); }}
+        onOpenSettings={(section) => { setSettingsSection(section ?? 'appearance'); setView('settings'); setMobileOpen(false); }}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
         mobileCloseRef={mobileCloseRef}
@@ -355,11 +357,12 @@ export default function App() {
 
         {view === 'settings' ? (
           <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
-            account={workspace.account} onImport={workspace.retry} />
+            account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection} />
         ) : !active && messages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
           <ConversationView
+            key={active?.id ?? conversation ?? 'new'}
             conversation={active?.title ?? conversation}
             messages={displayedMessages}
             saved={Boolean(active)}
@@ -368,7 +371,6 @@ export default function App() {
               rename={workspace.rename} remove={workspace.remove} />}
             composer={composer}
             partialReply={workspace.replyDraft}
-            onStop={workspace.stopReply}
             onContinue={active && canGenerate && !workspace.busy ? () => {
               void workspace.save('Continue your previous answer from where it stopped.', active.provider, responseMode, () => undefined);
             } : undefined}

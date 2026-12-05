@@ -1,9 +1,10 @@
-import { ArrowUp, Plus } from 'lucide-react';
+import { ArrowUp, Plus, Square } from 'lucide-react';
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 
 type ComposerProps = {
   input: string;
   loading: boolean;
+  onStop?: () => void;
   readOnly: boolean;
   maxLength: number;
   actionLabel: string;
@@ -13,7 +14,7 @@ type ComposerProps = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, loading, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
+export function Composer({ input, loading, onStop, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   useLayoutEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -39,8 +40,15 @@ export function Composer({ input, loading, readOnly, setInput, submit, onKeyDown
           <Plus size={16} /><span>Attach</span>
         </button>
         <div className="composer-hint">Shift + Enter for a new line</div>
-        <button className="send-button" type="submit" disabled={loading || !input.trim()} aria-label={loading ? "Please wait" : actionLabel} title={actionLabel}>
-          <ArrowUp size={17} />
+        <button
+          className={`send-button${onStop ? ' is-stopping' : ''}`}
+          type={onStop ? 'button' : 'submit'}
+          onClick={onStop}
+          disabled={!onStop && (loading || !input.trim())}
+          aria-label={onStop ? 'Stop reply' : loading ? 'Please wait' : actionLabel}
+          title={onStop ? 'Stop reply' : actionLabel}
+        >
+          {onStop ? <Square size={14} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={17} />}
         </button>
       </div>
     </form>

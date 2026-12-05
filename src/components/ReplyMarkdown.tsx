@@ -1,4 +1,6 @@
-import ReactMarkdown from 'react-markdown';
+import { memo } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -23,12 +25,39 @@ function displayStandaloneMath() {
   };
 }
 
-export default function ReplyMarkdown({ text }: { text: string }) {
+const languageLabels: Record<string, string> = {
+  js: 'JavaScript', javascript: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', typescript: 'TypeScript',
+  tsx: 'TSX', py: 'Python', python: 'Python', sh: 'Shell', bash: 'Bash', shell: 'Shell',
+  html: 'HTML', css: 'CSS', xml: 'XML', json: 'JSON', sql: 'SQL', yaml: 'YAML', yml: 'YAML',
+  cpp: 'C++', csharp: 'C#', cs: 'C#',
+};
+
+const components: Components = {
+  pre({ node, children }) {
+    const code = node?.children.find((child) => child.type === 'element' && child.tagName === 'code');
+    const classes = code?.type === 'element' ? code.properties.className : undefined;
+    const language = (Array.isArray(classes) ? classes : [classes])
+      .find((name): name is string => typeof name === 'string' && name.startsWith('language-'))
+      ?.slice('language-'.length);
+    return (
+      <figure className="code-block">
+        <figcaption>{language ? languageLabels[language] ?? language : 'Code'}</figcaption>
+        <pre>{children}</pre>
+      </figure>
+    );
+  },
+};
+
+function ReplyMarkdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
   return (
     <div className="markdown-content">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, displayStandaloneMath]}
-        rehypePlugins={[[rehypeKatex, { trust: false, maxSize: 20, maxExpand: 100 }]]}
+        rehypePlugins={[
+          [rehypeKatex, { trust: false, maxSize: 20, maxExpand: 100 }],
+          ...(streaming ? [] : [rehypeHighlight]),
+        ]}
+        components={components}
         disallowedElements={['img']}
         skipHtml
       >
@@ -37,3 +66,5 @@ export default function ReplyMarkdown({ text }: { text: string }) {
     </div>
   );
 }
+
+export default memo(ReplyMarkdown);

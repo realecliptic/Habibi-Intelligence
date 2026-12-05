@@ -1,12 +1,12 @@
 import {
   Activity, Check, CircleHelp, ExternalLink, FolderOpen,
-  ShieldCheck, Sparkles, Sun,
+  ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useRef } from 'react';
 import { models, type ThemePreference } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
 import { type WorkspaceMode } from '../useWorkspace';
-import { ProviderMark } from './ModelPicker';
+import { ProviderMark, ProviderAvailability } from './ModelPicker';
 import type { SaveProvider, WorkspaceAccount } from '../workspace-contract';
 import { AccountSettings, AccountPrivacy } from './AccountSettings';
 import { AccountManagement } from './AccountManagement';
@@ -28,45 +28,39 @@ type SettingsViewProps = {
   available: readonly SaveProvider[];
   account: WorkspaceAccount | null;
   onImport: () => void;
+  activeSection: string;
+  onSectionChange: (section: string) => void;
   setThemePreference: (value: ThemePreference) => void;
 };
 
-export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport }: SettingsViewProps) {
-  const [activeSection, setActiveSection] = useState('appearance');
+export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport,
+  activeSection, onSectionChange }: SettingsViewProps) {
+  const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
-
-  useEffect(() => {
-    const root = document.querySelector('.settings-view');
-    if (!root || !('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (visible) setActiveSection(visible.target.id);
-    }, { root, rootMargin: '-8% 0px -72% 0px', threshold: 0 });
-    root.querySelectorAll<HTMLElement>('.settings-section[id]').forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [admin]);
+  const selected = activeSection === 'management' && !admin ? 'appearance' : activeSection;
 
   return (
-    <section className="settings-view">
-      <div className="settings-heading">
-        <div className="eyebrow settings-eyebrow">Workspace preferences</div>
-        <h1>Settings</h1>
-        <p>Make Habibi Intelligence feel like your own.</p>
-      </div>
+    <section className="settings-view" ref={scroll} aria-label="Workspace settings">
+      <header className="settings-heading">
+        <span className="settings-heading-icon"><Settings2 size={23} aria-hidden="true" /></span>
+        <div><h1>Settings</h1><p>Manage your appearance, account and workspace access.</p></div>
+      </header>
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {settingsNavigation.filter(({ id }) => id !== 'management' || admin).map(({ id, label, icon: Icon }) => (
-            <a href={`#${id}`} className={activeSection === id ? 'current' : ''} aria-current={activeSection === id ? 'location' : undefined} key={id}>
-              <Icon size={16} />{label}
-            </a>
+            <button type="button" className={selected === id ? 'current' : ''} aria-current={selected === id ? 'true' : undefined}
+              aria-controls={id} key={id} onClick={() => {
+                onSectionChange(id);
+                if (scroll.current) scroll.current.scrollTop = 0;
+              }}>
+              <Icon size={17} aria-hidden="true" />{label}
+            </button>
           ))}
         </nav>
 
         <div className="settings-sections">
-          <section className="settings-section" id="appearance">
+          <section className="settings-section" id="appearance" hidden={selected !== 'appearance'}>
             <div className="setting-title">
               <div><h2>Appearance</h2><p>Choose how the workspace looks. {workspaceMode === 'guest' ? 'Your choice applies to this tab.' : 'Your account remembers your choice across devices.'}</p></div>
             </div>
@@ -87,7 +81,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             </div>
           </section>
 
-          <section className="settings-section" id="account">
+          <section className="settings-section" id="account" hidden={selected !== 'account'}>
             <div className="setting-title"><div><h2>Account</h2><p>Your account profile and workspace details.</p></div></div>
             {account ? <AccountSettings account={account} /> : workspaceMode === 'guest' ? (
               <div className="account-actions">
@@ -97,7 +91,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             ) : <p>Sign in to manage your account.</p>}
           </section>
 
-          <section className="settings-section" id="privacy">
+          <section className="settings-section" id="privacy" hidden={selected !== 'privacy'}>
             <div className="setting-title"><div><h2>Privacy</h2><p>How your information is handled.</p></div></div>
             <div className="privacy-note">
               <ShieldCheck size={17} />
@@ -109,27 +103,27 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             </nav>
           </section>
 
-          <section className="settings-section" id="usage">
+          <section className="settings-section" id="usage" hidden={selected !== 'usage'}>
             <div className="setting-title"><div><h2>Usage</h2><p>Track activity across your providers.</p></div></div>
             <WorkspaceUsage mode={workspaceMode} admin={admin} />
           </section>
 
-          {admin && <section className="settings-section" id="management">
+          {admin && <section className="settings-section" id="management" hidden={selected !== 'management'}>
             <div className="setting-title"><div><h2>Access</h2><p>Manage the five private workspace places and review usage.</p></div></div>
             <AccountManagement />
           </section>}
-          <section className="settings-section" id="providers">
+          <section className="settings-section" id="providers" hidden={selected !== 'providers'}>
             <div className="setting-title"><div><h2>Providers</h2><p>Services available in Habibi Intelligence.</p></div></div>
             {models.map((model) => (
               <div className="provider-row" key={model.name}>
                 <ProviderMark model={model} />
                 <span className="setting-row-copy"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                <span className={`availability ${model.name === 'Claude' ? 'soon' : ''}`}>{model.name !== 'Claude' && available.includes(model.name) ? 'Available' : model.status}</span>
+                <ProviderAvailability model={model} online={model.name !== 'Claude' && available.includes(model.name)} />
               </div>
             ))}
           </section>
 
-          <section className="settings-section about-section" id="about">
+          <section className="settings-section about-section" id="about" hidden={selected !== 'about'}>
             <div className="setting-title"><div><h2>About Habibi Intelligence</h2><p>A considered space to work with AI, built for the Habibi Land community.</p></div></div>
             <div className="about-footer"><span>Preview</span><a href="https://habibiland.org" target="_blank" rel="noreferrer">Habibi Land <ExternalLink size={13} /></a></div>
           </section>
