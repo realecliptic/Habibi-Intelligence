@@ -1,17 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  API_PATH,
+  API_PATH, type ModelUsage,
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount,
 } from './workspace-contract';
 
 import { GenerationError, streamReply } from './generation-stream';
 
+let accountId: string | undefined;
+let endingSessionHere = false;
+export function accountHeaders(): Record<string, string> {
+  return accountId ? { 'X-HI-CSRF': '1', 'X-HI-Account': accountId } : { 'X-HI-CSRF': '1' };
+}
+
 const ACTIVE_KEY = 'hi-active-chat-v1';
 
-export type WorkspaceMode = 'loading' | 'ready' | 'preview' | 'expired' | 'unavailable';
+export type WorkspaceMode = 'loading' | 'guest' | 'ready' | 'expired' | 'unavailable';
 
 const messages: Record<string, string> = {
-  discord_required: 'Sign in with Discord to save conversations.',
+  access_denied: 'This account does not have access.',
+  account_capacity: 'The workspace already has five approved or suspended accounts.',
+  account_not_found: 'This account is unavailable.',
+  invalid_email: 'Enter a valid email address.',
+  invalid_import: 'The file contains an unsupported conversation.',
+  body_too_large: 'That conversation is too large to import.',
+  invalid_limit: 'Enter daily and monthly limits in increasing order.',
+  admin_account_protected: 'Only the server operator can manage administrator access.',
+  session_not_found: 'That session has already ended.',
   sign_in_required: 'Your session has expired. Sign in again to continue.',
   storage_unavailable: 'Saved conversations are temporarily unavailable. Your unsent draft is still here.',
   conversation_not_found: 'That conversation is no longer available.',
@@ -38,7 +52,7 @@ export async function workspaceRequest<T>(path = '', method = 'GET', data?: obje
   try {
     const response = await fetch(API_PATH + path, {
       method, signal, cache: 'no-store',
-      headers: data ? { 'Content-Type': 'application/json' } : undefined,
+      headers: { ...accountHeaders(), ...(data ? { 'Content-Type': 'application/json' } : {}) },
       body: data ? JSON.stringify(data) : undefined,
     });
     const result = await response.json();
@@ -52,8 +66,9 @@ export async function workspaceRequest<T>(path = '', method = 'GET', data?: obje
 
 function rememberConversation(id?: string) {
   try {
-    if (id) sessionStorage.setItem(ACTIVE_KEY, id);
-    else sessionStorage.removeItem(ACTIVE_KEY);
+    if (!accountId) return;
+    if (id) sessionStorage.setItem(ACTIVE_KEY + ':' + accountId, id);
+    else sessionStorage.removeItem(ACTIVE_KEY + ':' + accountId);
   } catch {
     // History remains available through the sidebar.
   }
@@ -61,12 +76,32 @@ function rememberConversation(id?: string) {
 
 export function clearWorkspaceTab() {
   rememberConversation();
-  try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* optional browser storage */ }
+  try { if (accountId) sessionStorage.removeItem(DRAFT_STORAGE_KEY + ':' + accountId); } catch { /* optional browser storage */ }
 }
 
-export const DRAFT_STORAGE_KEY = 'hi-composer-draft-v1';
+const DRAFT_STORAGE_KEY = 'hi-composer-draft-v1';
 
-export function useWorkspace(report: (message: string) => void) {
+export function getDraft(owner: string) {
+  try { return sessionStorage.getItem(DRAFT_STORAGE_KEY + ':' + owner) ?? ''; }
+  catch { return ''; }
+}
+
+export function setDraft(owner: string, value: string) {
+  try {
+    if (value) sessionStorage.setItem(DRAFT_STORAGE_KEY + ':' + owner, value);
+    else sessionStorage.removeItem(DRAFT_STORAGE_KEY + ':' + owner);
+  } catch { /* browser storage is optional */ }
+}
+
+export function notifySessionChange() {
+  endingSessionHere = true;
+  if (!('BroadcastChannel' in window)) return;
+  const channel = new BroadcastChannel('habibi-account-session');
+  channel.postMessage('changed');
+  channel.close();
+}
+
+export function useWorkspace(report: (message: string) => void, guest: boolean) {
   const [mode, setMode] = useState<WorkspaceMode>('loading');
   const [account, setAccount] = useState<WorkspaceAccount | null>(null);
   const [active, setActive] = useState<SavedConversation | null>(null);
@@ -87,9 +122,18 @@ export function useWorkspace(report: (message: string) => void) {
     const { signal } = controller;
     async function load() {
       try {
+        if (guest) {
+          const response = await fetch('/guest/session', { signal, cache: 'no-store' });
+          if (signal.aborted) return;
+          if (!response.ok) throw new WorkspaceRequestError(response.status === 401 ? 'sign_in_required' : 'storage_unavailable');
+          setMode('guest');
+          return;
+        }
         const latest = await workspaceRequest<WorkspaceAccount>('', 'GET', undefined, signal);
         let remembered: string | null = null;
-        try { remembered = sessionStorage.getItem(ACTIVE_KEY); } catch { /* optional browser storage */ }
+        if (signal.aborted) return;
+        accountId = latest.profile.id;
+        try { remembered = sessionStorage.getItem(ACTIVE_KEY + ':' + latest.profile.id); } catch { /* optional browser storage */ }
         let restored = null;
         if (remembered && latest.conversations.some(({ id }) => id === remembered)) {
           try {
@@ -107,12 +151,40 @@ export function useWorkspace(report: (message: string) => void) {
         if (signal.aborted) return;
         setAccount(null);
         const code = error instanceof WorkspaceRequestError ? error.code : '';
-        setMode(code === 'discord_required' ? 'preview' : code === 'sign_in_required' ? 'expired' : 'unavailable');
+        setMode(code === 'sign_in_required' ? 'expired' : 'unavailable');
       }
     }
     void load();
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, guest]);
+
+  useEffect(() => {
+    const channel = 'BroadcastChannel' in window ? new BroadcastChannel('habibi-account-session') : null;
+    const leave = () => { if (!endingSessionHere) window.location.replace('/login'); };
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (guest) {
+        void fetch('/guest/session', { cache: 'no-store' }).then((response) => {
+          if (response.status === 401) leave();
+        }).catch(() => undefined);
+      } else if (accountId) {
+        void workspaceRequest('/auth/session').catch((error: unknown) => {
+          if (error instanceof WorkspaceRequestError && error.code === 'sign_in_required') leave();
+        });
+      }
+    };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) window.location.reload(); };
+    channel?.addEventListener('message', leave);
+    const timer = window.setInterval(recheck, 60_000);
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      channel?.close();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', recheck);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [guest]);
 
   function updateConversation(chat: SavedConversation, changeActive = true, changed = true) {
     const { id, title, provider, updatedAt } = chat;
@@ -135,10 +207,10 @@ export function useWorkspace(report: (message: string) => void) {
 
   function handleError(error: unknown) {
     if (error instanceof WorkspaceRequestError) {
-      if (error.code === 'sign_in_required' || error.code === 'discord_required') {
+      if (error.code === 'sign_in_required') {
         resetActive();
         setAccount(null);
-        setMode(error.code === 'sign_in_required' ? 'expired' : 'preview');
+        setMode('expired');
       }
       report(error.message);
     } else {
@@ -186,7 +258,7 @@ export function useWorkspace(report: (message: string) => void) {
     generation.current = { controller, chatId: chat.id, prompt };
     setReplyDraft('');
     try {
-      const message = await streamReply(chat.id, prompt, tone, controller.signal,
+      const message = await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(),
         (delta) => setReplyDraft((text) => (text ?? '') + delta));
       const refreshed = { ...chat, updatedAt: message.timestamp, messages: [...chat.messages, message] };
       updateConversation(refreshed, current === version.current);
@@ -270,22 +342,12 @@ export function useWorkspace(report: (message: string) => void) {
     });
   }
 
-  function deleteAccountData() {
-    return run(async () => {
-      await preferenceQueue.current;
-      await workspaceRequest('/account', 'DELETE');
-      clearWorkspaceTab();
-      resetActive();
-      setAccount((latest) => latest && ({ ...latest, preferences: {}, conversations: [] }));
-    });
-  }
-
   return {
-    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, create, save, rename, remove, savePreference, deleteAccountData,
+    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, create, save, rename, remove, savePreference,
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }
 
 export function fetchUsage(signal: AbortSignal) {
-  return workspaceRequest<{ usage: UsageRow[] }>('/usage', 'GET', undefined, signal);
+  return workspaceRequest<{ usage: UsageRow[]; models: ModelUsage[] }>('/usage', 'GET', undefined, signal);
 }

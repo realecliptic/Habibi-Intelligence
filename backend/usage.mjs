@@ -13,18 +13,20 @@ function periods() {
   };
 }
 
-export function getUsage(db, subject) {
+export function getUsage(db, subject, owner = null) {
   const { day, month } = periods();
   return db.prepare(`
-    SELECT p.provider, p.daily AS dailyLimit, p.monthly AS monthlyLimit,
+    SELECT p.provider, min(p.daily, coalesce(l.daily, p.daily)) AS dailyLimit,
+      min(p.monthly, coalesce(l.monthly, p.monthly)) AS monthlyLimit,
       count(CASE WHEN u.status <> 'disabled' AND u.timestamp >= ? THEN 1 END) AS daily,
       count(CASE WHEN u.status <> 'disabled' THEN 1 END) AS monthly,
       count(CASE WHEN u.status IN ('error', 'disabled') THEN 1 END) AS failuresThisMonth,
-      coalesce(sum(u.tokens), 0) AS tokensThisMonth
+      sum(CASE WHEN u.tokens_known = 1 THEN u.tokens END) AS tokensThisMonth
     FROM provider_limits p
+    LEFT JOIN account_provider_limits l ON l.provider = p.provider AND l.owner = ?
     LEFT JOIN usage u ON u.provider = p.provider AND u.subject = ? AND u.timestamp >= ?
     GROUP BY p.provider ORDER BY p.provider
-  `).all(day, subject, month);
+  `).all(day, owner, subject, month);
 }
 
 export function recordDisabled(db, subject, provider) {
@@ -38,10 +40,12 @@ export function recordDisabled(db, subject, provider) {
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider, globalDaily = Infinity) {
+export function reserveUsage(db, subject, provider, globalDaily = Infinity, owner = null) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
+    const override = owner && db.prepare('SELECT daily, monthly FROM account_provider_limits WHERE owner = ? AND provider = ?')
+      .get(owner, provider);
     const used = (start) => count(db, `
       SELECT count(*) total FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status <> 'disabled'
     `, subject, provider, start);
@@ -53,7 +57,8 @@ export function reserveUsage(db, subject, provider, globalDaily = Infinity) {
       SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
     `, provider, day);
     if (dailyTotal >= globalDaily) throw new WorkspaceError(429, 'provider_daily_allowance');
-    if (used(day) >= limits.daily || used(month) >= limits.monthly || total >= limits.globalMonthly) {
+    if (used(day) >= Math.min(limits.daily, override?.daily ?? Infinity) ||
+        used(month) >= Math.min(limits.monthly, override?.monthly ?? Infinity) || total >= limits.globalMonthly) {
       throw new WorkspaceError(429, 'provider_quota_reached');
     }
     const reservation = randomUUID();
@@ -64,9 +69,11 @@ export function reserveUsage(db, subject, provider, globalDaily = Infinity) {
 }
 
 export function finalizeUsage(db, reservation, status, usage) {
-  const tokens = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
-  db.prepare("UPDATE usage SET status = ?, tokens = ? WHERE id = ?")
-    .run(status, Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : 0, reservation);
+  const known = usage && [usage.inputTokens, usage.outputTokens].every((value) => Number.isSafeInteger(value) && value >= 0)
+    && Number.isSafeInteger(usage.inputTokens + usage.outputTokens);
+  db.prepare(`UPDATE usage SET status = ?, tokens = CASE WHEN subject = 'deleted' THEN 0 ELSE ? END,
+    tokens_known = CASE WHEN subject = 'deleted' THEN 0 ELSE ? END WHERE id = ?`)
+    .run(status, known ? usage.inputTokens + usage.outputTokens : 0, known ? 1 : 0, reservation);
 }
 
 export function providerError(adapter, error) {
@@ -83,6 +90,7 @@ export async function generate(db, subject, provider, input) {
   }
   const reservation = reserveUsage(db, subject, provider);
   try {
+    if (input.model) db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(input.model, reservation);
     const result = await adapter.generate(input);
     finalizeUsage(db, reservation, 'success', result.usage);
     return result;
@@ -99,4 +107,16 @@ export function pruneUsage(db) {
   earliest.setUTCMonth(earliest.getUTCMonth() - 1);
   db.prepare('DELETE FROM usage WHERE timestamp < ?').run(earliest.toISOString().slice(0, 10));
   db.prepare('DELETE FROM request_limits WHERE minute < ?').run(Math.floor(Date.now() / 60_000) - 60);
+}
+
+export function modelUsage(db, subject = null) {
+  const { month } = periods();
+  return db.prepare(`
+    SELECT provider, model, count(*) AS requests,
+      sum(CASE WHEN tokens_known = 1 THEN tokens END) AS tokens,
+      count(CASE WHEN status = 'error' THEN 1 END) AS errors
+    FROM usage WHERE status <> 'disabled' AND timestamp >= ?
+      AND (? IS NULL OR subject = ?)
+    GROUP BY provider, model ORDER BY provider, model
+  `).all(month, subject, subject);
 }

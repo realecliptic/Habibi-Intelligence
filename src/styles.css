@@ -503,9 +503,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .dark-preview .preview-main i { background: #755b87; }
 .system-preview .preview-main { background: linear-gradient(110deg, #f8f5fc 54%, #15101d 54%); }
 .setting-row { display: flex; align-items: center; gap: 11px; min-height: 53px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-.logout-form { margin-left: auto; }
-.logout-form button { min-height: 44px; padding: 0 10px; border-radius: 7px; color: var(--accent); font-size: 13px; }
-.logout-form button:hover { background: var(--surface-2); }
 .coming-label { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .privacy-note { display: flex; gap: 10px; margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); color: var(--green); }
 .privacy-note svg { flex: 0 0 17px; margin-top: 1px; }
@@ -800,3 +797,45 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .markdown-content .katex-display { padding-block: 0.3rem; }
 .markdown-content .katex-display > .katex { width: max-content; min-width: 100%; }
 .reply-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.7rem; color: var(--muted); font-size: 12px; }
+
+.account-menu { position: relative; padding: 0 3px; }
+.account-menu summary { cursor: pointer; list-style: none; border-radius: 9px; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary:hover, .account-menu[open] summary { background: var(--surface-2); }
+.account-menu .profile-copy { flex: 1; }
+.account-chevron { color: var(--muted); flex: none; }
+.sidebar-collapsed .account-chevron { display: none; }
+.account-menu-panel {
+  position: absolute; bottom: calc(100% + 5px); left: 0; z-index: 6; min-width: 190px;
+  display: grid; padding: 5px; border: 1px solid var(--line-soft); border-radius: 10px;
+  background: var(--surface-2); box-shadow: 0 8px 26px #0003;
+}
+.account-menu-panel button {
+  min-height: 44px; display: flex; align-items: center; gap: 9px; padding: 5px 9px;
+  border-radius: 7px; text-align: left; white-space: nowrap; font-size: 12px;
+}
+.account-menu-panel button:hover { background: var(--surface-3, var(--surface)); }
+.account-menu-panel p { margin: 6px; max-width: 220px; font-size: 12px; }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.account-icon-action { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.account-subtitle { margin: 22px 0 8px; font-size: 14px; }
+.account-setting-profile .setting-row-copy small { overflow-wrap: anywhere; white-space: normal; }
+.account-status, .import-filename { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.account-approval { display: grid; gap: 10px; justify-items: start; margin: 13px 0; }
+.account-approval label { display: grid; gap: 5px; font-size: 13px; color: var(--text-2); }
+.account-approval input:not([type=checkbox]), .account-approval select {
+  min-height: 42px; padding: 6px 9px; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--line-soft); border-radius: 7px; font: inherit; max-width: 100%;
+}
+.account-approval input[type=email] { width: min(26ch, 100%); }
+.account-approval input[type=number] { width: 9ch; }
+.managed-account { margin-top: 12px; padding-block: 12px; border-top: 1px solid var(--line-soft); }
+.managed-account-email { overflow-wrap: anywhere; display: block; }
+.managed-account summary { cursor: pointer; overflow-wrap: anywhere; }
+.managed-account summary span { color: var(--muted); font-size: 12px; }
+.managed-account p { font-size: 13px; color: var(--muted); }
+.model-activity { margin: 10px 0; padding: 0; list-style: none; }
+.model-activity li { display: grid; gap: 3px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.model-activity strong { overflow-wrap: anywhere; font-size: 13px; }
+.model-activity span { color: var(--muted); font-size: 12px; }
+.session-expired { max-width: 560px; margin: 12vh auto; padding: 22px; }

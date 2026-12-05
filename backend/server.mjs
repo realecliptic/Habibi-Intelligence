@@ -3,17 +3,19 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { GOOGLE_CHALLENGE, GOOGLE_SESSION, IMPORT_LIMIT } from '../src/google-contract.ts';
+import { accountRoute, exportAccount } from './account-routes.mjs';
+import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import { BODY_LIMIT, MESSAGE_LIMIT, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, transaction, WorkspaceError,
 } from './storage.mjs';
-import { getUsage, pruneUsage } from './usage.mjs';
+import { pruneUsage } from './usage.mjs';
 import { respondToConversation, stopConversation } from './generation.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 
-const userId = /^[1-9]\d{16,19}$/u;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
 function fail(status, code) {
@@ -40,15 +42,15 @@ function provider(value) {
   return value;
 }
 
-async function readJson(request) {
+async function readJson(request, limit = BODY_LIMIT) {
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') fail(415, 'json_required');
-  if (Number(request.headers['content-length']) > BODY_LIMIT) fail(413, 'body_too_large');
+  if (Number(request.headers['content-length']) > limit) fail(413, 'body_too_large');
   const chunks = [];
   let bytes = 0;
   // Node can send the rejection before closing a request with an oversized body.
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > BODY_LIMIT) fail(413, 'body_too_large');
+    if (bytes > limit) fail(413, 'body_too_large');
     chunks.push(chunk);
   }
   try {
@@ -89,7 +91,7 @@ function send(response, status, body, headers = {}) {
   response.end(JSON.stringify(body));
 }
 
-function route(db, method, path, owner, subject, admin, body) {
+function route(db, method, path, owner, admin, body) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     const availableProviders = [...adapters.keys()];
@@ -106,15 +108,6 @@ function route(db, method, path, owner, subject, admin, body) {
       .get(changes, owner);
     return { preferences: JSON.parse(updated.preferences) };
   }
-  if (path === '/account' && method === 'DELETE') {
-    transaction(db, () => {
-      db.prepare("DELETE FROM usage WHERE subject = ? AND status = 'disabled'").run(subject);
-      db.prepare("UPDATE usage SET tokens = 0 WHERE subject = ?").run(subject);
-      db.prepare('DELETE FROM accounts WHERE id = ?').run(owner);
-    });
-    return { deleted: true };
-  }
-  if (path === '/usage' && method === 'GET') return { usage: getUsage(db, subject) };
   if (path === '/conversations' && method === 'POST') {
     return createConversation(db, owner, {
       id: identifier(body.id), title: text(body.title, 100), provider: provider(body.provider),
@@ -162,28 +155,69 @@ function route(db, method, path, owner, subject, admin, body) {
   return fail(404, 'route_not_found');
 }
 
-export function createWorkspaceServer({ db, key, usageKey, admins = [] }) {
+function authCookie(name, value, maxAge) {
+  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+}
+
+export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId) }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
-  if (!validKey(key) || !validKey(usageKey) || key === usageKey || admins.some((id) => !userId.test(id))) {
+  if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
   }
+  const auth = { clientId, verify: verifyGoogle };
   const expected = Buffer.from('Bearer ' + key);
-  const adminIds = new Set(admins);
   const server = createServer({ requestTimeout: 12_000, headersTimeout: 8000 }, async (request, response) => {
     try {
       const actual = Buffer.from(request.headers.authorization ?? '');
-      const owner = request.headers['x-hi-identity'];
-      if (actual.length !== expected.length || !timingSafeEqual(actual, expected) || typeof owner !== 'string' || !userId.test(owner)) {
-        fail(401, 'unauthorized');
-      }
+      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) fail(401, 'unauthorized');
       const method = request.method;
       if (!['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) fail(405, 'method_not_allowed');
       const path = new URL(request.url, 'http://127.0.0.1').pathname;
-      const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readJson(request) : undefined;
-      const subject = createHmac('sha256', usageKey).update(owner).digest('hex');
-      enforceRequestLimit(db, subject);
-      // Provision on the first request for a verified identity, with no Discord profile data.
-      db.prepare("INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING").run(owner);
+      const token = request.headers['x-hi-session'];
+      const subjectFor = (owner) => createHmac('sha256', usageKey).update(owner).digest('hex');
+      if (method === 'POST' && ['/auth/challenge', '/auth/google'].includes(path)) {
+        const source = request.headers['x-hi-auth-source'];
+        if (typeof source !== 'string' || !/^[a-f0-9:.]{1,45}$/iu.test(source)) fail(400, 'invalid_auth_source');
+        enforceAuthLimit(db, subjectFor('auth:' + source));
+        if (path === '/auth/challenge') {
+          const { nonce, maxAge } = issueChallenge(db);
+          send(response, 200, { nonce }, { 'Set-Cookie': authCookie(GOOGLE_CHALLENGE, nonce, maxAge) });
+        } else {
+          const credential = await readJson(request, 20_000);
+          const session = await signIn(db, auth, credential, request.headers['x-hi-nonce'], token);
+          send(response, 200, { signedIn: true }, {
+            'Set-Cookie': [authCookie(GOOGLE_SESSION, session.token, session.maxAge), authCookie(GOOGLE_CHALLENGE, '', 0)],
+          });
+        }
+        return;
+      }
+      const identity = readSession(db, token);
+      const { owner } = identity;
+      const accountId = request.headers['x-hi-account'];
+      if (path === '/auth/session' && method === 'GET') {
+        if (accountId !== undefined && accountId !== owner) fail(401, 'sign_in_required');
+        send(response, 200, { signedIn: true });
+        return;
+      }
+      if ((path !== '/' || method !== 'GET' || accountId !== undefined) && accountId !== owner) {
+        fail(401, 'sign_in_required');
+      }
+      const body = ['POST', 'PATCH', 'PUT'].includes(method)
+        ? await readJson(request, path === '/conversations/import' ? IMPORT_LIMIT : BODY_LIMIT) : undefined;
+      if (body) readSession(db, token);
+      const subject = subjectFor(owner);
+      const importing = path === '/conversations/import' && method === 'POST';
+      enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === '/account/export' && method === 'GET') {
+        await exportAccount(db, response, { identity, subject, token });
+        return;
+      }
+      const result = accountRoute(db, { method, path, body, identity, token, subjectFor });
+      if (result) {
+        const clear = result.signedOut || (path === '/account' && result.deleted);
+        send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
+        return;
+      }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|stop)$/u.exec(path);
       if (generatePath) {
         const id = identifier(generatePath[1]);
@@ -196,7 +230,12 @@ export function createWorkspaceServer({ db, key, usageKey, admins = [] }) {
         await respondToConversation(db, response, { owner, subject, id, prompt, tone });
         return;
       }
-      send(response, 200, route(db, method, path, owner, subject, adminIds.has(owner), body));
+      const content = route(db, method, path, owner, identity.role === 'admin', body);
+      if (path === '/') {
+        const { sessionId: _sessionId, owner: accountId, role: _role, ...profile } = identity;
+        content.profile = { id: accountId, ...profile };
+      }
+      send(response, 200, content);
     } catch (error) {
       if (response.headersSent) {
         response.destroy();
@@ -225,13 +264,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   const file = resolve(process.env.HI_DB_PATH ?? 'backend/data/workspace.sqlite');
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const verifyGoogle = googleVerifier(process.env.GOOGLE_CLIENT_ID);
   const db = openWorkspace(file);
-  pruneUsage(db);
-  const retention = setInterval(() => pruneUsage(db), 60 * 60 * 1000);
+  const prune = () => { pruneUsage(db); pruneGoogleAuth(db); };
+  prune();
+  const retention = setInterval(prune, 60 * 60 * 1000);
   retention.unref();
-  const admins = (process.env.HI_ADMIN_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean);
   const server = createWorkspaceServer({
-    db, key: process.env.HI_BACKEND_KEY, usageKey: process.env.HI_USAGE_KEY, admins,
+    db, key: process.env.HI_BACKEND_KEY, usageKey: process.env.HI_USAGE_KEY, clientId: process.env.GOOGLE_CLIENT_ID, verifyGoogle,
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));

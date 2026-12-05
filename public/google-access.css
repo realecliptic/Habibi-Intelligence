@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --background: #faf8fd;
+  --text: #20172b;
+  --secondary: #60556e;
+  --border: #e2d9ed;
+  --surface: #f1e9f9;
+  --accent: #672aaf;
+  --button: #672aaf;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14101b;
+    --text: #f6effb;
+    --secondary: #c3b4d1;
+    --border: #352a42;
+    --surface: #21172d;
+    --accent: #dcb4ff;
+    --button: #7435b9;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  min-height: 100svh;
+  margin: 0 auto;
+  max-width: 1100px;
+  padding: 0 clamp(20px, 6vw, 68px);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--background);
+  color: var(--text);
+}
+header, footer { padding: 24px 0; }
+header { border-bottom: 1px solid var(--border); }
+footer { border-top: 1px solid var(--border); }
+a { color: var(--accent); text-underline-offset: 4px; }
+a:focus-visible, summary:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.brand { display: inline-flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; font-weight: 650; }
+.brand img { border-radius: 8px; }
+main {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  align-items: center;
+  gap: clamp(24px, 6vw, 72px);
+  padding: clamp(36px, 9vh, 110px) 0;
+}
+.eyebrow { color: var(--accent); font-size: .88rem; font-weight: 650; margin: 0 0 12px; }
+h1 { font-size: clamp(2.45rem, 5.5vw, 4.6rem); letter-spacing: -.06em; line-height: 1; margin: 0; }
+.description { max-width: 39ch; color: var(--secondary); margin: 18px 0 26px; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--button);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  min-height: 276px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.mark img { max-width: 60%; height: auto; }
+.legal-links { display: flex; gap: 12px 22px; flex-wrap: wrap; font-size: .875rem; }
+@media (max-width: 670px) {
+  main { grid-template-columns: 1fr; align-content: center; }
+  .mark { min-height: 138px; }
+  .mark img { width: 82px; }
+}

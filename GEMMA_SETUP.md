@@ -1,5 +1,7 @@
 # Gemma 4 on Cloudflare Workers AI
 
+> The provider configuration below also applies to the Google account release. Use the [Google account setup and rollout instructions](GOOGLE_ACCOUNTS.md) for sign-in, the database migration and the current cutover sequence.
+
 Gemma 4 is a Google model. Cloudflare Workers AI runs the `@cf/google/gemma-4-26b-a4b-it` model. The public Worker verifies the Discord session and proxies the stream from the Raspberry Pi. The Pi stores messages and preferences, applies workspace quotas, and sends a signed inference request back to the public Worker. The Worker verifies the signature and runs the fixed Gemma model through its Workers AI binding. The signature covers the timestamp and request body, and it expires after 45 seconds. This uses the existing Pi-to-Worker trust and requires no separate API token. Gemini and ChatGPT conversation data retain their own provider labels.
 
 ## Free-plan controls

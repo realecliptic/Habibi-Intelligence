@@ -11,6 +11,12 @@ const MAX_MESSAGES = 300;
 const GEMMA_DAILY_LIMIT = 100;
 const active = new Map();
 
+export function stopAccountGenerations(owner) {
+  for (const [key, controller] of active) {
+    if (key.startsWith(owner + '/')) controller.abort();
+  }
+}
+
 export function stopConversation(owner, id, prompt) {
   active.get(`${owner}/${id}/${prompt}`)?.abort();
   return { stopped: true };
@@ -107,7 +113,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
 
   let reservation;
   try {
-    reservation = reserveUsage(db, subject, chat.provider, chat.provider === 'Gemma' ? GEMMA_DAILY_LIMIT : Infinity);
+    reservation = reserveUsage(db, subject, chat.provider, chat.provider === 'Gemma' ? GEMMA_DAILY_LIMIT : Infinity, owner);
   } catch (error) {
     release(db, owner, id, job.reply);
     throw error;
@@ -127,6 +133,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   try {
     const [model] = await adapter.models();
     if (!model) throw new WorkspaceError(409, 'provider_unavailable');
+    db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
     const system = tone === 'playful'
       ? 'You are Habibi Intelligence, powered by Gemma 4. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
       : 'You are Habibi Intelligence, powered by Gemma 4. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';

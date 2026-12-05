@@ -1,5 +1,7 @@
 # Stage 2 setup and acceptance checks
 
+> These instructions describe the earlier access gate. For the Google account release, use the [Google account setup and rollout instructions](GOOGLE_ACCOUNTS.md).
+
 ## Architecture
 
 Browser → existing Cloudflare Worker → Cloudflare Access and Tunnel → Raspberry Pi backend → SQLite.

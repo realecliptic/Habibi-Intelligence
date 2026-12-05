@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { createServer as createVite } from 'vite';
+import { createWorkspaceServer } from '../backend/server.mjs';
+import { openWorkspace } from '../backend/storage.mjs';
+import { approveAccount, approveMembers } from '../backend/google-auth.mjs';
+import { adapters } from '../backend/provider-contract.ts';
+import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
+
+const origin = 'https://intelligence.habibiland.org';
+const apiPath = '/api/workspace';
+const source = () => '2001:db8:' + randomBytes(2).toString('hex') + '::1';
+const key = () => randomBytes(32).toString('hex');
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+
+test('Google accounts across the Worker and Pi, with Google certificate verification against fixture keys', async (t) => {
+  stubCertificates(t);
+  const directory = await mkdtemp(join(tmpdir(), 'hi-google-'));
+  const file = join(directory, 'workspace.sqlite');
+  const db = openWorkspace(file);
+  const transportKey = key();
+  const usageKey = key();
+  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(async () => {
+    await vite.close();
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
+  const env = {
+    GOOGLE_CLIENT_ID: clientId, HI_BACKEND_KEY: transportKey, HI_BACKEND_URL: 'https://origin.invalid',
+    HI_ACCESS_CLIENT_ID: 'fixture-client', HI_ACCESS_CLIENT_SECRET: 'fixture-secret',
+    HI_LOGIN_RATE: { limit: async () => ({ success: true }) },
+    ASSETS: { fetch: async () => new Response('<title>Private workspace</title>', { headers: { 'Content-Type': 'text/html' } }) },
+  };
+  const realFetch = globalThis.fetch;
+  const piOrigin = 'http://127.0.0.1:' + server.address().port;
+  t.mock.method(globalThis, 'fetch', (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.origin, env.HI_BACKEND_URL);
+    assert.equal(init.headers.get('Cookie'), null);
+    assert.equal(init.headers.get('X-HI-Identity'), null);
+    return realFetch(piOrigin + url.pathname, init);
+  });
+
+  function call(path, { method = 'GET', session, body, headers = {}, overrides = {} } = {}) {
+    return worker.fetch(new Request(origin + path, {
+      method,
+      headers: {
+        Origin: origin, 'X-HI-CSRF': '1', 'CF-Connecting-IP': source(),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(session ? { Cookie: session.cookie, 'X-HI-Account': session.account } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), { ...env, ...overrides });
+  }
+  const api = (path, options) => call(apiPath + path, options);
+  const post = (path, body, options) => api(path, { method: 'POST', body, ...options });
+  const expect = async (response, status, error) => {
+    const result = await response;
+    const payload = await result.json();
+    assert.equal(result.status, status, JSON.stringify(payload));
+    if (error) assert.equal(payload.error, error);
+    return payload;
+  };
+  async function challenge() {
+    const response = await post('/auth/challenge');
+    assert.equal(response.status, 200);
+    const cookie = response.headers.getSetCookie()[0];
+    assert.match(cookie, /__Host-hi-google-nonce=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300/u);
+    return { nonce: (await response.json()).nonce, cookie: cookie.split(';')[0] };
+  }
+  function exchange(challenge, credential, oldSession) {
+    return post('/auth/google', { credential }, { headers: {
+      Cookie: challenge.cookie + (oldSession ? '; ' + oldSession.cookie : ''),
+    } });
+  }
+  async function open(email, oldSession, claims) {
+    const attempt = await challenge();
+    return exchange(attempt, fixtureToken(email, attempt.nonce, claims), oldSession);
+  }
+  async function login(email, oldSession) {
+    const response = await open(email, oldSession);
+    await expect(response.clone(), 200);
+    const cookies = response.headers.getSetCookie();
+    assert.equal(cookies.length, 2);
+    assert.match(cookies[0], /__Host-hi-google=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=604800/u);
+    assert.match(cookies[1], /__Host-hi-google-nonce=;.+Max-Age=0/u);
+    const cookie = cookies[0].split(';')[0];
+    const profile = (await expect(api('', { headers: { Cookie: cookie } }), 200)).profile;
+    const token = cookie.split('=')[1];
+    assert.notEqual(db.prepare('SELECT token_hash FROM google_sessions WHERE token_hash = ?').get(digest(token)), undefined);
+    assert.equal(db.prepare('SELECT token_hash FROM google_sessions WHERE token_hash = ?').get(token), undefined);
+    return { cookie, account: profile.id };
+  }
+
+  await t.test('public landing, legal pages, secure popup headers and unauthorized quota checks', async () => {
+    for (const path of ['/', '/privacy', '/terms', '/legal/privacy', '/legal/terms', '/legal/cookies', '/login']) {
+      const page = await call(path);
+      assert.equal(page.status, 200);
+      assert.match(page.headers.get('Strict-Transport-Security'), /31536000/u);
+      assert.match(await page.text(), /Habibi Intelligence/u);
+    }
+    const loginPage = await call('/login');
+    assert.equal(loginPage.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
+    assert.match(loginPage.headers.get('Content-Security-Policy'), /https:\/\/accounts\.google\.com\/gsi\/client/u);
+    assert.match(await loginPage.text(), /google-login\.js/u);
+    assert.equal((await call('/access-denied')).status, 403);
+    assert.equal((await call('/workspace')).headers.get('Location'), '/login');
+    assert.equal((await call('/workspace', { headers: { Cookie: 'hi_session=old; __Host-hi-discord-session=legacy' } })).headers.get('Location'), '/login');
+    assert.equal((await call('/workspace', { headers: { Cookie: '__Host-hi-google=' + key() } })).headers.get('Location'), '/login');
+    assert.equal((await call('/assets/unknown.js')).status, 401);
+    await expect(post('/conversations/' + randomUUID() + '/generate', { promptId: randomUUID() }), 401);
+    assert.equal(db.prepare('SELECT count(*) n FROM usage').get().n, 0);
+    assert.equal((await realFetch(piOrigin + '/', { headers: { 'X-HI-Account': randomUUID() } })).status, 401);
+  });
+
+  await t.test('guest PIN grants only a guest session and does not forward account or AI requests', async () => {
+    const pinEnv = { PASSCODE: '492810', SESSION_SECRET: key() };
+    const guest = (path, options = {}) => call(path, { ...options, overrides: { ...pinEnv, ...options.overrides } });
+    const attempt = (passcode, headers, overrides) => worker.fetch(new Request(origin + '/guest/login', {
+      method: 'POST', headers: { Origin: origin, ...headers },
+      body: new URLSearchParams({ passcode }),
+    }), { ...env, ...pinEnv, ...overrides });
+    const page = await guest('/login');
+    const loginHtml = await page.text();
+    assert.match(loginHtml, /Welcome back[\s\S]+Choose a Google Account approved for the Tech Kidz Workspace\.[\s\S]+Guest PIN[\s\S]+>OR</u);
+    assert.doesNotMatch(loginHtml, /ownership code/i);
+    assert.equal((await guest('/guest')).headers.get('Location'), '/login');
+    assert.equal((await attempt('wrong')).headers.get('Location'), '/login?guest=invalid');
+    assert.equal((await attempt(pinEnv.PASSCODE, { Origin: 'https://other.invalid' })).status, 403);
+    assert.equal((await attempt(pinEnv.PASSCODE, {}, { HI_LOGIN_RATE: { limit: async () => ({ success: false }) } })).headers.get('Location'), '/login?guest=limited');
+    assert.equal((await attempt(pinEnv.PASSCODE, {}, { SESSION_SECRET: '' })).status, 503);
+    const login = await attempt(pinEnv.PASSCODE);
+    assert.equal(login.headers.get('Location'), '/guest');
+    const cookieHeader = login.headers.get('Set-Cookie');
+    assert.match(cookieHeader, /^__Host-hi-guest=\d+\.[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=43200$/u);
+    const Cookie = cookieHeader.split(';')[0];
+    assert.equal((await guest('/guest', { headers: { Cookie } })).status, 200);
+    assert.equal((await guest('/guest/session', { headers: { Cookie } })).status, 200);
+    assert.equal((await guest('/guest/session', { headers: { Cookie: Cookie + '0' } })).status, 401);
+    assert.equal((await guest('/guest/session', { headers: { Cookie }, overrides: { PASSCODE: '492811' } })).status, 401);
+    assert.equal((await guest('/workspace', { headers: { Cookie } })).headers.get('Location'), '/login');
+    assert.equal((await guest(apiPath, { headers: { Cookie } })).status, 401);
+    assert.equal((await guest(apiPath + '/admin/accounts', { headers: { Cookie } })).status, 401);
+    assert.equal((await guest(apiPath + '/conversations/' + randomUUID() + '/generate',
+      { method: 'POST', headers: { Cookie }, body: { promptId: randomUUID() } })).status, 401);
+    const logout = await guest('/guest/logout', { method: 'POST', headers: { Cookie } });
+    assert.equal(logout.headers.get('Location'), '/login');
+    assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/u);
+  });
+
+  await t.test('CSRF, rate limits, allowlist, signature, expiry, issuer, audience, nonce and replay', async () => {
+    await expect(post('/auth/challenge', undefined, { headers: { Origin: 'https://elsewhere.invalid' } }), 403, 'invalid_origin');
+    await expect(post('/auth/challenge', undefined, { headers: { 'X-HI-CSRF': '' } }), 403, 'invalid_origin');
+    await expect(post('/auth/challenge', undefined, { overrides: { HI_LOGIN_RATE: { limit: async () => ({ success: false }) } } }), 429);
+    const ip = source();
+    for (let index = 0; index < 12; index += 1) {
+      await expect(post('/auth/challenge', undefined, { headers: { 'CF-Connecting-IP': ip } }), 200);
+    }
+    await expect(post('/auth/challenge', undefined, { headers: { 'CF-Connecting-IP': ip } }), 429);
+    await expect(open('unapproved@gmail.com'), 403, 'access_denied');
+    approveAccount(db, 'member@gmail.com');
+    for (const claims of [
+      { exp: Math.floor(Date.now() / 1000) - 1, iat: Math.floor(Date.now() / 1000) - 180 },
+      { email_verified: false }, { nonce: 'wrong' }, { aud: 'other' }, { iss: 'https://example.org' }, { azp: 'other' },
+    ]) {
+      await expect(open('member@gmail.com', undefined, claims), 401, 'invalid_google_credential');
+    }
+    const attempt = await challenge();
+    const credential = fixtureToken('member@gmail.com', attempt.nonce);
+    await expect(exchange(attempt, credential.replace(/\.[^.]+$/u, '.forged'), undefined), 401, 'invalid_google_credential');
+    await expect(exchange(attempt, credential, undefined), 401, 'challenge_expired');
+
+    const concurrent = await challenge();
+    const signed = fixtureToken('member@gmail.com', concurrent.nonce);
+    const results = await Promise.all([exchange(concurrent, signed), exchange(concurrent, signed)]);
+    assert.deepEqual(results.map((response) => response.status).sort(), [200, 401]);
+    await Promise.all(results.map((response) => response.body.cancel()));
+  });
+
+  let admin;
+  let member;
+  let other;
+  await t.test('code-free bootstrap, Google email authority, five-person capacity and permanent Google account linking', async () => {
+    const boot = approveAccount(db, 'admin@gmail.com', { admin: true });
+    assert.equal('code' in boot, false);
+    admin = await login(boot.email);
+    const profile = await expect(api('', { session: admin }), 200);
+    assert.equal(profile.role, 'admin');
+    assert.equal(profile.profile.picture, 'https://lh3.googleusercontent.com/fixture-photo');
+
+    const invite = await expect(post('/admin/accounts', {
+      email: 'Member2@Gmail.com', action: 'approve', role: 'admin',
+    }, { session: admin }), 200);
+    assert.deepEqual(invite, { email: 'member2@gmail.com' });
+    other = await login(invite.email);
+    assert.equal((await expect(api('', { session: other }), 200)).role, 'member');
+    assert.equal(db.prepare('SELECT code_hash FROM google_allowlist WHERE email = ?').get(invite.email).code_hash, null);
+    await expect(open(invite.email, undefined, { sub: 'different-google-subject' }), 403, 'access_denied');
+    await expect(post('/admin/accounts', { email: 'hosted@project.example', action: 'approve' }, { session: admin }), 200);
+    assert.equal(approveMembers(db, ['fifth@gmail.com', 'fifth@gmail.com']), 1);
+    assert.equal(approveMembers(db, ['fifth@gmail.com', boot.email]), 0);
+    assert.equal(db.prepare('SELECT role FROM google_allowlist WHERE email = ?').get(boot.email).role, 'admin');
+    assert.throws(() => approveMembers(db, ['sixth@gmail.com']), { message: 'account_capacity' });
+    await expect(post('/admin/accounts', { email: 'sixth@gmail.com', action: 'approve' }, { session: admin }), 409, 'account_capacity');
+    await expect(open('hosted@project.example'), 403, 'access_denied');
+    await expect(open('hosted@project.example', undefined, { hd: 'different.example' }), 403, 'access_denied');
+    await expect(open('hosted@project.example', undefined, { hd: 'project.example' }), 200);
+    member = await login('member@gmail.com');
+    await expect(post('/admin/accounts', { email: boot.email, action: 'suspend' }, { session: member }), 403, 'admin_required');
+    await expect(post('/admin/accounts', { email: boot.email, action: 'suspend' }, { session: admin }), 403, 'admin_account_protected');
+  });
+
+  await t.test('chat and settings isolation, import, export and quota enforcement', async () => {
+    const id = randomUUID();
+    const firstMessage = { id: randomUUID(), text: 'Private sample' };
+    await expect(post('/conversations', { id, title: 'Own conversation', provider: 'Gemma', firstMessage }, { session: member }), 200);
+    await expect(api('/conversations/' + id, { session: admin }), 404, 'conversation_not_found');
+    await expect(api('/conversations/' + id, { session: other }), 404, 'conversation_not_found');
+    await expect(api('/conversations/' + id, { session: other, headers: { 'X-HI-Account': member.account } }), 401);
+    await expect(api('/preferences', { method: 'PATCH', body: { theme: 'light' }, session: member }), 200);
+    assert.deepEqual((await expect(api('', { session: other }), 200)).preferences, {});
+    const exported = await expect(api('/account/export', { session: member }), 200);
+    assert.equal(exported.account.email, 'member@gmail.com');
+    assert.equal(exported.conversations[0].messages[0].text, 'Private sample');
+    const imported = { conversation: exported.conversations[0], owner: member.account };
+    assert.equal((await expect(post('/conversations/import', imported, { session: other }), 200)).imported, true);
+    assert.equal((await expect(post('/conversations/import', imported, { session: other }), 200)).imported, false);
+    await expect(post('/conversations/import', { conversation: { provider: 'Claude' } }, { session: other }), 400, 'invalid_import');
+
+    await expect(api('/admin/accounts/limits', {
+      method: 'PUT', session: admin, body: { email: 'member@gmail.com', provider: 'Gemma', daily: 0, monthly: 0 },
+    }), 200);
+    let called = false;
+    adapters.set('Gemma', { models: async () => { called = true; return []; } });
+    try {
+      await expect(post('/conversations/' + id + '/generate', { promptId: firstMessage.id }, { session: member }), 429, 'provider_quota_reached');
+      assert.equal(called, false);
+    } finally { adapters.delete('Gemma'); }
+    const summary = await expect(api('/admin/accounts', { session: admin }), 200);
+    assert.ok(summary.accounts.find((account) => account.email === 'member@gmail.com').usage.length);
+    assert.ok(!JSON.stringify(summary).includes('Private sample'));
+  });
+
+  await t.test('session expiry, account switching, revocation, suspension and deletion', async () => {
+    const device = await login('member@gmail.com');
+    const { sessions } = await expect(api('/account/sessions', { session: member }), 200);
+    const another = sessions.find(({ current }) => !current);
+    await expect(api('/account/sessions/' + another.id, { method: 'DELETE', session: other }), 404, 'session_not_found');
+    const memberOthers = sessions.filter(({ current }) => !current);
+    await expect(api('/account/sessions/' + memberOthers[0].id, { method: 'DELETE', session: member }), 200);
+    await expect(api('/account/sessions', { method: 'DELETE', session: member }), 200);
+    await expect(api('', { session: device }), 401);
+    const switched = await login('member2@gmail.com', member);
+    await expect(api('', { session: member }), 401);
+    await expect(api('', { session: switched, headers: { 'X-HI-Account': member.account } }), 401);
+    const expired = await login('member@gmail.com');
+    db.prepare('UPDATE google_sessions SET expires = 0 WHERE token_hash = ?').run(digest(expired.cookie.split('=')[1]));
+    await expect(api('', { session: expired }), 401);
+    await expect(post('/admin/accounts', { action: 'suspend', email: 'member2@gmail.com' }, { session: admin }), 200);
+    await expect(api('', { session: other }), 401);
+    await expect(api('', { session: switched }), 401);
+    await expect(open('member2@gmail.com'), 403, 'access_denied');
+    await expect(post('/admin/accounts', { action: 'approve', email: 'member2@gmail.com' }, { session: admin }), 200);
+    other = await login('member2@gmail.com');
+    assert.equal((await expect(api('', { session: other }), 200)).conversations.length, 1);
+    await expect(api('/account', { method: 'DELETE', session: other }), 200);
+    await expect(api('', { session: other }), 401);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM accounts WHERE id = ?').get(other.account).n, 0);
+    await expect(open('member2@gmail.com'), 403, 'access_denied');
+    const hosted = await challenge();
+    const response = await exchange(hosted, fixtureToken('hosted@project.example', hosted.nonce, { hd: 'project.example' }));
+    const hostedCookie = response.headers.getSetCookie()[0].split(';')[0];
+    await expect(post('/admin/accounts', { action: 'remove', email: 'hosted@project.example' }, { session: admin }), 200);
+    await expect(api('', { headers: { Cookie: hostedCookie } }), 401);
+    assert.equal(db.prepare('SELECT 1 FROM google_accounts WHERE email = ?').get('hosted@project.example'), undefined);
+    await expect(post('/account/logout', {}, { session: admin }), 200);
+    await expect(api('', { session: admin }), 401);
+  });
+
+  await t.test('backups preserve chats and approvals and discard transient Google authentication', async () => {
+    await login('member@gmail.com');
+    const pending = approveAccount(db, 'pending@gmail.com');
+    db.prepare('UPDATE google_allowlist SET code_hash = ?, code_expires = ? WHERE email = ?')
+      .run(digest(key()), Math.floor(Date.now() / 1000) + 3600, pending.email);
+    const backup = join(directory, 'snapshot.sqlite');
+    const result = spawnSync(process.execPath, ['backend/backup.mjs', 'backup', file, backup], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const saved = openWorkspace(backup);
+    try {
+      assert.equal(saved.prepare('SELECT count(*) AS n FROM google_sessions').get().n, 0);
+      assert.equal(saved.prepare('SELECT count(*) AS n FROM google_challenges').get().n, 0);
+      assert.equal(saved.prepare('SELECT count(*) AS n FROM google_allowlist WHERE code_hash IS NOT NULL').get().n, 0);
+      assert.equal(saved.prepare('SELECT count(*) AS n FROM conversations').get().n, 1);
+    } finally { saved.close(); }
+  });
+});

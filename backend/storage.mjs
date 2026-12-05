@@ -30,13 +30,14 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 3) return;
-      if (![0, 1, 2].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 4) return;
+      if (![0, 1, 2, 3].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
-      db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
+      if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
+      db.exec(readFileSync(new URL('./schema-v4.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 3');
+      db.exec('PRAGMA user_version = 4');
     });
     db.exec('PRAGMA foreign_keys = ON');
     return db;
@@ -50,16 +51,16 @@ export function count(db, sql, ...params) {
   return db.prepare(sql).get(...params).total;
 }
 
-export function enforceRequestLimit(db, subject) {
+export function enforceRequestLimit(db, subject, max = 90) {
   const minute = Math.floor(Date.now() / 60_000);
   const { requests } = db.prepare(`
     INSERT INTO request_limits(subject, minute, requests) VALUES (?, ?, 1)
     ON CONFLICT(subject) DO UPDATE SET
-      requests = CASE WHEN request_limits.minute = excluded.minute THEN min(request_limits.requests + 1, 91) ELSE 1 END,
+      requests = CASE WHEN request_limits.minute = excluded.minute THEN min(request_limits.requests + 1, ?) ELSE 1 END,
       minute = excluded.minute
     RETURNING requests
-  `).get(subject, minute);
-  if (requests > 90) throw new WorkspaceError(429, 'rate_limited', 60);
+  `).get(subject, minute, max + 1);
+  if (requests > max) throw new WorkspaceError(429, 'rate_limited', 60);
 }
 
 export function listConversations(db, owner) {

@@ -7,7 +7,7 @@ function verify(db) {
   const check = db.prepare('PRAGMA integrity_check').all();
   if (check.length !== 1 || check[0].integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      ![1, 2, 3].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
+      ![1, 2, 3, 4].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
 }
 
 async function copy(source, destination) {
@@ -18,8 +18,20 @@ async function copy(source, destination) {
     verify(db);
     await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
     await backup(db, pending);
-    const snapshot = new DatabaseSync(pending, { readOnly: true });
-    try { verify(snapshot); } finally { snapshot.close(); }
+    const snapshot = new DatabaseSync(pending);
+    try {
+      verify(snapshot);
+      if (snapshot.prepare('PRAGMA user_version').get().user_version >= 4) {
+        snapshot.exec(`PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON;
+          BEGIN IMMEDIATE;
+          DELETE FROM google_sessions;
+          DELETE FROM google_challenges;
+          UPDATE google_allowlist SET code_hash = NULL, code_expires = NULL;
+          COMMIT;
+          VACUUM`);
+        verify(snapshot);
+      }
+    } finally { snapshot.close(); }
     // Atomic publication with no overwrite, including concurrent backups.
     await link(pending, destination);
   } finally {

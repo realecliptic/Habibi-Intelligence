@@ -5,3 +5,8 @@ dist/
 .DS_Store
 /backend/data/
 /.wrangler/
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

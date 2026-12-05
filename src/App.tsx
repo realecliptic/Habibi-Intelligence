@@ -13,9 +13,8 @@ import {
 import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
 
 import { ConversationActions } from './components/ConversationActions';
-import { DISCORD_LOGIN_PATH, WORKSPACE_PATH } from './access-routes';
-import { DRAFT_STORAGE_KEY, useWorkspace } from './useWorkspace';
-import { MESSAGE_LIMIT, SAVE_PROVIDERS, type SaveProvider } from './workspace-contract';
+import { getDraft, setDraft, useWorkspace } from './useWorkspace';
+import { MESSAGE_LIMIT, type SaveProvider } from './workspace-contract';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -24,45 +23,36 @@ function formatTime(date: Date) {
 }
 
 export default function App() {
-  const [themePreference, setThemePreference] = useState<ThemePreference>(() => {
-    const saved = localStorage.getItem('hi-theme-v3') ?? localStorage.getItem('hi-theme-v2');
-    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
-  });
+  const [themePreference, setThemePreference] = useState<ThemePreference>('system');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   const dark = themePreference === 'system' ? systemDark : themePreference === 'dark';
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
-  const [responseMode, setResponseMode] = useState<ResponseMode>(() => {
-    const saved = localStorage.getItem('hi-response-mode-v1');
-    return saved === 'playful' ? 'playful' : 'standard';
-  });
+  const [responseMode, setResponseMode] = useState<ResponseMode>('standard');
   const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
-  const [selectedModel, setSelectedModel] = useState<SaveProvider>(() => {
-    const saved = localStorage.getItem('hi-provider-v1');
-    return SAVE_PROVIDERS.find((name) => name === saved) ?? 'Gemma';
-  });
+  const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
   const [conversation, setConversation] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState(() => {
-    try {
-      return sessionStorage.getItem(DRAFT_STORAGE_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  });
+  const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
-  const workspace = useWorkspace(setNotice);
+  const guest = /^\/guest\/?$/u.test(window.location.pathname);
+  const workspace = useWorkspace(setNotice, guest);
+  const owner = workspace.account?.profile.id;
+  useEffect(() => {
+    if (owner) setInput(getDraft(owner));
+  }, [owner]);
   const preferences = workspace.account?.preferences;
   const active = workspace.active;
   const available = workspace.account?.availableProviders ?? [];
 
   useEffect(() => {
-    if (preferences?.theme) setThemePreference(preferences.theme);
-    if (preferences?.responseMode) setResponseMode(preferences.responseMode);
-    if (preferences?.provider) setSelectedModel(preferences.provider);
+    if (!preferences) return;
+    setThemePreference(preferences.theme ?? 'system');
+    setResponseMode(preferences.responseMode ?? 'standard');
+    setSelectedModel(preferences.provider ?? 'Gemma');
   }, [preferences]);
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -87,8 +77,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('hi-theme-v3', themePreference);
-  }, [dark, themePreference]);
+  }, [dark]);
 
   useEffect(() => {
     const appearance = window.matchMedia('(prefers-color-scheme: dark)');
@@ -102,10 +91,6 @@ export default function App() {
     const timer = window.setInterval(() => setCurrentTime(formatTime(new Date())), 1000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('hi-response-mode-v1', responseMode);
-  }, [responseMode]);
 
   const newConversationShortcut = useEffectEvent(() => { void newChat(); });
 
@@ -139,12 +124,7 @@ export default function App() {
 
   function updateDraft(value: string) {
     setInput(value);
-    try {
-      if (value) sessionStorage.setItem(DRAFT_STORAGE_KEY, value);
-      else sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch {
-      // The composer still works when browser storage is unavailable.
-    }
+    if (owner) setDraft(owner, value);
   }
 
   function clearChat() {
@@ -212,8 +192,8 @@ export default function App() {
     if (responsePreview === 'loading' || workspace.busy) return;
     const text = input.trim();
     if (!text) return;
-    const isDemo = !active && conversation !== null && workspace.mode === 'ready';
-    if (!isDemo && workspace.mode !== 'preview') {
+    const isDemo = workspace.mode === 'guest' || (!active && conversation !== null && workspace.mode === 'ready');
+    if (!isDemo) {
       if (workspace.mode !== 'ready') {
         setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
         return;
@@ -248,7 +228,6 @@ export default function App() {
       setMessages([]);
     }
     setSelectedModel(model);
-    localStorage.setItem('hi-provider-v1', model);
     workspace.savePreference({ provider: model });
     setModelOpen(false);
     if (!available.includes(model)) setNotice('Messages can be saved while this provider is unavailable.');
@@ -277,10 +256,8 @@ export default function App() {
   const displayedMessages = active?.messages.map((message) => ({
     ...message, timestamp: new Date(message.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
   })) ?? messages;
-  const status = workspace.mode === 'preview' ? (
-    <>Passcode preview. <a href={DISCORD_LOGIN_PATH}>Sign in with Discord</a> to save conversations.</>
-  ) : workspace.mode === 'expired' ? (
-    <>Your session expired. <a href={WORKSPACE_PATH}>Sign in again</a> to save your draft.</>
+  const status = workspace.mode === 'guest' ? (
+    <>Guest messages stay in this tab. <a href="/login">Sign in with Google</a> for saved chats and AI replies.</>
   ) : workspace.mode === 'unavailable' ? (
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
   ) : workspace.mode === 'loading' ? 'Checking your workspace…'
@@ -300,12 +277,17 @@ export default function App() {
     />
   );
 
+  if (workspace.mode === 'expired') return (
+    <main className="session-expired"><h1>Your session has ended</h1>
+      <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
+  );
   return (
     <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <Sidebar
         view={view}
         conversation={active?.title ?? conversation}
         activeId={active?.id}
+        profile={workspace.account?.profile}
         saved={workspace.account?.conversations ?? []}
         savedEnabled={workspace.mode === 'ready'}
         busy={workspace.busy}
@@ -329,7 +311,7 @@ export default function App() {
               <Menu size={19} />
             </button>
             <div className="breadcrumbs">
-              <span>{view === 'settings' ? 'Workspace' : 'Conversations'}</span>
+              <span>{guest ? 'Guest workspace' : view === 'settings' ? 'Workspace' : 'Conversations'}</span>
               {view === 'settings' && <><span className="crumb-slash">/</span><strong>Settings</strong></>}
             </div>
           </div>
@@ -373,13 +355,7 @@ export default function App() {
 
         {view === 'settings' ? (
           <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
-            role={workspace.account?.role} deleteAccountData={async () => {
-              if (!await workspace.deleteAccountData()) return false;
-              updateDraft('');
-              setConversation(null);
-              setMessages([]);
-              return true;
-            }} />
+            account={workspace.account} onImport={workspace.retry} />
         ) : !active && messages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (

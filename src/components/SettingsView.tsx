@@ -3,12 +3,13 @@ import {
   ShieldCheck, Sparkles, Sun,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { models, workspace, type ThemePreference } from '../design';
-import { LOGOUT_PATH } from '../access-routes';
+import { models, type ThemePreference } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
-import { clearWorkspaceTab, type WorkspaceMode } from '../useWorkspace';
+import { type WorkspaceMode } from '../useWorkspace';
 import { ProviderMark } from './ModelPicker';
-import type { SaveProvider } from '../workspace-contract';
+import type { SaveProvider, WorkspaceAccount } from '../workspace-contract';
+import { AccountSettings, AccountPrivacy } from './AccountSettings';
+import { AccountManagement } from './AccountManagement';
 import { WorkspaceUsage } from './WorkspaceUsage';
 
 const settingsNavigation = [
@@ -16,6 +17,7 @@ const settingsNavigation = [
   { id: 'account', label: 'Account', icon: FolderOpen },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
   { id: 'usage', label: 'Usage', icon: Activity },
+  { id: 'management', label: 'Access', icon: ShieldCheck },
   { id: 'providers', label: 'Providers', icon: Sparkles },
   { id: 'about', label: 'About', icon: CircleHelp },
 ];
@@ -24,16 +26,14 @@ type SettingsViewProps = {
   themePreference: ThemePreference;
   workspaceMode: WorkspaceMode;
   available: readonly SaveProvider[];
-  role?: 'member' | 'admin';
-  deleteAccountData: () => Promise<boolean>;
+  account: WorkspaceAccount | null;
+  onImport: () => void;
   setThemePreference: (value: ThemePreference) => void;
 };
 
-export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, role, deleteAccountData }: SettingsViewProps) {
+export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport }: SettingsViewProps) {
   const [activeSection, setActiveSection] = useState('appearance');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleted, setDeleted] = useState(false);
+  const admin = account?.role === 'admin';
 
   useEffect(() => {
     const root = document.querySelector('.settings-view');
@@ -46,7 +46,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
     }, { root, rootMargin: '-8% 0px -72% 0px', threshold: 0 });
     root.querySelectorAll<HTMLElement>('.settings-section[id]').forEach((section) => observer.observe(section));
     return () => observer.disconnect();
-  }, []);
+  }, [admin]);
 
   return (
     <section className="settings-view">
@@ -58,7 +58,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          {settingsNavigation.map(({ id, label, icon: Icon }) => (
+          {settingsNavigation.filter(({ id }) => id !== 'management' || admin).map(({ id, label, icon: Icon }) => (
             <a href={`#${id}`} className={activeSection === id ? 'current' : ''} aria-current={activeSection === id ? 'location' : undefined} key={id}>
               <Icon size={16} />{label}
             </a>
@@ -68,7 +68,7 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
         <div className="settings-sections">
           <section className="settings-section" id="appearance">
             <div className="setting-title">
-              <div><h2>Appearance</h2><p>Choose how the workspace looks. Your Discord account can remember your choice.</p></div>
+              <div><h2>Appearance</h2><p>Choose how the workspace looks. {workspaceMode === 'guest' ? 'Your choice applies to this tab.' : 'Your account remembers your choice across devices.'}</p></div>
             </div>
             <div className="theme-choices" role="group" aria-label="Appearance preference">
               {(['light', 'dark', 'system'] as const).map((choice) => (
@@ -89,40 +89,21 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
 
           <section className="settings-section" id="account">
             <div className="setting-title"><div><h2>Account</h2><p>Your account profile and workspace details.</p></div></div>
-            <div className="setting-row">
-              <img className="workspace-avatar" src={workspace.logo} alt="" width={36} height={36} />
-              <div className="setting-row-copy"><strong>{workspace.name}</strong><small>{role === 'admin' ? 'Discord · Administrator' : role === 'member' ? 'Signed in with Discord' : 'Personal workspace'}</small></div>
-              <form className="logout-form" method="post" action={LOGOUT_PATH} onSubmit={clearWorkspaceTab}><button type="submit">Log out</button></form>
-            </div>
+            {account ? <AccountSettings account={account} /> : workspaceMode === 'guest' ? (
+              <div className="account-actions">
+                <a className="workspace-action" href="/login">Sign in with Google</a>
+                <form action="/guest/logout" method="post"><button className="workspace-action" type="submit">Leave guest workspace</button></form>
+              </div>
+            ) : <p>Sign in to manage your account.</p>}
           </section>
 
           <section className="settings-section" id="privacy">
             <div className="setting-title"><div><h2>Privacy</h2><p>How your information is handled.</p></div></div>
             <div className="privacy-note">
               <ShieldCheck size={17} />
-              <p>Discord members can save conversations to their workspace. The passcode preview keeps unsent drafts in the current tab. When Gemma replies, Cloudflare Workers AI processes your message and recent conversation context.</p>
+              <p>{workspaceMode === 'guest' ? 'Your messages stay in this tab until you reload or leave the guest workspace.' : 'Your account keeps saved conversations and synced preferences. Unsent drafts stay in the current tab. When Gemma replies, Cloudflare Workers AI processes your message and recent conversation context.'}</p>
             </div>
-            {workspaceMode === 'ready' && (
-              <div className="setting-row">
-                <div className="setting-row-copy">
-                  <strong>Delete saved workspace data</strong>
-                  <small>Remove your saved conversations and synced preferences.</small>
-                  {confirmDelete && <small>Deleted conversations cannot be recovered from your account.</small>}
-                  {deleted && <small role="status">Saved workspace data deleted.</small>}
-                </div>
-                {confirmDelete ? <>
-                  <button type="button" className="workspace-action danger-action" disabled={deleting}
-                    onClick={async () => {
-                      setDeleting(true);
-                      if (await deleteAccountData()) { setDeleted(true); setConfirmDelete(false); }
-                      setDeleting(false);
-                    }}>Delete data</button>
-                  <button type="button" className="workspace-action" disabled={deleting} onClick={() => setConfirmDelete(false)}>Cancel</button>
-                </> : <button type="button" className="workspace-action" onClick={() => { setDeleted(false); setConfirmDelete(true); }}>
-                  Delete saved data
-                </button>}
-              </div>
-            )}
+            {account && <AccountPrivacy onImport={onImport} />}
             <nav className="policy-links" aria-label="Legal">
               {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{title}</a>)}
             </nav>
@@ -130,9 +111,13 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
 
           <section className="settings-section" id="usage">
             <div className="setting-title"><div><h2>Usage</h2><p>Track activity across your providers.</p></div></div>
-            <WorkspaceUsage mode={workspaceMode} admin={role === 'admin'} />
+            <WorkspaceUsage mode={workspaceMode} admin={admin} />
           </section>
 
+          {admin && <section className="settings-section" id="management">
+            <div className="setting-title"><div><h2>Access</h2><p>Manage the five private workspace places and review usage.</p></div></div>
+            <AccountManagement />
+          </section>}
           <section className="settings-section" id="providers">
             <div className="setting-title"><div><h2>Providers</h2><p>Services available in Habibi Intelligence.</p></div></div>
             {models.map((model) => (

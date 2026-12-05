@@ -1,5 +1,7 @@
 # Cloudflare Worker access gate
 
+> These instructions describe the earlier access gate. For the Google account release, use the [Google account setup and rollout instructions](GOOGLE_ACCOUNTS.md).
+
 The public app runs as a Cloudflare Worker with static assets. `src/worker.ts` checks the passcode before serving files from `dist`. The `run_worker_first` setting in `wrangler.jsonc` makes the Worker handle every request before a matching static file can be returned. Alternate Worker hostnames redirect to `intelligence.habibiland.org`, so they cannot bypass the zone rate limit. A successful passcode entry receives a signed, HTTP-only cookie that expires after 12 hours.
 
 ## 1. Add secrets to the Worker

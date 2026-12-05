@@ -1,5 +1,7 @@
 # Cloudflare Pages access gate
 
+> These instructions describe the earlier access gate. For the Google account release, use the [Google account setup and rollout instructions](GOOGLE_ACCOUNTS.md).
+
 The site now has a Cloudflare Pages Function that checks a server-side passcode before returning the app or its assets. The login page is served at the edge. A successful entry receives a signed, HTTP-only cookie that expires after 12 hours. The passcode and session signing key are Cloudflare secrets; neither belongs in Vite code or a committed file.
 
 ## 1. Create or confirm the Pages project

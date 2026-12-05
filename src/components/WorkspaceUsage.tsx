@@ -1,7 +1,9 @@
 import { Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchUsage, workspaceRequest, type WorkspaceMode } from '../useWorkspace';
-import type { SaveProvider, UsageRow } from '../workspace-contract';
+import type { ModelUsage, SaveProvider, UsageRow } from '../workspace-contract';
+
+import { ModelActivity } from './AccountManagement';
 
 interface Limit {
   provider: SaveProvider;
@@ -20,14 +22,15 @@ const fields = [
 
 export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: boolean }) {
   const [rows, setRows] = useState<UsageRow[]>([]);
+  const [models, setModels] = useState<ModelUsage[]>([]);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (mode !== 'ready') return;
     const controller = new AbortController();
-    void fetchUsage(controller.signal).then(({ usage }) => {
-      if (!controller.signal.aborted) setRows(usage);
+    void fetchUsage(controller.signal).then((result) => {
+      if (!controller.signal.aborted) { setRows(result.usage); setModels(result.models); }
     }, () => {
       if (!controller.signal.aborted) setFailed(true);
     });
@@ -37,7 +40,7 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
   if (mode !== 'ready') return (
     <div className="empty-setting">
       <Activity size={17} />
-      <span><strong>Usage unavailable</strong><small>Sign in with Discord and connect to the workspace to view your usage.</small></span>
+      <span><strong>Usage unavailable</strong><small>Sign in and connect to the workspace to view your usage.</small></span>
     </div>
   );
   return (
@@ -49,10 +52,11 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
             <div className="setting-row-copy">
               <strong>{row.provider}</strong>
               <small>{row.daily} of {row.dailyLimit} today · {row.monthly} of {row.monthlyLimit} this month</small>
-              <small>{row.tokensThisMonth} tokens · {row.failuresThisMonth} failed or unavailable requests this month</small>
+              <small>{row.tokensThisMonth === null ? 'Token count unavailable' : row.tokensThisMonth.toLocaleString() + ' reported tokens'} · {row.failuresThisMonth} failed or unavailable requests this month</small>
             </div>
           </div>
         ))}
+      {models.length > 0 && <><h3 className="account-subtitle">Model usage this month</h3><ModelActivity rows={models} /></>}
       {admin && <ProviderLimits onSaved={() => setRefresh((value) => value + 1)} />}
     </>
   );

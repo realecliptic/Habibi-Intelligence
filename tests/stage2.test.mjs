@@ -15,11 +15,12 @@ import { GEMMA_RELAY_PATH, GEMMA_RELAY_URL, signGemmaRequest, verifyGemmaRequest
 import { gemmaAdapter, GEMMA_MODEL } from '../backend/gemma.ts';
 import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 
+import { approveAccount, issueChallenge, googleVerifier, signIn } from '../backend/google-auth.mjs';
+import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
+
 const origin = 'https://intelligence.habibiland.org';
 const prefix = '/api/workspace';
 const owner = '111111111111111111';
-const other = '222222222222222222';
-const admin = '333333333333333333';
 const key = () => randomBytes(32).toString('hex');
 
 test('Worker and Pi backend keep conversations private and persistent', async (t) => {
@@ -29,7 +30,8 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const db = openWorkspace(file);
   const backendKey = key();
   const usageKey = key();
-  const server = createWorkspaceServer({ db, key: backendKey, usageKey, admins: [admin] });
+  stubCertificates(t);
+  const server = createWorkspaceServer({ db, key: backendKey, usageKey, clientId });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
@@ -39,12 +41,9 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   t.after(() => vite.close());
   const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
-  const { seal, epochSeconds } = await vite.ssrLoadModule('/functions/_session.ts');
-  const { discordConfig } = await vite.ssrLoadModule('/functions/_discord.ts');
 
   const env = {
-    PASSCODE: 'test-only-passcode', SESSION_SECRET: key(), DISCORD_BOT_TOKEN: 'test-only-bot',
-    DISCORD_CLIENT_ID: owner, DISCORD_GUILD_ID: other, DISCORD_ACCESS_ROLE_ID: admin,
+    GOOGLE_CLIENT_ID: clientId, HI_LOGIN_RATE: { limit: async () => ({ success: true }) },
     HI_BACKEND_URL: 'https://workspace-origin.invalid', HI_BACKEND_KEY: backendKey,
     HI_ACCESS_CLIENT_ID: 'test-only-client', HI_ACCESS_CLIENT_SECRET: 'test-only-access-secret',
     AI: { run: async (model, input) => {
@@ -67,19 +66,27 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     return realFetch(localBackend + url.pathname, init);
   });
 
-  async function cookie(id, life = 600) {
-    const token = await seal(env.SESSION_SECRET, discordConfig(env).sessionPurpose, `${epochSeconds() + life}.${id}`);
-    return '__Host-hi-discord-session=' + token;
+  async function createSession(email, isAdmin = false) {
+    approveAccount(db, email, { admin: isAdmin });
+    const { nonce } = issueChallenge(db);
+    const { token } = await signIn(db, { clientId, verify: googleVerifier(clientId) }, {
+      credential: fixtureToken(email, nonce),
+    }, nonce);
+    return {
+      cookie: '__Host-hi-google=' + token,
+      owner: db.prepare('SELECT owner FROM google_accounts WHERE email = ?').get(email).owner,
+    };
   }
 
-  const memberSession = await cookie(owner);
-  const otherSession = await cookie(other);
-  const adminSession = await cookie(admin);
+  const memberSession = await createSession('member@gmail.com');
+  const otherSession = await createSession('other@gmail.com');
+  const adminSession = await createSession('admin@gmail.com', true);
   const request = (path, method, session, body, requestOrigin = origin, overrides = {}) => worker.fetch(new Request(origin + path, {
     method,
     headers: {
-      Origin: requestOrigin, Cookie: session ?? '', 'Content-Type': 'application/json',
-      'X-HI-Identity': admin,
+      Origin: requestOrigin, Cookie: session?.cookie ?? '', 'Content-Type': 'application/json',
+      'X-HI-Account': session?.owner ?? '', 'X-HI-CSRF': '1',
+      'X-HI-Identity': '333333333333333333',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   }), { ...env, ...overrides });
@@ -108,21 +115,13 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.deepEqual(await (await relay(relayBody, relaySig)).json(), { response: 'Fixture response' });
 
   assert.equal((await api('', 'GET')).status, 401);
-  const loginPage = await request('/workspace', 'GET');
-  assert.equal(loginPage.headers.get('Referrer-Policy'), 'same-origin');
-  assert.match(await loginPage.text(), /Log in with Discord/);
+  assert.equal((await request('/workspace', 'GET')).headers.get('Location'), '/login');
+  const loginPage = await request('/login', 'GET');
+  assert.match(await loginPage.text(), /Google Account/);
   const appPage = await request('/workspace', 'GET', memberSession);
   assert.equal(appPage.headers.get('Referrer-Policy'), 'same-origin');
   assert.match(appPage.headers.get('Cache-Control'), /no-store/);
   assert.match(appPage.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
-  assert.equal((await api('', 'GET', await cookie(owner, -10))).status, 401);
-  const pinForm = new URLSearchParams({ passcode: env.PASSCODE, returnTo: '/workspace' });
-  const pinRequest = () => new Request(origin + '/__habibi/login', { method: 'POST', headers: { Origin: origin }, body: pinForm });
-  const throttled = await worker.fetch(pinRequest(), { ...env, HI_LOGIN_RATE: { limit: async () => ({ success: false }) } });
-  assert.equal(throttled.status, 429);
-  const pin = await worker.fetch(pinRequest(), env);
-  assert.equal(pin.status, 303);
-  assert.equal((await api('', 'GET', pin.headers.get('Set-Cookie').split(';')[0])).status, 403);
   assert.equal((await api('', 'GET', memberSession, undefined, origin, { HI_BACKEND_KEY: '' })).status, 503);
   assert.equal((await realFetch(localBackend + '/', { headers: { 'X-HI-Identity': owner } })).status, 401);
   assert.equal((await api('/conversations', 'POST', memberSession, start, 'https://elsewhere.invalid')).status, 403);
@@ -155,7 +154,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('/admin/limits', 'PUT', adminSession, updateLimits)).status, 200);
   assert.equal((await api('/admin/limits', 'PUT', adminSession, { ...updateLimits, daily: -1 })).status, 400);
   assert.equal((await api('/preferences', 'PATCH', memberSession, { provider: 'ChatGPT', theme: 'dark' })).status, 200);
-  assert.deepEqual((await (await api('', 'GET', await cookie(owner))).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
+  assert.deepEqual((await (await api('', 'GET', memberSession)).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
   const renamed = await api('/conversations/' + id, 'PATCH', memberSession, { title: 'Renamed' });
   assert.equal((await renamed.json()).title, 'Renamed');
   assert.equal((await api(`/conversations/${id}/generate`, 'POST', memberSession, { promptId: appended.id })).status, 409);
@@ -255,28 +254,26 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal(backup('restore', snapshot, restored).status, 1, 'restore must not replace a database');
   const copy = openWorkspace(restored);
   try {
-    assert.equal(copy.prepare('SELECT title FROM conversations WHERE owner = ? AND id = ?').get(owner, id).title, 'Renamed');
-    assert.equal(copy.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(owner).total, 5);
+    assert.equal(copy.prepare('SELECT title FROM conversations WHERE owner = ? AND id = ?').get(memberSession.owner, id).title, 'Renamed');
+    assert.equal(copy.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(memberSession.owner).total, 5);
   } finally {
     copy.close();
   }
 
   assert.equal((await api('/conversations/' + emptyId, 'DELETE', memberSession)).status, 200);
   assert.equal((await api('/account', 'DELETE', memberSession)).status, 200);
-  assert.equal((await read(memberSession)).status, 404);
-  const freshAccount = await (await api('', 'GET', memberSession)).json();
-  assert.deepEqual(freshAccount, { role: 'member', preferences: {}, conversations: [] });
-  assert.equal(db.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(owner).total, 0);
+  assert.equal((await read(memberSession)).status, 401);
+  assert.equal(db.prepare('SELECT count(*) AS total FROM messages WHERE owner = ?').get(memberSession.owner).total, 0);
 
-  const rateSubject = createHmac('sha256', usageKey).update(other).digest('hex');
+  const rateSubject = createHmac('sha256', usageKey).update(otherSession.owner).digest('hex');
   const now = Math.floor(Date.now() / 60_000);
   db.prepare('UPDATE request_limits SET requests = 90, minute = ? WHERE subject = ?').run(now, rateSubject);
   const limited = await api('', 'GET', otherSession);
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('Retry-After'), '60');
-  const logout = await request('/__habibi/logout', 'POST', memberSession);
-  assert.equal(logout.status, 303);
-  assert.ok(logout.headers.getSetCookie().every((value) => value.includes('Max-Age=0')));
+  const logout = await api('/account/logout', 'POST', adminSession, {});
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/);
 });
 
 test('provider adapter reservations cap spending and record usage and failures', async () => {
@@ -323,7 +320,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 3);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 4);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');
       assert.equal(updated.prepare('PRAGMA foreign_key_check').get(), undefined);

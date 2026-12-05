@@ -1,45 +1,137 @@
 import { relayGemma, type GemmaBinding } from '../functions/_gemma';
+import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
+import { googlePage } from '../functions/_google-pages';
+import { renderLegalPage } from '../functions/_legal';
+import { workspaceError, workspaceProxy, type WorkspaceEnvironment } from '../functions/_workspace';
 import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
-import { onRequest, type AuthEnvironment } from '../functions/_middleware';
+import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_SESSION, SESSION_TOKEN } from './google-contract';
+import { LEGAL_LINKS } from './legal-links';
+import { API_PATH } from './workspace-contract';
 
-interface WorkerEnvironment extends AuthEnvironment {
+interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
+  GOOGLE_CLIENT_ID?: string;
+  HI_LOCAL_DEVELOPMENT?: string;
   AI?: GemmaBinding;
-  ASSETS: {
-    fetch(request: Request): Promise<Response>;
-  };
+  ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
 const PUBLIC_HOST = 'intelligence.habibiland.org';
+const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
+  '/habibi-intelligence-mark.png', '/google-login.js', '/google-login.css', '/google-access.css']);
+
+function documentHeaders(headers: Headers, login: boolean) {
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self'" + (login ? ' https://accounts.google.com/gsi/client' : ''),
+    "style-src 'self' 'unsafe-inline'" + (login ? ' https://accounts.google.com/gsi/style' : ''),
+    "img-src 'self' https://lh3.googleusercontent.com",
+    "connect-src 'self'" + (login ? ' https://accounts.google.com/gsi/' : ''),
+    "frame-src " + (login ? 'https://accounts.google.com/gsi/' : "'none'"),
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '));
+  headers.set('Cross-Origin-Opener-Policy', login ? 'same-origin-allow-popups' : 'same-origin');
+  headers.set('Permissions-Policy', login ? 'identity-credentials-get=(self "https://accounts.google.com")' : 'identity-credentials-get=()');
+  headers.set('Referrer-Policy', login ? 'strict-origin-when-cross-origin' : 'same-origin');
+  headers.set('X-Content-Type-Options', 'nosniff');
+}
+
+function html(body: string, status = 200, login = false, head = false, localHttp = false) {
+  const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' });
+  documentHeaders(headers, login);
+  if (login && localHttp) headers.set('Referrer-Policy', 'no-referrer-when-downgrade');
+  return new Response(head ? null : body, { headers, status });
+}
+
+function cookie(request: Request, name: string) {
+  const prefix = name + '=';
+  const token = request.headers.get('Cookie')?.split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(prefix))?.slice(prefix.length);
+  return token && SESSION_TOKEN.test(token) ? token : undefined;
+}
+
+async function handle(request: Request, env: WorkerEnvironment, url: URL, local: boolean) {
+  const path = url.pathname;
+  if (path === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
+
+  if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
+  const token = cookie(request, GOOGLE_SESSION);
+  if (path === API_PATH || path.startsWith(API_PATH + '/')) {
+    const upstreamPath = path.slice(API_PATH.length) || '/';
+    if (['/auth/google', '/auth/challenge'].includes(upstreamPath)) {
+      if (request.method !== 'POST') return workspaceError(405, 'method_not_allowed');
+      if (request.headers.get('Origin') !== url.origin || request.headers.get('X-HI-CSRF') !== '1') {
+        return workspaceError(403, 'invalid_origin');
+      }
+      if (!GOOGLE_CLIENT_ID.test(env.GOOGLE_CLIENT_ID ?? '') || (!local && !env.HI_LOGIN_RATE)) {
+        return workspaceError(503, 'storage_unavailable');
+      }
+      const source = request.headers.get('CF-Connecting-IP') ?? '127.0.0.1';
+      if (env.HI_LOGIN_RATE && !(await env.HI_LOGIN_RATE.limit({ key: source })).success) {
+        return workspaceError(429, 'rate_limited', { 'Retry-After': '60' });
+      }
+      return workspaceProxy(request, env, { path: upstreamPath, token, nonce: cookie(request, GOOGLE_CHALLENGE), source, local });
+    }
+    if (!token) return workspaceError(401, 'sign_in_required');
+    const account = request.headers.get('X-HI-Account') ?? undefined;
+    if (account && !/^[a-f0-9-]{36}$/u.test(account)) return workspaceError(400, 'invalid_account');
+    return workspaceProxy(request, env, { path: upstreamPath, token, account, local });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') return workspaceError(405, 'method_not_allowed');
+  const head = request.method === 'HEAD';
+  const legal = LEGAL_LINKS.find((link) => link.path === path || '/legal/' + link.id === path);
+  if (legal) return html(renderLegalPage(legal), 200, false, head);
+  if (path === '/') return html(googlePage(undefined, 'home', Boolean(token)), 200, false, head);
+  if (path === '/login') return html(googlePage(env.GOOGLE_CLIENT_ID, 'login', false, {
+    enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),
+  }), 200, true, head, local && url.protocol === 'http:');
+  if (path === '/access-denied') return html(googlePage(undefined, 'denied'), 403, false, head);
+  if (publicAssets.has(path)) return env.ASSETS.fetch(request);
+
+  if (path === '/guest/session') {
+    return await validGuest(request, env, local)
+      ? Response.json({ guest: true }, { headers: { 'Cache-Control': 'no-store' } })
+      : workspaceError(401, 'sign_in_required');
+  }
+  const guestPage = path === '/guest' || path === '/guest/';
+  const workspace = path === '/workspace' || path === '/workspace/' || path === '/index.html';
+  const privateAsset = path.startsWith('/assets/') || path.startsWith('/providers/') || path === '/tech-kidz-workspace.jpg';
+  if (!workspace && !guestPage && !privateAsset) return new Response('Not found', { status: 404 });
+  const signIn = () => new Response(null, { status: 303, headers: { Location: '/login', 'Cache-Control': 'no-store' } });
+  if (guestPage && !await validGuest(request, env, local)) return signIn();
+  if (workspace && !token) return signIn();
+  if (privateAsset && !token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
+  // Validate against the Pi on every workspace document load. Bundled assets are
+  // static files with no user data. Account data comes only from the protected API.
+  if (workspace) {
+    const check = await workspaceProxy(new Request(url), env, { path: '/auth/session', token, local });
+    if (check.status === 401) return signIn();
+    if (!check.ok) return html(googlePage(undefined, 'unavailable'), 503, false, head);
+  }
+  const asset = await env.ASSETS.fetch(guestPage ? new Request(new URL('/workspace', url), request) : request);
+  const headers = new Headers(asset.headers);
+  if (headers.get('Content-Type')?.startsWith('text/html')) {
+    if (!workspace && !guestPage) return new Response('Not found', { status: 404 });
+    documentHeaders(headers, false);
+  }
+  else headers.set('Cache-Control', 'private, no-store');
+  return new Response(asset.body, { status: asset.status, headers });
+}
 
 export default {
-  fetch(request: Request, env: WorkerEnvironment): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnvironment): Promise<Response> {
     const url = new URL(request.url);
-    if (url.hostname !== PUBLIC_HOST) {
-      url.hostname = PUBLIC_HOST;
+    const local = env.HI_LOCAL_DEVELOPMENT === 'true' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (!local && (url.hostname !== PUBLIC_HOST || url.protocol !== 'https:' || url.port)) {
+      url.host = PUBLIC_HOST;
       url.protocol = 'https:';
-      return Promise.resolve(Response.redirect(url.toString(), 308));
+      url.port = '';
+      return Response.redirect(url.toString(), 308);
     }
-
-    if (url.protocol !== 'https:') {
-      url.protocol = 'https:';
-      return Promise.resolve(Response.redirect(url.toString(), 308));
-    }
-
-    if (url.pathname === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
-
-    return onRequest({
-      request,
-      env,
-      next: async () => {
-        const asset = await env.ASSETS.fetch(request);
-        if (!asset.headers.get('Content-Type')?.startsWith('text/html')) return asset;
-        const headers = new Headers(asset.headers);
-        headers.set('Cache-Control', 'private, no-store');
-        headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://cdn.discordapp.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-        headers.set('Referrer-Policy', 'same-origin');
-        headers.set('X-Content-Type-Options', 'nosniff');
-        return new Response(asset.body, { status: asset.status, headers });
-      },
-    });
+    const response = await handle(request, env, url, local);
+    if (local) return response;
+    const outgoing = new Response(response.body, response);
+    outgoing.headers.set('Strict-Transport-Security', 'max-age=31536000');
+    return outgoing;
   },
 };

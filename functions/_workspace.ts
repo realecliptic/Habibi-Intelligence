@@ -1,4 +1,5 @@
-import { API_PATH, BODY_LIMIT, GENERATION_CONTENT_TYPE } from '../src/workspace-contract';
+import { IMPORT_LIMIT } from '../src/google-contract';
+import { BODY_LIMIT, GENERATION_CONTENT_TYPE } from '../src/workspace-contract';
 
 export interface WorkspaceEnvironment {
   HI_BACKEND_URL?: string;
@@ -15,15 +16,25 @@ export function workspaceError(status: number, code: string, headers?: HeadersIn
   return Response.json({ error: code }, { status, headers: safe });
 }
 
-export async function workspaceProxy(request: Request, env: WorkspaceEnvironment, userId: string) {
+interface WorkspaceForward {
+  path: string;
+  token?: string;
+  nonce?: string;
+  source?: string;
+  account?: string;
+  local?: boolean;
+}
+
+export async function workspaceProxy(request: Request, env: WorkspaceEnvironment, { path, token, nonce, source, account, local }: WorkspaceForward) {
   const url = new URL(request.url);
+  const limit = path === '/conversations/import' ? IMPORT_LIMIT : BODY_LIMIT;
   const write = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method);
   if (!write && request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
-  if (write && request.headers.get('Origin') !== url.origin) return workspaceError(403, 'invalid_origin');
+  if (write && (request.headers.get('Origin') !== url.origin || request.headers.get('X-HI-CSRF') !== '1')) return workspaceError(403, 'invalid_origin');
 
   const { HI_BACKEND_URL, HI_BACKEND_KEY, HI_ACCESS_CLIENT_ID, HI_ACCESS_CLIENT_SECRET } = env;
   if (!HI_BACKEND_URL || !/^[a-f0-9]{64}$/u.test(HI_BACKEND_KEY ?? '') ||
-      !HI_ACCESS_CLIENT_ID || !HI_ACCESS_CLIENT_SECRET) return workspaceError(503, 'storage_unavailable');
+      (!local && (!HI_ACCESS_CLIENT_ID || !HI_ACCESS_CLIENT_SECRET))) return workspaceError(503, 'storage_unavailable');
 
   let origin: URL;
   try {
@@ -31,28 +42,32 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   } catch {
     return workspaceError(503, 'storage_unavailable');
   }
-  if (origin.protocol !== 'https:' || origin.origin === url.origin || origin.username || origin.password ||
+  const localBackend = local && origin.protocol === 'http:' && origin.hostname === '127.0.0.1';
+  if ((!localBackend && origin.protocol !== 'https:') || origin.origin === url.origin || origin.username || origin.password ||
       origin.pathname !== '/' || origin.search || origin.hash) return workspaceError(503, 'storage_unavailable');
 
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
-    if (!write || request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-      return workspaceError(415, 'json_required');
-    }
-    if (Number(request.headers.get('Content-Length')) > BODY_LIMIT) return workspaceError(413, 'body_too_large');
+    if (!write) return workspaceError(415, 'json_required');
+    const json = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'application/json';
+    if (Number(request.headers.get('Content-Length')) > limit) return workspaceError(413, 'body_too_large');
 
     const reader = request.body.getReader();
-    const buffer = new Uint8Array(BODY_LIMIT);
+    const chunks: Uint8Array[] = [];
     let length = 0;
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (length + value.length > BODY_LIMIT) {
+        if (value.length && !json) {
+          await reader.cancel();
+          return workspaceError(415, 'json_required');
+        }
+        if (length + value.length > limit) {
           await reader.cancel();
           return workspaceError(413, 'body_too_large');
         }
-        buffer.set(value, length);
+        chunks.push(value);
         length += value.length;
       }
     } catch {
@@ -60,39 +75,57 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
     } finally {
       reader.releaseLock();
     }
-    body = buffer.subarray(0, length);
+    if (length) {
+      body = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
+    }
   }
 
   // Assign to an already validated URL so a client path cannot override the origin.
-  origin.pathname = url.pathname.slice(API_PATH.length) || '/';
+  origin.pathname = path;
   const headers = new Headers({
     Authorization: `Bearer ${HI_BACKEND_KEY}`,
     'User-Agent': 'Habibi-Intelligence-Worker/1.0',
-    'CF-Access-Client-Id': HI_ACCESS_CLIENT_ID,
-    'CF-Access-Client-Secret': HI_ACCESS_CLIENT_SECRET,
-    'X-HI-Identity': userId,
   });
+  if (HI_ACCESS_CLIENT_ID && HI_ACCESS_CLIENT_SECRET) {
+    headers.set('CF-Access-Client-Id', HI_ACCESS_CLIENT_ID);
+    headers.set('CF-Access-Client-Secret', HI_ACCESS_CLIENT_SECRET);
+  }
+  if (token) headers.set('X-HI-Session', token);
+  if (nonce) headers.set('X-HI-Nonce', nonce);
+  if (account) headers.set('X-HI-Account', account);
+  if (source) headers.set('X-HI-Auth-Source', source);
   if (body) headers.set('Content-Type', 'application/json');
 
   const streaming = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/generate$/u.test(origin.pathname);
   try {
     const upstream = await fetch(origin, {
-      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming ? 70_000 : 8000)]),
+      method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming || path === '/account/export' ? 70_000 : 8000)]),
     });
     const contentType = upstream.headers.get('Content-Type')?.split(';')[0];
     const validStream = streaming && upstream.status === 200 && contentType === GENERATION_CONTENT_TYPE;
-    if ((!validStream && contentType !== 'application/json') || upstream.status === 401 || upstream.status >= 500) return workspaceError(503, 'storage_unavailable');
-    const outgoing = {
+    if ((!validStream && contentType !== 'application/json') || (upstream.status >= 500 && !(path === '/auth/google' && upstream.status === 503))) return workspaceError(503, 'storage_unavailable');
+    const outgoing = new Headers({
       'Content-Type': (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
-    };
-    const retry = upstream.headers.get('Retry-After');
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: retry ? { ...outgoing, 'Retry-After': retry } : outgoing,
     });
+    if (upstream.ok && ['/auth/challenge', '/auth/google', '/account/logout', '/account'].includes(path)) {
+      // Workers provides getAll for Set-Cookie on runtimes without getSetCookie.
+      const headers = upstream.headers as Headers & { getAll?(name: string): string[] };
+      const cookies = headers.getSetCookie?.() ?? headers.getAll?.('Set-Cookie') ?? [];
+      for (const cookie of cookies) {
+        if (/^__Host-hi-google(?:-nonce)?=/u.test(cookie)) outgoing.append('Set-Cookie', cookie);
+      }
+    }
+    if (upstream.ok && path === '/account/export') {
+      outgoing.set('Content-Disposition', 'attachment; filename="habibi-intelligence-account.json"');
+    }
+    const retry = upstream.headers.get('Retry-After');
+    if (retry) outgoing.set('Retry-After', retry);
+    return new Response(upstream.body, { status: upstream.status, headers: outgoing });
   } catch {
     console.warn(JSON.stringify({ event: 'workspace_backend_unavailable' }));
     return workspaceError(503, 'storage_unavailable');

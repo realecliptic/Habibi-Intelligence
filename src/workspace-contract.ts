@@ -32,6 +32,7 @@ export interface Preferences {
 }
 
 export interface WorkspaceAccount {
+  profile: GoogleProfile;
   role: 'member' | 'admin';
   preferences: Partial<Preferences>;
   conversations: ConversationSummary[];
@@ -43,7 +44,7 @@ export interface UsageRow {
   daily: number;
   monthly: number;
   failuresThisMonth: number;
-  tokensThisMonth: number;
+  tokensThisMonth: number | null;
   dailyLimit: number;
   monthlyLimit: number;
 }
@@ -52,3 +53,45 @@ export type GenerationEvent =
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }
   | { type: 'error'; code: string };
+
+export interface GoogleProfile {
+  id: string;
+  displayName: string;
+  email: string;
+  picture: string | null;
+  createdAt: number;
+  lastSignIn: number;
+}
+
+export interface AccountSession {
+  id: string;
+  createdAt: number;
+  lastSeen: number;
+  expiresAt: number;
+  current: number;
+}
+
+export interface ModelUsage {
+  provider: SaveProvider;
+  model: string | null;
+  requests: number;
+  tokens: number | null;
+  errors: number;
+}
+
+export interface AccountLimit {
+  provider: SaveProvider;
+  daily: number;
+  monthly: number;
+}
+
+export interface ManagedAccount {
+  email: string;
+  displayName: string | null;
+  lastSignIn: number | null;
+  linked: boolean;
+  role: WorkspaceAccount['role'];
+  status: 'approved' | 'suspended';
+  limits: AccountLimit[];
+  usage: UsageRow[];
+}

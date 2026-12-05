@@ -11,7 +11,7 @@ Last updated 4 December 2026
 | Composer and conversation previews | Completed | Local drafting, Markdown and code examples, copy controls, timestamps, and labelled loading and failed-response previews |
 | Settings and public policies | Completed | Appearance, account and usage placeholders, provider availability, and links to privacy, terms and cookie policies |
 | Navigation and responsive verification | Completed | Checked at 1440, 820 and 390 pixels. The mobile drawer moves focus on opening, closes on Escape and restores focus |
-| Production passcode gate | Completed | Previously verified on the custom HTTPS domain. The deployed preview continues to use the passcode |
+| Production passcode gate | Completed | Verified on the custom HTTPS domain in the earlier preview release |
 
 The current development checkout meets the Stage 1 visual criteria. Unsent composer text survives a refresh in the same browser tab. Sample conversations and response states are demonstrations. They make no provider requests and store no chat history across refreshes. Open **Preview response: loading** or **Preview response: error** in the sidebar to inspect the two states.
 
@@ -42,6 +42,23 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | UX, administration, Claude and launch review | Planned | See the original Stage 3 milestones. |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
+
+## Google authentication and accounts
+
+The Google account release is serving production traffic. Cloudflare Worker version `0a15ff81-125e-4889-bbde-8540fe372af5` is active at 100%. The Pi migrated a copy of the production database to schema v4 and retained a verified schema v3 rollback snapshot.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Google Identity Services and token validation | Completed | Official popup button, FedCM option, backend verification, nonce and replay checks. Fixture certificate coverage passed and the real administrator signed in on the live origin. |
+| Invite-only membership and sessions | Completed | One approved administrator and four approved members in production. Server-managed roles, code-free Google sign-in for Gmail and verified Google-hosted mailboxes, revocation and suspension. |
+| Account settings, export and deletion | Completed | Profile menu, account switching, session controls and data management, with local integration coverage. |
+| Account-specific chats, settings and usage | Completed | Private, synced storage, explicit legacy import and model-level usage. Existing Gemma adapter and shared quotas retained. |
+| Public homepage and legal pages | Completed | Public accessibility and route aliases verified locally. Controller and data-transfer details require owner confirmation. |
+| Real Google consent and browser verification | In Progress | The owner signed in on the live origin and confirmed the Administrator role. The Pi confirmed a valid administrator session. The updated Google button opens Google’s account sign-in. First sign-in by the four newly approved members is pending. |
+| Production rollout | Completed | The revised login is live. The original guest PIN opens the isolated guest workspace and survives a refresh in WebKit. |
+| Google brand review | Planned | Confirm controller and transfer details, then submit for review. |
+
+See the [Google account implementation and rollout report](GOOGLE_ACCOUNTS.md). The preceding Stage 2 notes describe the earlier Discord and passcode release.
 
 ## Future features
 

@@ -1,12 +1,23 @@
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { resolve, extname } from 'node:path';
 import { Readable } from 'node:stream';
+import { OAuth2Client } from 'google-auth-library';
+import { approveAccount, googleVerifier, issueChallenge, signIn } from '../backend/google-auth.mjs';
+import { certificates, clientId, fixtureToken } from './google-fixture.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { openWorkspace } from '../backend/storage.mjs';
 
-const port = 4197;
+const port = Number(process.env.HI_FIXTURE_PORT ?? 4197);
+const tlsKey = process.env.HI_FIXTURE_TLS_KEY;
+const tlsCert = process.env.HI_FIXTURE_TLS_CERT;
+if (Boolean(tlsKey) !== Boolean(tlsCert)) throw new Error('Provide both the fixture TLS key and certificate');
+const protocol = tlsKey ? 'https' : 'http';
 if (process.env.HI_FIXTURE_GEMMA === '1') {
   adapters.set('Gemma', {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
@@ -41,80 +52,102 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
     classifyError: () => 'unavailable',
   });
 }
-const fixtureOrigin = 'https://intelligence.habibiland.org';
-const ids = { member: '111111111111111111', other: '222222222222222222', admin: '333333333333333333' };
+const emails = { member: 'member@gmail.com', other: 'other@gmail.com', admin: 'admin@gmail.com' };
 const key = () => randomBytes(32).toString('hex');
 const db = openWorkspace(':memory:');
 const backendKey = key();
-const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), admins: [ids.admin] });
-await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+const previewPinFile = process.env.HI_FIXTURE_PIN_FILE;
+const initialPin = previewPinFile ? key() : '246810';
+OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
+const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId });
+await new Promise((ready) => backend.listen(0, '127.0.0.1', ready));
 
-const vite = await createVite({ server: { middlewareMode: true }, appType: 'spa' });
+const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
-const { seal, epochSeconds } = await vite.ssrLoadModule('/functions/_session.ts');
-const { discordConfig } = await vite.ssrLoadModule('/functions/_discord.ts');
-
+const dist = resolve('dist');
+const types = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2',
+};
 const env = {
-  PASSCODE: key(), SESSION_SECRET: key(), DISCORD_BOT_TOKEN: 'local-fixture-only',
-  DISCORD_CLIENT_ID: ids.member, DISCORD_GUILD_ID: ids.other, DISCORD_ACCESS_ROLE_ID: ids.admin,
-  HI_BACKEND_URL: 'https://workspace-origin.invalid', HI_BACKEND_KEY: backendKey,
-  HI_ACCESS_CLIENT_ID: 'local-fixture-only', HI_ACCESS_CLIENT_SECRET: 'local-fixture-only',
-};
-const fetchLocal = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input);
-  if (url.origin !== env.HI_BACKEND_URL) throw new Error('The workspace fixture only permits requests to its local backend');
-  return fetchLocal(`http://127.0.0.1:${backend.address().port}${url.pathname}`, init);
+  GOOGLE_CLIENT_ID: clientId,
+  get PASSCODE() {
+    if (!previewPinFile) return initialPin;
+    try {
+      const pin = readFileSync(previewPinFile, 'utf8').replace(/\r?\n$/u, '');
+      return pin && pin.length <= 128 ? pin : initialPin;
+    } catch {
+      return initialPin;
+    }
+  },
+  SESSION_SECRET: key(),
+  HI_LOCAL_DEVELOPMENT: 'true',
+  HI_BACKEND_URL: 'http://127.0.0.1:' + backend.address().port,
+  HI_BACKEND_KEY: backendKey,
+  ASSETS: {
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      const asset = resolve(dist, '.' + (path.startsWith('/workspace') ? '/index.html' : path));
+      if (!asset.startsWith(dist + '/')) return new Response(null, { status: 404 });
+      try {
+        const content = await readFile(asset);
+        return new Response(request.method === 'HEAD' ? null : content, {
+          headers: { 'Content-Type': types[extname(asset)] ?? 'application/octet-stream' },
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    },
+  },
 };
 
-const app = createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://127.0.0.1:' + port);
-    const cookieName = 'hi-local-fixture';
+    const url = new URL(req.url, protocol + '://127.0.0.1:' + port);
+    if (req.headers.host !== '127.0.0.1:' + port && req.headers.host !== 'localhost:' + port) {
+      res.writeHead(403).end();
+      return;
+    }
+    const browserUrl = new URL(url.pathname + url.search, `${protocol}://${req.headers.host}`);
     if (url.pathname === '/__fixture') {
-      const requested = url.searchParams.get('user');
-      const fixture = ['member', 'other', 'admin', 'preview'].includes(requested) ? requested : 'member';
-      res.writeHead(303, { 'Set-Cookie': `${cookieName}=${fixture}; HttpOnly; SameSite=Strict; Path=/`, Location: '/workspace' });
+      const name = url.searchParams.get('user');
+      const email = emails[name];
+      if (!Object.hasOwn(emails, name) || !email) { res.writeHead(404).end(); return; }
+      approveAccount(db, email, { admin: name === 'admin' });
+      const { nonce } = issueChallenge(db);
+      const { token } = await signIn(db, { clientId, verify: googleVerifier(clientId) }, {
+        credential: fixtureToken(email, nonce, { name: name[0].toUpperCase() + name.slice(1) + ' Test', picture: undefined }),
+      }, nonce);
+      res.writeHead(303, {
+        'Set-Cookie': `__Host-hi-google=${token}; Secure; HttpOnly; SameSite=Lax; Path=/`,
+        'Location': '/workspace', 'Cache-Control': 'no-store',
+      });
       res.end();
       return;
     }
-    if (url.pathname === '/__habibi/profile') {
-      res.writeHead(204).end();
-      return;
-    }
-    if (!url.pathname.startsWith('/api/workspace')) {
-      vite.middlewares(req, res);
-      return;
-    }
-
-    const fixture = req.headers.cookie?.match(/(?:^|; )hi-local-fixture=(member|other|admin|preview)(?:;|$)/u)?.[1] ?? 'member';
-    const expiry = epochSeconds() + 600;
     const headers = new Headers();
-    if (fixture === 'preview') {
-      headers.set('Cookie', 'hi_session=' + await seal(env.SESSION_SECRET, 'habibi-session-v1', String(expiry)));
-    } else {
-      const purpose = discordConfig(env).sessionPurpose;
-      headers.set('Cookie', '__Host-hi-discord-session=' + await seal(env.SESSION_SECRET, purpose, `${expiry}.${ids[fixture]}`));
-    }
-    if (req.headers.origin === url.origin) headers.set('Origin', fixtureOrigin);
-    if (req.headers['content-type']) headers.set('Content-Type', req.headers['content-type']);
+    for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const result = await worker.fetch(new Request(fixtureOrigin + url.pathname + url.search, {
+    const result = await worker.fetch(new Request(browserUrl, {
       method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
     }), env);
-    res.writeHead(result.status, Object.fromEntries(result.headers));
+    const outgoing = Object.fromEntries(result.headers);
+    delete outgoing['set-cookie'];
+    if (result.headers.getSetCookie().length) outgoing['set-cookie'] = result.headers.getSetCookie();
+    res.writeHead(result.status, outgoing);
     if (!result.body) { res.end(); return; }
-    const source = Readable.fromWeb(result.body);
-    source.on('error', () => res.destroy());
-    res.once('close', () => source.destroy());
-    source.pipe(res);
-  } catch (error) {
-    console.error(error.message);
+    const stream = Readable.fromWeb(result.body);
+    stream.on('error', () => res.destroy());
+    res.once('close', () => stream.destroy());
+    stream.pipe(res);
+  } catch {
     res.writeHead(500).end();
   }
-});
-app.listen(port, '127.0.0.1', () => console.log(`Workspace fixture: http://127.0.0.1:${port}/__fixture?user=member`));
+};
+const app = tlsKey ? createHttpsServer({ key: await readFile(tlsKey), cert: await readFile(tlsCert) }, handleRequest)
+  : createServer(handleRequest);
+app.listen(port, '127.0.0.1', () => console.log(`Workspace fixture: ${protocol}://127.0.0.1:${port}/__fixture?user=member`));
 
 async function close() {
   app.closeAllConnections();

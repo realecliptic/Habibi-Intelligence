@@ -21,7 +21,7 @@ export function WelcomeView({ composer, setInput, inputRef, workspaceStatus }: W
           </div>
           <div className="welcome-artwork" aria-hidden="true">
             <div className="welcome-orbit"><span /></div>
-            <img src="/habibi-intelligence-mark.png" width="168" height="157" alt="" />
+            <img src="/habibi-intelligence-mark.svg" width="168" height="157" alt="" />
           </div>
         </div>
 

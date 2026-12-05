@@ -1,10 +1,10 @@
 import {
   MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2,
-  ShieldCheck, UserRound, X,
+  ShieldCheck, X,
 } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
-import { PROFILE_PATH, type DiscordProfile } from '../access-routes';
-import type { ConversationSummary } from '../workspace-contract';
+import { type RefObject } from 'react';
+import { AccountMenu } from './AccountSettings';
+import type { ConversationSummary, GoogleProfile } from '../workspace-contract';
 import { seedHistory, workspace, type View } from '../design';
 
 type SidebarProps = {
@@ -12,6 +12,7 @@ type SidebarProps = {
   conversation: string | null;
   collapsed: boolean;
   activeId?: string;
+  profile?: GoogleProfile;
   saved: ConversationSummary[];
   savedEnabled: boolean;
   busy: boolean;
@@ -27,28 +28,9 @@ type SidebarProps = {
 };
 
 export function Sidebar({
-  view, conversation, collapsed, onNewConversation, onOpenPreview, activeId, saved, savedEnabled, busy, onOpenSaved, onHome,
+  view, conversation, collapsed, onNewConversation, onOpenPreview, activeId, profile, saved, savedEnabled, busy, onOpenSaved, onHome,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch,
 }: SidebarProps) {
-  const [profile, setProfile] = useState<DiscordProfile | null>(null);
-  const [avatarUnavailable, setAvatarUnavailable] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function loadProfile() {
-      try {
-        const response = await fetch(PROFILE_PATH, { signal: controller.signal });
-        if (response.status !== 200 || !response.headers.get('Content-Type')?.startsWith('application/json')) return;
-        const currentProfile = await response.json() as DiscordProfile;
-        if (!controller.signal.aborted) setProfile(currentProfile);
-      } catch {
-        // A profile request can fail independently of the workspace session.
-      }
-    }
-    void loadProfile();
-    return () => controller.abort();
-  }, []);
-
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="sidebar-top">
@@ -105,21 +87,7 @@ export function Sidebar({
 
       <div className="sidebar-spacer" />
       <div className="sidebar-footnote"><ShieldCheck size={15} /><span>Your conversations stay yours.</span></div>
-      {profile && (
-        <div className="signed-in-profile" role="group" aria-label={collapsed ? `${profile.displayName}, @${profile.username}. Signed in with Discord` : 'Discord profile'}>
-          {avatarUnavailable ? (
-            <span className="profile-avatar profile-avatar-fallback" aria-hidden="true"><UserRound size={18} /></span>
-          ) : (
-            <img className="profile-avatar" src={profile.avatarUrl} alt="" width={36} height={36}
-              referrerPolicy="no-referrer" onError={() => setAvatarUnavailable(true)} />
-          )}
-          <div className="profile-copy">
-            <strong title={profile.displayName}>{profile.displayName}</strong>
-            <small title={`@${profile.username}`}>@{profile.username}</small>
-            <small>Signed in with Discord</small>
-          </div>
-        </div>
-      )}
+      {profile && <AccountMenu profile={profile} openSettings={onOpenSettings} />}
       <button className="account-button" onClick={onOpenSettings} aria-label={`${workspace.name} workspace settings`} title="Workspace settings">
         <img className="workspace-avatar" src={workspace.logo} alt="" width={36} height={36} />
         <span className="account-copy"><strong>{workspace.name}</strong><small>Personal workspace</small></span>

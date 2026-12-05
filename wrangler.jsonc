@@ -6,11 +6,6 @@
   "workers_dev": false,
   "keep_vars": true,
   "ai": { "binding": "AI" },
-  "vars": {
-    "DISCORD_ACCESS_ROLE_ID": "1578136197065347285",
-    "DISCORD_CLIENT_ID": "1572315642206621797",
-    "DISCORD_GUILD_ID": "1570444483198459977"
-  },
   "ratelimits": [
     { "name": "HI_LOGIN_RATE", "namespace_id": "1578136", "simple": { "limit": 10, "period": 60 } }
   ],
