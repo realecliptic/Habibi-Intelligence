@@ -2,13 +2,16 @@ import { LEGAL_LINKS } from '../src/legal-links';
 
 type LegalLink = (typeof LEGAL_LINKS)[number];
 
-const contactEmail = 'habibihouse.office@gmail.com';
+const contactEmail = 'privacy@habibiland.org';
 const contact = `<a href="mailto:${contactEmail}">${contactEmail}</a>`;
-const updated = '<time datetime="2026-12-04">4 December 2026</time>';
+const updated = '<time datetime="2026-12-05">5 December 2026</time>';
 
 const policies: Record<LegalLink['id'], string> = {
   privacy: `
     <p>This notice explains how Habibi Intelligence handles information when you use its private AI workspace at intelligence.habibiland.org.</p>
+
+    <h2>Who operates Habibi Intelligence</h2>
+    <p>Habibi Land is the operating name used by the individual who runs Habibi Intelligence and acts as its data controller. For privacy questions or requests about your personal data, contact ${contact}.</p>
 
     <h2>What we collect and why</h2>
     <ul>
@@ -23,12 +26,13 @@ const policies: Record<LegalLink['id'], string> = {
     <p>Cloudflare hosts and protects the workspace, carries traffic to the backend and provides the Gemma 4 integration. It can process network information, diagnostic data and AI requests outside the UK. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</a> for its handling of data and international transfers. For information about the safeguards that apply to your data, contact us at ${contact}.</p>
 
     <h2>Retention and deletion</h2>
-    <p>We keep linked account profiles, preferences and saved conversations while your account is active or suspended. You can delete individual conversations, export your data, or delete your account through Settings. Account deletion removes your profile, invitation, preferences, live conversations and sessions. Request counts without the deleted account link remain for shared quota enforcement. Pending invitations stay on the allowlist until they are removed or used to link an account. Usage records cover the current and previous calendar months. Sign-in sessions expire after seven days. Restricted database backups follow a 14-day rotation.</p>
+    <p>We keep linked account profiles, preferences and saved conversations while your account is active or suspended. You can delete individual conversations, export your data, or delete your account through Settings. Account deletion removes your profile, invitation, preferences, live conversations and sessions. Request counts without the deleted account link remain for shared quota enforcement. Pending invitations stay on the allowlist until they are removed or used to link an account. Usage records cover the current and previous calendar months. Sign-in sessions expire after seven days.</p>
+    <p>Routine database backups follow a 14-day rotation. We retain support emails and related records for two years after the request is closed.</p>
     <p>If you used the earlier Discord workspace, its existing saved conversations remain in restricted legacy storage. Contact us to request a copy or deletion of your old history. Before providing an export, we verify that you controlled the original account.</p>
 
     <h2>Your data protection rights</h2>
     <p>Where UK data protection law applies, we use information to operate and secure the workspace, manage invitations and respond to requests, based on our legitimate interests. Depending on the circumstances, you can request access, correction, erasure, restriction or portability. You can object to processing based on legitimate interests.</p>
-    <p>For privacy questions and to exercise your rights, contact the Habibi Intelligence site team at ${contact}. In the UK you can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>.</p>
+    <p>You can exercise these rights by contacting ${contact}. In the UK you can also <a href="https://ico.org.uk/make-a-complaint/">complain to the Information Commissioner’s Office</a>.</p>
   `,
   terms: `
     <p>These terms apply to Habibi Intelligence at intelligence.habibiland.org. Habibi Intelligence is a private AI workspace. Sign in with an approved Google Account for saved chats and AI replies. If you have the workspace PIN, you can open a temporary guest workspace.</p>

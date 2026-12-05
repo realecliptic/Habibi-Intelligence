@@ -48,7 +48,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Claude | Deferred | Displayed as Coming Soon. Private launch has no Claude credentials or active integration. |
 | Help and outage pages | Completed | Public help is live. The Worker serves a 503 page with a retry link when the Pi is unreachable. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
-| Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members and owner-confirmed privacy details are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
+| Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
 

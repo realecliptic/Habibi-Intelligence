@@ -33,5 +33,5 @@ On 5 December 2026, the Pi and Worker rollout passed the public route, protected
 
 ## Owner confirmations before sign-off
 
-- Verify the public policies with the actual operator identity, monitored contact, retention and deletion process, and vendor transfer information. Submit Google brand verification when those details are confirmed and the public pages are ready.
+- Confirm that the privacy mailbox can handle requests. Review the controller disclosure, retention and deletion procedures for legacy data and manual rollback copies, and vendor transfer information before submitting Google brand verification.
 - Have the approved members complete first sign-in and confirm iPhone and desktop behaviour. Report which live checks passed. Leave the provider statuses and outstanding launch checks visible in the project status document.
