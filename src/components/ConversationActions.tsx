@@ -1,14 +1,18 @@
 import { useCopy } from '../workspace-language';
 import { useEffect, useState } from 'react';
+import type { ChatFolder, ConversationOrganization, ConversationSummary } from '../workspace-contract';
 
 interface Props {
   title: string;
   busy: boolean;
   rename: (title: string) => Promise<boolean>;
   remove: () => Promise<boolean>;
+  chat: ConversationSummary;
+  folders: ChatFolder[];
+  organize?: (changes: ConversationOrganization) => Promise<boolean>;
 }
 
-export function ConversationActions({ title, busy, rename, remove }: Props) {
+export function ConversationActions({ title, busy, rename, remove, chat, folders, organize }: Props) {
   const t = useCopy();
   const [mode, setMode] = useState<'closed' | 'actions' | 'rename' | 'delete'>('closed');
   const [nextTitle, setNextTitle] = useState(title);
@@ -28,6 +32,19 @@ export function ConversationActions({ title, busy, rename, remove }: Props) {
         onClick={() => setMode(mode === 'closed' ? 'actions' : 'closed')}>{t('Manage')}</button>
       {mode === 'actions' && (
         <div className="saved-chat-panel">
+          {organize && <>
+            {!chat.archived && <button className="workspace-action" disabled={busy} onClick={async () => {
+              if (await organize({ pinned: !chat.pinned })) setMode('closed');
+            }}>{t(chat.pinned ? 'Unpin chat' : 'Pin chat')}</button>}
+            <button className="workspace-action" disabled={busy} onClick={async () => {
+              if (await organize({ archived: !chat.archived })) setMode('closed');
+            }}>{t(chat.archived ? 'Restore from archive' : 'Archive chat')}</button>
+            <label>{t('Chat folder')}<select aria-label={t('Chat folder')} value={chat.folderId ?? ''} disabled={busy}
+              onChange={(event) => { void organize({ folderId: event.currentTarget.value || null }); }}>
+              <option value="">{t('No folder')}</option>
+              {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+            </select></label>
+          </>}
           <button className="workspace-action" onClick={() => { setNextTitle(title); setMode('rename'); }}>{t('Rename')}</button>
           <button className="workspace-action danger-action" onClick={() => setMode('delete')}>{t('Delete conversation')}</button>
         </div>

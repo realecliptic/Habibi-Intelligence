@@ -3,6 +3,7 @@ import { SAVE_PROVIDERS } from '../src/workspace-contract.ts';
 import { approveAccount, deleteGoogleAccount, manageMember, normalizeEmail, readSession, revokeToken } from './google-auth.mjs';
 import { stopAccountGenerations } from './generation.mjs';
 import { importConversation } from './chat-import.mjs';
+import { listFolders } from './conversation-tools.mjs';
 import { getConversation, listConversations, transaction, WorkspaceError } from './storage.mjs';
 import { getUsage, modelUsage } from './usage.mjs';
 
@@ -106,11 +107,14 @@ export async function exportAccount(db, response, { identity, subject, token }) 
   const { owner, email, role } = identity;
   const { subject: googleSubject } = db.prepare('SELECT subject FROM google_accounts WHERE owner = ?').get(owner);
   const { preferences } = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
+  const folders = listFolders(db, owner);
+  const foldersById = new Map(folders.map((folder) => [folder.id, folder]));
   const metadata = {
     version: 1,
     account: { id: owner, email, googleSubject, displayName: identity.displayName, picture: identity.picture,
       createdAt: identity.createdAt, lastSignIn: identity.lastSignIn, role, status: 'approved' },
     preferences: JSON.parse(preferences),
+    folders,
     usage: getUsage(db, subject, owner),
     models: modelUsage(db, subject),
     sessions: activeSessions(db, identity),
@@ -132,7 +136,7 @@ export async function exportAccount(db, response, { identity, subject, token }) 
         if (error instanceof WorkspaceError && error.message === 'conversation_not_found') continue;
         throw error;
       }
-      yield separator + JSON.stringify(chat);
+      yield separator + JSON.stringify({ ...chat, folder: foldersById.get(chat.folderId) });
       separator = ',';
     }
     yield ']}';

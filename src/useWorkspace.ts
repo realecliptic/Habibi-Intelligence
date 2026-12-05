@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  API_PATH, type ModelUsage,
+  API_PATH, CHAT_CONTEXT_MESSAGES, type ChatFolder, type ConversationOrganization, type ModelUsage, type ReplyFeedback,
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount, type WorkspaceProviderState,
 } from './workspace-contract';
 
-import { GenerationError, streamReply } from './generation-stream';
+import { GenerationError, streamReply, streamTemporaryReply } from './generation-stream';
+import { GEMMA_CONTEXT_CHARS } from './gemma-relay-contract';
 
 let accountId: string | undefined;
 let endingSessionHere = false;
@@ -39,6 +40,11 @@ const messages: Record<string, string> = {
   provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
   generation_in_progress: 'A reply is already being prepared for this conversation.',
   prompt_not_current: 'The conversation has changed. Reopen it and try again.',
+  conversation_changed: 'The conversation changed on another device. Reopen it before editing.',
+  folder_name_taken: 'You already have a folder with that name.',
+  folder_limit: 'You can create up to 30 folders.',
+  folder_not_found: 'This folder is no longer available.',
+  message_not_found: 'This message is no longer available. Reopen the conversation.',
   provider_output_limit: 'Gemma reached the reply limit before it could answer. Your message is saved. Try again or send a shorter prompt.',
   provider_invalid_request: 'Gemma couldn’t process this message. Try a shorter prompt.',
 };
@@ -102,14 +108,27 @@ export function notifySessionChange() {
   channel.close();
 }
 
+function temporaryContext(messages: SavedConversation['messages']) {
+  const context: Pick<SavedConversation['messages'][number], 'role' | 'text'>[] = [];
+  let budget = GEMMA_CONTEXT_CHARS;
+  for (const { role, text } of messages.slice(-CHAT_CONTEXT_MESSAGES).reverse()) {
+    if (text.length > budget) break;
+    context.unshift({ role, text });
+    budget -= text.length;
+  }
+  while (context[0]?.role === 'assistant') context.shift();
+  return context;
+}
+
 export function useWorkspace(report: (message: string) => void, guest: boolean) {
   const [mode, setMode] = useState<WorkspaceMode>('loading');
   const [account, setAccount] = useState<WorkspaceAccount | null>(null);
   const [active, setActive] = useState<SavedConversation | null>(null);
+  const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string } | null>(null);
-  const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
+  const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
   const lock = useRef(false);
@@ -191,20 +210,21 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }, [guest]);
 
   function updateConversation(chat: SavedConversation, changeActive = true, changed = true) {
-    const { id, title, provider, updatedAt } = chat;
+    const { messages: _messages, ...summary } = chat;
     if (changed) setAccount((current) => current && ({
-      ...current, conversations: [{ id, title, provider, updatedAt }, ...current.conversations.filter((item) => item.id !== id)],
+      ...current, conversations: [summary, ...current.conversations.filter((item) => item.id !== summary.id)],
     }));
     if (changeActive) {
       setActive(chat);
-      rememberConversation(id);
+      rememberConversation(summary.id);
     }
   }
 
-  function resetActive() {
+  function resetActive(inTemporary = false) {
     version.current += 1;
     pendingSave.current = null;
     setActive(null);
+    setTemporary(inTemporary);
     rememberConversation();
   }
 
@@ -240,25 +260,33 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     return run(async (current) => {
       const chat = await workspaceRequest<SavedConversation>('/conversations/' + id);
       if (current !== version.current) return false;
-      updateConversation(chat, true, false);
+      setTemporary(false);
+      updateConversation(chat);
     });
   }
 
   async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number, replace?: string) {
     const controller = new AbortController();
     const replacement = replace ? { replyId: replace, attemptId: crypto.randomUUID() } : undefined;
-    generation.current = { controller, chatId: chat.id, prompt, attemptId: replacement?.attemptId };
+    generation.current = { controller, chatId: chat.id, prompt, temporary, attemptId: replacement?.attemptId };
     setReplyDraft({ text: '', replace });
     try {
-      const message = await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(),
-        (delta) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta })), replacement);
+      const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
+      const message = temporary
+        ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
+          tone, controller.signal, accountHeaders(), onDelta)
+        : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement);
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };
-      updateConversation(refreshed, current === version.current);
+      if (temporary) {
+        if (current === version.current) setActive(refreshed);
+      } else updateConversation(refreshed, current === version.current);
     } catch (error) {
       if (controller.signal.aborted) {
         await generation.current?.stopping;
-        if (replace && current === version.current) {
+        if (temporary) {
+          if (current === version.current) report('Temporary reply stopped.');
+        } else if (replace && current === version.current) {
           const saved = await workspaceRequest<SavedConversation>('/conversations/' + chat.id);
           updateConversation(saved, current === version.current);
           report(saved.messages.some(({ id }) => id === replace)
@@ -296,6 +324,10 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   function stopReply() {
     const current = generation.current;
     if (!current || current.stopping) return;
+    if (current.temporary) {
+      current.controller.abort();
+      return;
+    }
     current.stopping = workspaceRequest(`/conversations/${current.chatId}/stop`, 'POST', {
       promptId: current.prompt, attemptId: current.attemptId,
     }).catch(() => undefined);
@@ -304,6 +336,20 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
 
   function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void) {
     return run(async (current) => {
+      if (temporary) {
+        if ((active?.messages.length ?? 0) >= 299) throw new WorkspaceRequestError('message_limit');
+        const id = crypto.randomUUID();
+        const timestamp = new Date().toISOString();
+        const title = text.replace(/\s+/gu, ' ').slice(0, 60);
+        const chat: SavedConversation = {
+          id: active?.id ?? crypto.randomUUID(), title: active?.title ?? title, provider, updatedAt: timestamp,
+          messages: [...(active?.messages ?? []), { id, role: 'user', text, timestamp }],
+        };
+        setActive(chat);
+        onSaved();
+        if (account?.availableProviders?.includes(provider)) await reply(chat, id, tone, current);
+        return;
+      }
       const existingId = active?.id;
       const key = JSON.stringify([existingId, provider, text]);
       if (pendingSave.current?.key !== key) {
@@ -336,6 +382,67 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     });
   }
 
+  function organize(changes: ConversationOrganization) {
+    if (!active || temporary) return Promise.resolve(false);
+    return run(async (current) => {
+      const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/organize`, 'PATCH', changes);
+      updateConversation(chat, current === version.current);
+      return current === version.current;
+    });
+  }
+
+  function editMessage(id: string, text: string, tone: Preferences['responseMode']) {
+    if (!active) return Promise.resolve(false);
+    return run(async (current) => {
+      const original = active.messages.findIndex((item) => item.id === id && item.role === 'user');
+      if (original === -1 || active.messages[original].text === text) return false;
+      if (temporary) {
+        const timestamp = new Date().toISOString();
+        const chat = { ...active, updatedAt: timestamp,
+          messages: [...active.messages.slice(0, original), { ...active.messages[original], text, timestamp }] };
+        setActive(chat);
+        if (account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
+        return;
+      }
+      const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/messages/${id}`, 'PATCH',
+        { text, updatedAt: active.updatedAt, tailId: active.messages.at(-1)?.id });
+      updateConversation(chat, current === version.current);
+      if (current !== version.current) return false;
+      if (account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
+    });
+  }
+
+  function branch(messageId: string) {
+    if (!active || temporary) return Promise.resolve(false);
+    return run(async (current) => {
+      const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/branch`, 'POST', { messageId, id: crypto.randomUUID() });
+      updateConversation(chat, current === version.current);
+      return current === version.current;
+    });
+  }
+
+  function rateReply(id: string, feedback: ReplyFeedback | null) {
+    if (!active) return Promise.resolve(false);
+    if (temporary) {
+      setActive({ ...active, messages: active.messages.map((item) => item.id === id ? { ...item, feedback } : item) });
+      return Promise.resolve(true);
+    }
+    return run(async (current) => {
+      const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/messages/${id}/feedback`, 'PUT', { feedback });
+      updateConversation(chat, current === version.current, false);
+    });
+  }
+
+  function changeFolder(method: 'POST' | 'PATCH' | 'DELETE', id: string, folder?: ChatFolder) {
+    return run(async () => {
+      const path = method === 'POST' ? '/folders' : `/folders/${id}`;
+      const { folders } = await workspaceRequest<{ folders: ChatFolder[] }>(path, method, folder);
+      setAccount((latest) => latest && ({ ...latest, folders, conversations: method === 'DELETE'
+        ? latest.conversations.map((chat) => chat.folderId === id ? { ...chat, folderId: null } : chat) : latest.conversations }));
+      if (method === 'DELETE') setActive((chat) => chat?.folderId === id ? { ...chat, folderId: null } : chat);
+    });
+  }
+
   function remove() {
     if (!active) return Promise.resolve(false);
     const id = active.id;
@@ -360,7 +467,8 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   return {
-    mode, account, active, busy, replyDraft, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove, savePreference, updateProviders,
+    mode, account, active, temporary, busy, replyDraft, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
+    organize, editMessage, branch, rateReply, changeFolder, savePreference, updateProviders,
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }

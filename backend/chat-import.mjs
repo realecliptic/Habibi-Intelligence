@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { MESSAGE_LIMIT, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
-import { count, transaction, WorkspaceError } from './storage.mjs';
+import { FOLDER_COLORS, FOLDER_ICONS, MESSAGE_LIMIT, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
+import { ensureConversationCapacity, transaction, WorkspaceError } from './storage.mjs';
+import { ensureFolderCapacity } from './conversation-tools.mjs';
 
 function invalid() {
   throw new WorkspaceError(400, 'invalid_import');
@@ -18,6 +19,17 @@ function timestamp(value) {
   return date.toISOString();
 }
 
+function importFolder(db, owner, folder) {
+  const name = string(folder.name, 48).trim();
+  if (!FOLDER_COLORS.includes(folder.color) || !FOLDER_ICONS.includes(folder.icon)) invalid();
+  const existing = db.prepare('SELECT id FROM chat_folders WHERE owner = ? AND search_fold(name) = ?').get(owner, name.toLowerCase());
+  if (existing) return existing.id;
+  ensureFolderCapacity(db, owner);
+  const id = randomUUID();
+  db.prepare('INSERT INTO chat_folders(owner, id, name, color, icon) VALUES (?, ?, ?, ?, ?)').run(owner, id, name, folder.color, folder.icon);
+  return id;
+}
+
 export function importConversation(db, owner, source) {
   if (!source || typeof source !== 'object' || !SAVE_PROVIDERS.includes(source.provider) ||
       !Array.isArray(source.messages) || source.messages.length > 300) invalid();
@@ -32,22 +44,28 @@ export function importConversation(db, owner, source) {
     if (!message || !['user', 'assistant'].includes(message.role)) invalid();
     const text = string(message.text, message.role === 'assistant' ? 24_000 : MESSAGE_LIMIT);
     return [owner, id, randomUUID(), message.role, text, timestamp(message.timestamp),
-      message.role === 'assistant' && message.finishReason === 'length' ? 'length' : null];
+      message.role === 'assistant' && message.finishReason === 'length' ? 'length' : null,
+      message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null];
   });
 
   return transaction(db, () => {
     if (db.prepare('SELECT 1 FROM conversations WHERE owner = ? AND id = ?').get(owner, id)) {
       return { imported: false };
     }
-    if (count(db, 'SELECT count(*) total FROM conversations WHERE owner = ?', owner) >= 250) {
-      throw new WorkspaceError(409, 'conversation_limit');
-    }
-    db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt) VALUES (?, ?, ?, ?, ?)')
-      .run(owner, id, title, source.provider, updatedAt);
+    ensureConversationCapacity(db, owner);
+    const archived = source.archived === 1 || source.archived === true;
+    const pinned = !archived && (source.pinned === 1 || source.pinned === true);
+    db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt, pinned, archived) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(owner, id, title, source.provider, updatedAt, Number(pinned), Number(archived));
     const insert = db.prepare(`
-      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason) VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, feedback) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of messages) insert.run(...entry);
+    if (source.folder != null) {
+      if (typeof source.folder !== 'object' || Array.isArray(source.folder)) invalid();
+      const folder = importFolder(db, owner, source.folder);
+      db.prepare('INSERT INTO chat_folder_membership(owner, conversation, folder) VALUES (?, ?, ?)').run(owner, id, folder);
+    }
     return { imported: true };
   });
 }

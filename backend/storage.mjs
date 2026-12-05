@@ -30,8 +30,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 9) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 10) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -40,9 +40,10 @@ export function openWorkspace(filename) {
       if (version < 6) db.exec('ALTER TABLE provider_limits ADD COLUMN paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1))');
       if (version < 7) db.exec('ALTER TABLE provider_limits ADD COLUMN model TEXT');
       if (version < 8) db.exec(readFileSync(new URL('./schema-v8.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v9.sql', import.meta.url), 'utf8'));
+      if (version < 9) db.exec(readFileSync(new URL('./schema-v9.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v10.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 9');
+      db.exec('PRAGMA user_version = 10');
     });
     db.exec('PRAGMA foreign_keys = ON');
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
@@ -70,14 +71,19 @@ export function enforceRequestLimit(db, subject, max = 90) {
 }
 
 export function listConversations(db, owner) {
-  return db.prepare('SELECT id, title, provider, updatedAt FROM conversations WHERE owner = ? ORDER BY updatedAt DESC, id').all(owner);
+  return db.prepare(`${conversationSummary} WHERE c.owner = ? ORDER BY c.pinned DESC, c.updatedAt DESC, c.id`).all(owner);
 }
+
+const conversationSummary = `
+  SELECT c.id, c.title, c.provider, c.updatedAt, c.pinned, c.archived, membership.folder AS folderId
+  FROM conversations c LEFT JOIN chat_folder_membership membership ON membership.owner = c.owner AND membership.conversation = c.id
+`;
 
 export function searchConversations(db, owner, query) {
   const limit = 25;
   const hits = db.prepare(`
     WITH matches AS MATERIALIZED (
-      SELECT c.id, c.title, c.provider, c.updatedAt,
+      SELECT c.id, c.title, c.provider, c.updatedAt, c.archived,
         CASE WHEN instr(search_fold(c.title), $query) > 0 THEN 1 ELSE 0 END AS titleMatch,
         CASE WHEN instr(search_fold(c.title), $query) = 0 THEN (
           SELECT sequence FROM messages
@@ -86,7 +92,7 @@ export function searchConversations(db, owner, query) {
         ) END AS sequence
       FROM conversations c WHERE c.owner = $owner
     )
-    SELECT c.id, c.title, c.provider, c.updatedAt, m.id AS messageId,
+    SELECT c.id, c.title, c.provider, c.updatedAt, c.archived, m.id AS messageId,
       CASE WHEN m.sequence IS NOT NULL THEN
         CASE WHEN instr(search_fold(m.text), $query) > 33 THEN '…' ELSE '' END ||
         substr(m.text, max(1, instr(search_fold(m.text), $query) - 32), max(112, length($query) + 48)) ||
@@ -102,12 +108,26 @@ export function searchConversations(db, owner, query) {
 }
 
 export function getConversation(db, owner, id) {
-  const chat = db.prepare('SELECT id, title, provider, updatedAt FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
+  const chat = db.prepare(`${conversationSummary} WHERE c.owner = ? AND c.id = ?`).get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
   const messages = db.prepare(`
-    SELECT id, role, text, timestamp, finishReason FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence
+    SELECT id, role, text, timestamp, finishReason, feedback FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence
   `).all(owner, id);
   return { ...chat, messages };
+}
+
+export function ensureConversationIdle(db, owner, conversation) {
+  if (db.prepare(`
+    SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0 AND started >= ?
+  `).get(owner, conversation, Date.now() - GENERATION_LEASE_AGE)) {
+    throw new WorkspaceError(409, 'generation_in_progress');
+  }
+}
+
+export function ensureConversationCapacity(db, owner) {
+  if (count(db, 'SELECT count(*) total FROM conversations WHERE owner = ?', owner) >= 250) {
+    throw new WorkspaceError(409, 'conversation_limit');
+  }
 }
 
 function insertMessage(db, owner, conversation, { id, text }, now) {
@@ -117,11 +137,7 @@ function insertMessage(db, owner, conversation, { id, text }, now) {
     if (existing.text !== text || existing.role !== 'user') throw new WorkspaceError(409, 'message_conflict');
     return;
   }
-  if (db.prepare(`
-    SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0 AND started >= ?
-  `).get(owner, conversation, Date.now() - GENERATION_LEASE_AGE)) {
-    throw new WorkspaceError(409, 'generation_in_progress');
-  }
+  ensureConversationIdle(db, owner, conversation);
   if (count(db, 'SELECT count(*) total FROM messages WHERE owner = ? AND conversation = ?', owner, conversation) >= 300) {
     throw new WorkspaceError(409, 'message_limit');
   }
@@ -137,9 +153,7 @@ export function createConversation(db, owner, { id, title, provider, firstMessag
     if (existing) {
       if (existing.provider !== provider) throw new WorkspaceError(409, 'conversation_conflict');
     } else {
-      if (count(db, 'SELECT count(*) total FROM conversations WHERE owner = ?', owner) >= 250) {
-        throw new WorkspaceError(409, 'conversation_limit');
-      }
+      ensureConversationCapacity(db, owner);
       db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt) VALUES (?, ?, ?, ?, ?)')
         .run(owner, id, title, provider, now);
     }

@@ -126,7 +126,7 @@ export function ConversationSearch({ recent, onClose, onOpen }: ConversationSear
                     <span className="search-result-copy">
                       <strong>{hit.title}</strong>
                       {hit.excerpt && <span>{hit.excerpt}</span>}
-                      <small>{hit.provider === 'Gemma' ? 'Gemma 4' : hit.provider}</small>
+                      <small>{hit.provider === 'Gemma' ? 'Gemma 4' : hit.provider}{hit.archived ? ` · ${t('Archived')}` : ''}</small>
                     </span>
                     <ArrowUpRight size={15} aria-hidden="true" />
                   </button>

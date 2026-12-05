@@ -8,12 +8,12 @@ Last updated 5 December 2026
 |---|---|---|
 | Visual identity, layout and themes | Completed | Independent React and Vite workspace, purple branding, light, dark and system modes, and responsive sidebar |
 | Model selector | Completed | Official Gemini, ChatGPT and Claude logos in the selector and Settings. iPhone checks confirmed by the user. Gemini and ChatGPT remain Planned. Claude remains Coming Soon and unavailable |
-| Composer and conversation previews | Completed | Local drafting, Markdown and code examples, copy controls, timestamps, and labelled loading and failed-response previews |
+| Composer and conversations | Completed | Local drafting, Markdown and code formatting, copy controls, timestamps, and loading and error states |
 | Settings and public policies | Completed | Appearance, account and usage placeholders, provider availability, and links to privacy, terms and cookie policies |
 | Navigation and responsive verification | Completed | Checked at 1440, 820 and 390 pixels. The mobile drawer moves focus on opening, closes on Escape and restores focus |
 | Production passcode gate | Completed | Verified on the custom HTTPS domain in the earlier preview release |
 
-The current development checkout meets the Stage 1 visual criteria. Unsent composer text survives a refresh in the same browser tab. Sample conversations and response states are demonstrations. They make no provider requests and store no chat history across refreshes. Open **Preview response: loading** or **Preview response: error** in the sidebar to inspect the two states.
+The current development checkout meets the Stage 1 visual criteria. Unsent composer text in the signed-in workspace survives a refresh in the same browser tab. The sidebar shows the account’s saved chats. Guest messages stay in the open tab.
 
 ## Stage 2 — Functionality and foundation
 
@@ -50,6 +50,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Expanded Help centre | In Progress | Public help covers sign-in, guest access, chats, troubleshooting, account security, privacy, and support. Linked from sign-in and the workspace. Rollout pending. |
 | Advanced admin analytics | In Progress | The dashboard charts aggregated daily outcomes, model activity, reportable tokens and shared limits. Date and provider filters and a daily CSV are available to administrators. Rollout pending. |
 | Personalization and appearance | In Progress | New workspaces default to dark. Settings includes curated accents, English and Polish for the main workspace controls, accessibility options, and What’s new. Account settings sync across devices. Rollout pending. |
+| Conversation tools | In Progress | Pinned and archived chats, styled folders, temporary chats, editing and branching, and reply feedback. SQLite schema v10 rollout and production acceptance are pending. |
 | Weather widget | In Progress | Open-Meteo supplies current conditions, forecasts, UV and CAMS air quality. Settings can change the default Grantham location and choose Celsius or Fahrenheit on the current device. Production rollout is pending. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |

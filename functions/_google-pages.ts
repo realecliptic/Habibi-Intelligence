@@ -96,6 +96,7 @@ const homeQuestions = [
   ['Can I send attachments or ask it to browse the web?', 'Chat currently accepts text. You can paste an excerpt or a code snippet into the composer. File and image uploads, voice chat, and live web search are unavailable.'],
   ['Why is a model unavailable or a reply limited?', 'Gemma 4 is the supported model for live replies. The workspace applies usage limits and an administrator can pause a provider. Open Usage in Settings to see your request totals and limits.'],
   ['Who can see my saved chats?', 'Saved chats are tied to your account and don’t appear in other members’ histories. If you ask for an AI reply, Cloudflare Workers AI processes your prompt and recent conversation context. See the <a href="/privacy">Privacy Policy</a> for details.'],
+  ['Can I chat without adding it to my history?', 'Choose Temporary chat in the workspace. Messages clear when you leave the conversation or refresh. Cloudflare Workers AI still processes requests, and they count towards workspace limits.'],
   ['Can I export or remove my data?', 'Delete a saved chat from its conversation menu. In Account settings, you can export your data, manage active sessions, or delete your account. See the <a href="/privacy">Privacy Policy</a> for storage, retention, and deletion details.'],
   ['What if an answer is wrong?', 'Gemma 4 can make mistakes. Ask for a clearer explanation or regenerate the latest reply. Check important facts with a source you trust before relying on an answer.'],
 ] as const;
@@ -154,7 +155,7 @@ function homeGuide(entry: string, action: string) {
           <article>
             <h3>Look around with a guest PIN</h3>
             <p>If your administrator gives you a guest PIN, enter it on the sign-in page and choose <strong>Open guest workspace</strong>.</p>
-            <p>Guest access lets you explore the interface and try sample conversations. Guest messages clear when you refresh or close the tab. Live AI replies and saved chats require an approved Google Account.</p>
+            <p>Guest access lets you explore the interface and try the message composer. Guest messages clear when you refresh or close the tab. Live AI replies and saved chats require an approved Google Account.</p>
           </article>
         </div>
         <a class="home-button" href="${entry}">${action} <span aria-hidden="true">→</span></a>
@@ -219,7 +220,7 @@ function homePage(hasSession: boolean) {
         <ul>
           <li><h3>Work through ideas with Gemma 4</h3><p>Get help with a first draft, a tricky concept, or a project you’re planning.</p></li>
           <li><h3>Keep your conversations organised</h3><p>Search your saved chats and pick up where you left off when you change devices.</p></li>
-          <li><h3>Manage your saved chats</h3><p>Your history belongs to your account. Delete an individual conversation when you’re finished with it.</p></li>
+          <li><h3>Manage your saved chats</h3><p>Pin important conversations, organise them in folders, or archive chats you want to keep out of the main list.</p></li>
         </ul>
       </section>
       ${homeGuide(entry, action)}

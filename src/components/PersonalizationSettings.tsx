@@ -88,6 +88,8 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><h3>{t('Conversation tools')}</h3>
+      <p>{t('Pin, archive, and group chats in folders. Try a temporary chat, edit a message, branch from a reply, or rate a response.')}</p></li>
     <li><h3>{t('Personalization and accessibility')}</h3>
       <p>{t('Dark is now the default. Choose an accent, switch the workspace language, or adjust text, motion and contrast.')}</p></li>
     <li><h3>{t('Admin analytics and Help centre')}</h3>

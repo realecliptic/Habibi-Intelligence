@@ -8,6 +8,25 @@ export const GENERATION_CONTENT_TYPE = 'application/x-ndjson';
 export const PROVIDER_CHECK_PATH = '/admin/providers/check';
 export const PROVIDER_CHECK_TIMEOUT = 15_000;
 export const ADMIN_ANALYTICS_DAYS = 28;
+export const TEMPORARY_GENERATION_PATH = '/temporary/generate';
+export const TEMPORARY_BODY_LIMIT = 80 * 1024;
+export const CHAT_CONTEXT_MESSAGES = 16;
+export const FOLDER_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
+export const FOLDER_ICONS = ['folder', 'book', 'code', 'briefcase', 'star', 'heart'] as const;
+export type ReplyFeedback = 'up' | 'down';
+
+export interface ChatFolder {
+  id: string;
+  name: string;
+  color: typeof FOLDER_COLORS[number];
+  icon: typeof FOLDER_ICONS[number];
+}
+
+export interface ConversationOrganization {
+  pinned?: boolean;
+  archived?: boolean;
+  folderId?: string | null;
+}
 export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
@@ -30,6 +49,9 @@ export interface ConversationSummary {
   title: string;
   provider: SaveProvider;
   updatedAt: string;
+  pinned?: number;
+  archived?: number;
+  folderId?: string | null;
 }
 
 export interface ConversationSearchHit extends ConversationSummary {
@@ -48,6 +70,7 @@ export interface SavedMessage {
   text: string;
   timestamp: string;
   finishReason?: 'length' | null;
+  feedback?: ReplyFeedback | null;
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -69,6 +92,8 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   role: 'member' | 'admin';
   preferences: Partial<Preferences>;
   conversations: ConversationSummary[];
+  folders?: ChatFolder[];
+  conversationTools?: true;
   conversationSearch?: true;
   regenerateReply?: true;
   adminDashboard?: true;

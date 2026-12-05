@@ -1,16 +1,16 @@
 import { useCopy } from '../workspace-language';
 import {
-  MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings2,
+  Archive, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
   ShieldCheck, X,
 } from 'lucide-react';
 import { type RefObject } from 'react';
 import { AccountMenu } from './AccountSettings';
-import type { ConversationSummary, GoogleProfile } from '../workspace-contract';
-import { seedHistory, workspace, type View } from '../design';
+import type { ChatFolder, ConversationSummary, GoogleProfile } from '../workspace-contract';
+import { workspace, type View } from '../design';
+import { FolderMark } from './ChatFolders';
 
 type SidebarProps = {
   view: View;
-  conversation: string | null;
   collapsed: boolean;
   activeId?: string;
   profile?: GoogleProfile;
@@ -19,19 +19,43 @@ type SidebarProps = {
   busy: boolean;
   onOpenSaved: (id: string) => void;
   onNewConversation: () => void;
-  onOpenPreview: (title: string) => void;
   onOpenSettings: () => void;
   onToggleCollapsed: () => void;
   onCloseMobile: () => void;
   mobileCloseRef: RefObject<HTMLButtonElement | null>;
   onSearch?: () => void;
+  chatTools?: boolean;
+  folders: ChatFolder[];
+  historyScope: string;
+  onHistoryScope: (scope: string) => void;
+  onNewTemporary: () => void;
+  onFolders: () => void;
 };
 
 export function Sidebar({
-  view, conversation, collapsed, onNewConversation, onOpenPreview, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
-  onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch,
+  view, collapsed, onNewConversation, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
+  onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch, chatTools, folders, historyScope,
+  onHistoryScope, onNewTemporary, onFolders,
 }: SidebarProps) {
   const t = useCopy();
+  const archive = historyScope === 'archive';
+  const selectedFolder = folders.find(({ id }) => id === historyScope);
+  const history = saved.filter((chat) => archive ? chat.archived : !chat.archived && (!selectedFolder || chat.folderId === selectedFolder.id))
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  const pinned = archive ? [] : history.filter((chat) => chat.pinned);
+  const recent = archive ? history : history.filter((chat) => !chat.pinned);
+  const heading = archive ? t('Archived chats') : selectedFolder?.name ?? t('Saved conversations');
+
+  function chatRows(chats: ConversationSummary[]) {
+    return chats.map((chat) => (
+      <button className={`history-item ${activeId === chat.id ? 'active' : ''}`} key={chat.id}
+        aria-current={activeId === chat.id ? 'page' : undefined} disabled={busy}
+        onClick={() => onOpenSaved(chat.id)} title={`${chat.title} · ${chat.provider}`}>
+        {chat.pinned ? <Pin size={15} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
+        <span>{chat.title}<small>{chat.provider}</small></span>
+      </button>
+    ));
+  }
   return (
     <aside className="sidebar" aria-label={t('Main navigation')}>
       <div className="sidebar-top">
@@ -53,33 +77,37 @@ export function Sidebar({
         title={t('Search conversations')} onClick={onSearch} disabled={busy}>
         <Search size={17} /><span>{t('Search conversations')}</span>
       </button>}
+      {chatTools && <div className="sidebar-chat-tools">
+        <button className="nav-item" type="button" disabled={busy} onClick={onNewTemporary} title={t('Temporary chat')} aria-label={t('Temporary chat')}>
+          <Timer size={17} aria-hidden="true" /><span>{t('Temporary chat')}</span>
+        </button>
+        <button className="nav-item" type="button" disabled={busy} onClick={onFolders} title={t('Chat folders')} aria-label={t('Chat folders')}>
+          <Folder size={17} aria-hidden="true" /><span>{t('Chat folders')}</span>
+        </button>
+        <button className="nav-item" type="button" onClick={() => onHistoryScope(archive ? 'all' : 'archive')} title={t('Archived chats')}
+          aria-label={t('Archived chats')} aria-pressed={archive}>
+          <Archive size={17} aria-hidden="true" /><span>{t('Archived chats')}</span>
+        </button>
+      </div>}
 
       <div className="sidebar-history">
         {savedEnabled && (
           <>
-            <div className="history-heading"><span>{t('Saved conversations')}</span></div>
-            <nav className="history-list saved-history" aria-label={t('Saved conversations')}>
-              {saved.length === 0 && <p className="saved-history-empty">{t('No saved conversations yet')}</p>}
-              {saved.map((chat) => (
-                <button className={`history-item ${activeId === chat.id ? 'active' : ''}`} key={chat.id}
-                  aria-current={activeId === chat.id ? 'page' : undefined} disabled={busy}
-                  onClick={() => onOpenSaved(chat.id)} title={`${chat.title} · ${chat.provider}`}>
-                  <MessageSquare size={15} /><span>{chat.title}<small>{chat.provider}</small></span>
-                </button>
-              ))}
+            {pinned.length > 0 && <>
+              <div className="history-heading"><span>{t('Pinned chats')}</span></div>
+              <nav className="history-list saved-history" aria-label={t('Pinned chats')}>{chatRows(pinned)}</nav>
+            </>}
+            <div className="history-heading chat-history-heading">
+              {selectedFolder && <FolderMark folder={selectedFolder} />}
+              <span>{heading}</span>
+              {(archive || selectedFolder) && <button type="button" className="history-clear-filter" onClick={() => onHistoryScope('all')}>{t('Show all')}</button>}
+            </div>
+            <nav className="history-list saved-history" aria-label={heading}>
+              {!history.length && <p className="saved-history-empty">{t(archive ? 'No archived chats' : selectedFolder ? 'No active chats in this folder' : 'No saved conversations yet')}</p>}
+              {chatRows(recent)}
             </nav>
           </>
         )}
-        <div className="history-heading">
-          <span>{t('Try a preview')}</span>
-        </div>
-        <nav className="history-list" aria-label={t('Sample conversations')}>
-          {seedHistory.map((item) => (
-            <button className={`history-item ${conversation === item ? 'active' : ''}`} key={item} onClick={() => onOpenPreview(item)} title={item}>
-              <MessageSquare size={15} /><span>{item}</span>
-            </button>
-          ))}
-        </nav>
       </div>
 
       <div className="sidebar-footnote"><ShieldCheck size={15} /><span>{t('Your conversations stay yours.')}</span></div>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
+import { CHAT_CONTEXT_MESSAGES, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT } from '../src/gemma-relay-contract.ts';
 import { transaction, count, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
@@ -41,7 +41,7 @@ function claim(db, owner, conversation, prompt, replace) {
     const previous = db.prepare('SELECT reply, replaced, completed FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?')
       .get(owner, conversation, prompt);
     if (previous?.completed && (!replace || previous.replaced === replace)) {
-      const message = db.prepare('SELECT id, role, text, timestamp, finishReason FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
+      const message = db.prepare('SELECT id, role, text, timestamp, finishReason, feedback FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
         .get(owner, conversation, previous.reply);
       if (message) return { message };
     }
@@ -51,7 +51,7 @@ function claim(db, owner, conversation, prompt, replace) {
 
     const messages = db.prepare(`
       SELECT id, role, text FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence DESC LIMIT ?
-    `).all(owner, conversation, replace ? 17 : 16);
+    `).all(owner, conversation, CHAT_CONTEXT_MESSAGES + Number(Boolean(replace)));
     if (replace) {
       const lastReply = messages.shift();
       if (lastReply?.id !== replace || lastReply.role !== 'assistant' || (previous && previous.reply !== replace)) {
@@ -106,7 +106,7 @@ function commitReply(db, owner, id, reply, replace, text, finishReason) {
   if (!result.changes) throw new WorkspaceError(409, 'prompt_not_current');
   const timestamp = new Date().toISOString();
   if (replace) {
-    const updated = db.prepare(`UPDATE messages SET id = ?, text = ?, timestamp = ?, finishReason = ?
+    const updated = db.prepare(`UPDATE messages SET id = ?, text = ?, timestamp = ?, finishReason = ?, feedback = NULL
       WHERE owner = ? AND conversation = ? AND id = ? AND role = 'assistant'`).run(reply, text, timestamp, finishReason, owner, id, replace);
     if (!updated.changes) throw new WorkspaceError(409, 'prompt_not_current');
   } else {
@@ -117,7 +117,7 @@ function commitReply(db, owner, id, reply, replace, text, finishReason) {
       .run(owner, id, reply, text, timestamp, finishReason);
   }
   db.prepare('UPDATE conversations SET updatedAt = ? WHERE owner = ? AND id = ?').run(timestamp, owner, id);
-  return { id: reply, role: 'assistant', text, timestamp, finishReason };
+  return { id: reply, role: 'assistant', text, timestamp, finishReason, feedback: null };
 }
 
 function openStream(response) {
@@ -135,27 +135,44 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   const adapter = providerAdapter(db, subject, chat.provider);
 
   const job = claim(db, owner, id, prompt, replace);
+  if (job.message) {
+    openStream(response);
+    response.end(JSON.stringify({ type: 'done', message: job.message }) + '\n');
+    return;
+  }
+  return streamGeneration(db, response, {
+    owner, subject, provider: chat.provider, adapter, tone, messages: job.messages,
+    activeKey: `${owner}/${id}/${prompt}`, attemptId,
+    complete: (text, finishReason) => commitReply(db, owner, id, job.reply, replace, text, finishReason),
+    discard: () => release(db, owner, id, job.reply, replace),
+  });
+}
+
+export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, attemptId }) {
+  const activeKey = `${owner}/temporary/${attemptId}`;
+  if (active.has(activeKey)) throw new WorkspaceError(409, 'generation_in_progress');
+  const adapter = providerAdapter(db, subject, provider);
+  return streamGeneration(db, response, {
+    owner, subject, provider, adapter, tone, messages, activeKey, attemptId,
+    complete: (text, finishReason) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null }),
+  });
+}
+
+async function streamGeneration(db, response, { owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard }) {
   const event = (value) => {
     if (!response.destroyed) response.write(JSON.stringify(value) + '\n');
   };
-  if (job.message) {
-    openStream(response);
-    event({ type: 'done', message: job.message });
-    response.end();
-    return;
-  }
 
   let reservation;
   try {
-    reservation = reserveUsage(db, subject, chat.provider, undefined, owner);
+    reservation = reserveUsage(db, subject, provider, undefined, owner);
   } catch (error) {
-    release(db, owner, id, job.reply, replace);
+    discard?.();
     throw error;
   }
 
   const controller = new AbortController();
   const finished = Promise.withResolvers();
-  const activeKey = `${owner}/${id}/${prompt}`;
   active.set(activeKey, { controller, attemptId, finished: finished.promise });
   const disconnect = () => controller.abort();
   response.once('close', disconnect);
@@ -166,9 +183,9 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   }, 10_000);
   let metered;
   try {
-    const { selected: model } = await providerModels(db, chat.provider);
+    const { selected: model } = await providerModels(db, provider);
     if (!model) throw new WorkspaceError(409, 'provider_unavailable');
-    if (db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(chat.provider).paused) {
+    if (db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(provider).paused) {
       throw new WorkspaceError(409, 'provider_paused');
     }
     db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
@@ -177,7 +194,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
       : 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
-      messages: [{ role: 'system', text: system }, ...job.messages],
+      messages: [{ role: 'system', text: system }, ...messages],
     };
     let result;
     if (adapter.stream) {
@@ -198,7 +215,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
       throw new WorkspaceError(503, 'provider_unavailable');
     }
     const message = transaction(db, () => {
-      const recorded = commitReply(db, owner, id, job.reply, replace, result.text.trim(), result.finishReason ?? null);
+      const recorded = complete(result.text.trim(), result.finishReason ?? null);
       finalizeUsage(db, reservation, 'success', result.usage);
       return recorded;
     });
@@ -206,7 +223,7 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   } catch (error) {
     transaction(db, () => {
       finalizeUsage(db, reservation, 'error', metered);
-      release(db, owner, id, job.reply, replace);
+      discard?.();
     });
     const code = error instanceof WorkspaceError ? error.message : providerError(adapter, error).message;
     event({ type: 'error', code });

@@ -10,10 +10,11 @@ import {
   StatusToast,
   WelcomeView,
 } from './components';
-import { models, responsePreviews, type Message, type Model, type ResponseMode, type View } from './design';
+import { models, type Message, type Model, type ResponseMode, type View } from './design';
 
 import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions } from './components/ConversationActions';
+import { ChatFolders } from './components/ChatFolders';
 import { WeatherWidget } from './components/WeatherWidget';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace } from './useWorkspace';
@@ -42,21 +43,26 @@ export default function App() {
   const [weatherPreferences, setWeatherPreferences] = useState(getWeatherPreferences);
   useEffect(() => { saveWeatherPreferences(weatherPreferences); }, [weatherPreferences]);
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
+  const [temporaryProvider, setTemporaryProvider] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [historyScope, setHistoryScope] = useState('all');
   const [searchHit, setSearchHit] = useState<ConversationSearchHit>();
   const [settingsSection, setSettingsSection] = useState('appearance');
-  const [conversation, setConversation] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [guestMessages, setGuestMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
   const workspace = useWorkspace(setNotice, guest);
+  const { temporary } = workspace;
   const owner = workspace.account?.profile.id;
   useEffect(() => {
     if (owner) setInput(getDraft(owner));
   }, [owner]);
   const preferences = workspace.account?.preferences;
   const active = workspace.active;
+  const chatTools = workspace.account?.conversationTools === true;
+  const folders = workspace.account?.folders ?? [];
   const available = workspace.account?.availableProviders ?? [];
   const paused = workspace.account?.pausedProviders ?? [];
 
@@ -70,8 +76,6 @@ export default function App() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
-  const responsePreview = conversation === responsePreviews.loading ? 'loading'
-    : conversation === responsePreviews.error ? 'error' : undefined;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -144,74 +148,60 @@ export default function App() {
 
   function updateDraft(value: string) {
     setInput(value);
-    if (owner) setDraft(owner, value);
+    if (owner && !temporary) setDraft(owner, value);
   }
 
   function clearChat() {
     if (workspace.busy) return;
     workspace.resetActive();
-    setConversation(null);
-    setMessages([]);
+    setGuestMessages([]);
+    setHistoryScope('all');
     setView('chat');
     setMobileOpen(false);
     setModelOpen(false);
     setModeOpen(false);
-    updateDraft('');
+    if (temporary && owner) setInput(getDraft(owner));
+    else updateDraft('');
+    window.setTimeout(() => inputRef.current?.focus(), 50);
+  }
+
+  function startTemporary() {
+    if (workspace.busy) return;
+    workspace.resetActive(true);
+    setView('chat');
+    setInput('');
+    setMobileOpen(false);
+    setModelOpen(false);
+    setModeOpen(false);
+    setTemporaryProvider(available.includes(selectedModel) ? selectedModel : available[0] ?? selectedModel);
     window.setTimeout(() => inputRef.current?.focus(), 50);
   }
 
   async function openSaved(id: string, hit?: ConversationSearchHit) {
     if (!await workspace.open(id)) return false;
+    if (temporary && owner) setInput(getDraft(owner));
     setSearchHit(hit);
-    setConversation(null);
-    setMessages([]);
     setView('chat');
     setMobileOpen(false);
     return true;
   }
 
-  function openPreview(title: string) {
-    if (workspace.busy) return;
-    workspace.resetActive();
-    const isCodeSample = title === 'A small JavaScript example';
-    setConversation(title);
-    setView('chat');
-    setMobileOpen(false);
-    if (title === responsePreviews.loading || title === responsePreviews.error) {
-      setMessages([{ role: 'user', text: 'Help me plan a project.' }]);
-      return;
-    }
-    setMessages([
-      { role: 'user', text: title },
-      {
-        role: 'assistant',
-        text: isCodeSample
-          ? 'You can use the **remainder operator** to check whether a number divides evenly by two.'
-          : 'This is a sample conversation. Open a new conversation to talk with an available model.',
-        code: isCodeSample ? 'function isEven(number) {\n  return number % 2 === 0;\n}\n\nisEven(8); // true' : undefined,
-        timestamp: 'Sample · Today',
-      },
-    ]);
-  }
-
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (responsePreview === 'loading' || workspace.busy) return;
+    if (workspace.busy) return;
     const text = input.trim();
     if (!text) return;
-    const isDemo = workspace.mode === 'guest' || (!active && conversation !== null && workspace.mode === 'ready');
-    if (!isDemo) {
+    if (workspace.mode !== 'guest') {
       if (workspace.mode !== 'ready') {
         setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
         return;
       }
-      await workspace.save(text, active?.provider ?? selectedModel, responseMode, () => updateDraft(''));
+      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, () => updateDraft(''));
       return;
     }
-    setConversation((current) => current ?? text.slice(0, 38));
-    setMessages((current) => [...current, { role: 'user', text }]);
+    setGuestMessages((current) => [...current, { role: 'user', text }]);
     updateDraft('');
-    setNotice('This preview keeps your message in this tab.');
+    setNotice(t('Your guest message stays in this tab.'));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -229,15 +219,21 @@ export default function App() {
   function chooseModel(model: Model) {
     if (model === 'Claude') return;
     if (workspace.busy) { setModelOpen(false); return; }
+    if (temporary && active && active.provider !== model) {
+      setNotice(t('Start a new temporary chat to change models.'));
+      setModelOpen(false);
+      return;
+    }
     if (active && active.provider !== model) {
       workspace.resetActive();
-      setConversation(null);
-      setMessages([]);
     }
-    setSelectedModel(model);
-    workspace.savePreference({ provider: model });
+    if (temporary) setTemporaryProvider(model);
+    else {
+      setSelectedModel(model);
+      workspace.savePreference({ provider: model });
+    }
     setModelOpen(false);
-    if (!available.includes(model)) setNotice('Messages can be saved while this provider is unavailable.');
+    if (!available.includes(model)) setNotice(temporary ? t('This provider is unavailable.') : 'Messages can be saved while this provider is unavailable.');
   }
 
   function chooseResponseMode(mode: ResponseMode) {
@@ -257,13 +253,13 @@ export default function App() {
     }
   }
 
-  const displayedModel = active?.provider ?? selectedModel;
+  const displayedModel = active?.provider ?? (temporary ? temporaryProvider : selectedModel);
   const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
   const displayedMessages = active?.messages.filter(({ id }) => id !== workspace.replyDraft?.replace).map((message) => ({
     ...message, timestamp: new Date(message.timestamp).toLocaleString(appearance.language === 'pl' ? 'pl-PL' : [], { dateStyle: 'short', timeStyle: 'short' }),
-  })) ?? messages;
-  const status = workspace.mode === 'guest' ? (
+  })) ?? guestMessages;
+  const status = temporary ? t('Temporary chat. Messages clear when you leave this chat or refresh. AI requests still count towards usage limits.') : workspace.mode === 'guest' ? (
     <>Guest messages stay in this tab. <a href="/login">Sign in with Google</a> for saved chats and AI replies.</>
   ) : workspace.mode === 'unavailable' ? (
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
@@ -278,11 +274,11 @@ export default function App() {
       submit={submit}
       onKeyDown={onKeyDown}
       inputRef={inputRef}
-      loading={responsePreview === 'loading' || workspace.busy}
+      loading={workspace.busy}
       onStop={workspace.replyDraft !== null ? workspace.stopReply : undefined}
       readOnly={workspace.busy}
       maxLength={MESSAGE_LIMIT}
-      actionLabel={t(workspace.mode === 'ready' && !canGenerate ? 'Save message' : 'Send message')}
+      actionLabel={t(workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
     />
   );
 
@@ -294,8 +290,7 @@ export default function App() {
     <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <Sidebar
         view={view}
-        conversation={active?.title ?? conversation}
-        activeId={active?.id}
+        activeId={temporary ? undefined : active?.id}
         profile={workspace.account?.profile}
         saved={workspace.account?.conversations ?? []}
         savedEnabled={workspace.mode === 'ready'}
@@ -303,12 +298,13 @@ export default function App() {
         onOpenSaved={(id) => { void openSaved(id); }}
         collapsed={collapsed}
         onNewConversation={clearChat}
-        onOpenPreview={openPreview}
         onOpenSettings={() => { setSettingsSection('appearance'); setView('settings'); setMobileOpen(false); }}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
         mobileCloseRef={mobileCloseRef}
         onSearch={workspace.account?.conversationSearch ? () => setSearchOpen(true) : undefined}
+        chatTools={chatTools} folders={folders} historyScope={historyScope} onHistoryScope={setHistoryScope}
+        onNewTemporary={startTemporary} onFolders={() => { setMobileOpen(false); setFoldersOpen(true); }}
       />
       {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
 
@@ -368,18 +364,29 @@ export default function App() {
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
-        ) : !active && messages.length === 0 ? (
+        ) : !temporary && !active && guestMessages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
           <ConversationView
-            key={active?.id ?? conversation ?? 'new'}
+            key={active?.id ?? (temporary ? 'temporary' : 'guest')}
             searchHit={searchHit?.id === active?.id ? searchHit : undefined}
-            conversation={active?.title ?? conversation}
+            conversation={active?.title ?? (temporary ? t('Temporary chat') : guestMessages[0]?.text.slice(0, 38) ?? null)}
             messages={displayedMessages}
-            saved={Boolean(active)}
-            workspaceStatus={active ? status : undefined}
-            actions={active && <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
-              rename={workspace.rename} remove={workspace.remove} />}
+            saved={Boolean(active) && !temporary}
+            temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy}
+            workspaceStatus={status}
+            actions={active && !temporary ? <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
+              chat={active} folders={folders} organize={chatTools ? workspace.organize : undefined}
+              rename={workspace.rename} remove={workspace.remove} /> : undefined}
+            onEdit={active && chatTools ? (id, text) => workspace.editMessage(id, text, responseMode) : undefined}
+            onBranch={active && chatTools && !temporary ? async (id) => {
+              if (!await workspace.branch(id)) return false;
+              setSearchHit(undefined);
+              setHistoryScope(active.folderId ?? 'all');
+              setNotice(t('Branched conversation created.'));
+              return true;
+            } : undefined}
+            onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
             partialReply={workspace.replyDraft?.text ?? null}
             onRegenerate={workspace.account?.regenerateReply && canGenerate && !workspace.busy &&
@@ -390,10 +397,8 @@ export default function App() {
             } : undefined}
             onRetry={canGenerate && !workspace.busy && active?.messages.at(-1)?.role === 'user'
               ? () => workspace.retryReply(responseMode) : undefined}
-            responsePreview={responsePreview}
             copied={copied}
             copyMessage={copyMessage}
-            onConversationOptions={() => setNotice('Conversation controls will be available in a later stage.')}
           />
         )}
         {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
@@ -403,6 +408,17 @@ export default function App() {
         onClose={() => setSearchOpen(false)}
         onOpen={(hit) => openSaved(hit.id, hit)}
       />}
+      {foldersOpen && chatTools && <ChatFolders folders={folders} saved={workspace.account?.conversations ?? []}
+        busy={workspace.busy} onClose={() => setFoldersOpen(false)} onOpen={(id) => {
+          setHistoryScope(id);
+          setFoldersOpen(false);
+          if (window.matchMedia('(max-width: 800px)').matches) setMobileOpen(true);
+        }} onSave={(folder, create) => workspace.changeFolder(create ? 'POST' : 'PATCH', folder.id, folder)}
+        onRemove={async (id) => {
+          if (!await workspace.changeFolder('DELETE', id)) return false;
+          if (historyScope === id) setHistoryScope('all');
+          return true;
+        }} />}
     </div>
   );
   return <WorkspaceLanguage value={appearance.language}>{workspaceView}</WorkspaceLanguage>;

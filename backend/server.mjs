@@ -7,15 +7,20 @@ import { ACCOUNT_SECURITY, GOOGLE_CHALLENGE, GOOGLE_PENDING, GOOGLE_SESSION, IMP
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
-  ACCENT_COLORS, BODY_LIMIT, CHAT_TEXT_SIZES, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS,
-  SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT, THEME_MODES, WORKSPACE_LANGUAGES,
+  ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, FOLDER_COLORS, FOLDER_ICONS,
+  MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
+  TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
+import { GEMMA_CONTEXT_CHARS } from '../src/gemma-relay-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, searchConversations, transaction, WorkspaceError,
 } from './storage.mjs';
 import { pruneUsage } from './usage.mjs';
-import { respondToConversation, stopAccountGenerations, stopConversation } from './generation.mjs';
+import { respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
+import {
+  branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
+} from './conversation-tools.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { adminOverview } from './admin-overview.mjs';
@@ -72,6 +77,18 @@ function message(value) {
   return { id: identifier(body.id), text: text(body.text, MESSAGE_LIMIT) };
 }
 
+function temporaryContext(value) {
+  if (!Array.isArray(value) || !value.length || value.length > CHAT_CONTEXT_MESSAGES) fail(400, 'invalid_chat_context');
+  const messages = value.map((entry) => {
+    const { role, text: content } = object(entry);
+    if (role !== 'user' && role !== 'assistant') fail(400, 'invalid_chat_context');
+    return { role, text: text(content, role === 'user' ? MESSAGE_LIMIT : GEMMA_CONTEXT_CHARS) };
+  });
+  if (messages[0].role !== 'user' || messages.at(-1).role !== 'user' ||
+      messages.reduce((total, item) => total + item.text.length, 0) > GEMMA_CONTEXT_CHARS) fail(400, 'invalid_chat_context');
+  return messages;
+}
+
 function preferences(value) {
   const result = {};
   for (const [key, setting] of Object.entries(value)) {
@@ -116,6 +133,8 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       role: admin ? 'admin' : 'member',
       preferences: JSON.parse(account.preferences),
       conversations: listConversations(db, owner),
+      folders: listFolders(db, owner),
+      conversationTools: true,
       conversationSearch: true,
       regenerateReply: true,
       adminDashboard: admin || undefined,
@@ -142,6 +161,42 @@ async function route(db, { method, path, owner, admin, subject, body }) {
     const query = text(body.query, SEARCH_QUERY_LIMIT);
     if (query.length < SEARCH_MIN_LENGTH) fail(400, 'invalid_text');
     return searchConversations(db, owner, query);
+  }
+  const folderPath = /^\/folders(?:\/([^/]+))?$/u.exec(path);
+  if (folderPath) {
+    const id = folderPath[1];
+    if (id && method === 'DELETE') return { folders: removeFolder(db, owner, identifier(id)) };
+    if ((!id && method === 'POST') || (id && method === 'PATCH')) {
+      if (!FOLDER_COLORS.includes(body.color) || !FOLDER_ICONS.includes(body.icon)) fail(400, 'invalid_folder_style');
+      return { folders: saveFolder(db, owner, { id: identifier(id ?? body.id), name: text(body.name, 48),
+        color: body.color, icon: body.icon }, method === 'POST') };
+    }
+    return fail(405, 'method_not_allowed');
+  }
+  const chatTool = /^\/conversations\/([^/]+)\/(organize|branch|messages\/([^/]+)(\/feedback)?)$/u.exec(path);
+  if (chatTool) {
+    const [, rawId, action, rawMessage, feedbackPath] = chatTool;
+    const id = identifier(rawId);
+    if (action === 'organize' && method === 'PATCH') {
+      const { pinned, archived, folderId } = body;
+      if ((pinned !== undefined && typeof pinned !== 'boolean') || (archived !== undefined && typeof archived !== 'boolean')) {
+        fail(400, 'invalid_conversation_organization');
+      }
+      return organizeConversation(db, owner, id, { pinned, archived,
+        folderId: folderId == null ? folderId : identifier(folderId) });
+    }
+    if (action === 'branch' && method === 'POST') {
+      return branchConversation(db, owner, id, identifier(body.messageId), identifier(body.id));
+    }
+    if (rawMessage && feedbackPath && method === 'PUT') {
+      if (![null, 'up', 'down'].includes(body.feedback)) fail(400, 'invalid_feedback');
+      return setReplyFeedback(db, owner, id, identifier(rawMessage), body.feedback);
+    }
+    if (rawMessage && !feedbackPath && method === 'PATCH') {
+      return editConversationMessage(db, owner, id, identifier(rawMessage), text(body.text, MESSAGE_LIMIT),
+        text(body.updatedAt, 35), identifier(body.tailId));
+    }
+    return fail(405, 'method_not_allowed');
   }
   const conversation = /^\/conversations\/([^/]+)(?:\/(messages))?$/u.exec(path);
   if (conversation) {
@@ -256,7 +311,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         fail(401, 'sign_in_required');
       }
       const body = ['POST', 'PATCH', 'PUT'].includes(method)
-        ? await readJson(request, path === '/conversations/import' ? IMPORT_LIMIT : BODY_LIMIT) : undefined;
+        ? await readJson(request, path === '/conversations/import' ? IMPORT_LIMIT
+          : path === TEMPORARY_GENERATION_PATH ? TEMPORARY_BODY_LIMIT : BODY_LIMIT) : undefined;
       if (body) readSession(db, token);
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
@@ -284,6 +340,11 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       if (result) {
         const clear = result.signedOut || (path === '/account' && result.deleted);
         send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
+        return;
+      }
+      if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
+        await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
+          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId) });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);

@@ -2,12 +2,12 @@ import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
 
 export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.jpg' };
 
-import type { SaveProvider } from './workspace-contract';
+import type { ReplyFeedback, SaveProvider } from './workspace-contract';
 
 export type Model = SaveProvider | 'Claude';
 export type ResponseMode = 'standard' | 'playful';
 export type View = 'chat' | 'settings';
-export type Message = { id?: string; role: 'user' | 'assistant'; text: string; code?: string; timestamp?: string; finishReason?: 'length' | null };
+export type Message = { id?: string; role: 'user' | 'assistant'; text: string; timestamp?: string; finishReason?: 'length' | null; feedback?: ReplyFeedback | null };
 
 export type ModelInfo = {
   name: Model;
@@ -29,18 +29,4 @@ export const suggestions = [
   { icon: PenLine, title: 'Help me write', prompt: 'Help me write a clear and thoughtful email' },
   { icon: Compass, title: 'Explore an idea', prompt: 'Help me explore an idea I have' },
   { icon: CalendarDays, title: 'Plan something', prompt: 'Help me make a plan for the week ahead' },
-];
-
-export const responsePreviews = {
-  loading: 'Preview response: loading',
-  error: 'Preview response: error',
-} as const;
-
-export const seedHistory = [
-  'A better weekly routine',
-  'Understanding compound interest',
-  'A small JavaScript example',
-  'How does a solar panel work?',
-  responsePreviews.loading,
-  responsePreviews.error,
 ];

@@ -265,6 +265,104 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.ok(!JSON.stringify(summary).includes('Private sample'));
   });
 
+  await t.test('conversation tools preserve ownership and temporary replies leave no chat records', async () => {
+    const id = randomUUID();
+    const folder = { id: randomUUID(), name: 'Learning', color: 'teal', icon: 'book' };
+    const first = { id: randomUUID(), text: 'First saved prompt' };
+    const second = { id: randomUUID(), text: 'A later prompt' };
+    const path = '/conversations/' + id;
+    const asOther = { session: other };
+    const asMember = { session: member };
+    const change = (route, body, session = other) => api(route, { method: 'PATCH', body, session });
+    await expect(post('/folders', folder, asOther), 200);
+    await expect(post('/folders', { ...folder, id: randomUUID(), name: 'LEARNING' }, asOther), 409, 'folder_name_taken');
+    await expect(change('/folders/' + folder.id, folder, member), 404, 'folder_not_found');
+    await expect(post('/conversations', { id, title: 'Organized chat', provider: 'Gemma', firstMessage: first }, asOther), 200);
+    await expect(change(path + '/organize', { folderId: folder.id }, member), 404, 'conversation_not_found');
+    const pinned = await expect(change(path + '/organize', { pinned: true, folderId: folder.id }), 200);
+    assert.deepEqual([pinned.pinned, pinned.archived, pinned.folderId], [1, 0, folder.id]);
+    const archived = await expect(change(path + '/organize', { archived: true }), 200);
+    assert.deepEqual([archived.pinned, archived.archived, archived.folderId], [0, 1, folder.id]);
+    await expect(change(path + '/organize', { pinned: true }), 409, 'conversation_archived');
+    assert.equal((await expect(post('/conversations/search', { query: 'Organized chat' }, asOther), 200)).hits[0].archived, 1);
+    await expect(change(path + '/organize', { archived: false, pinned: true }), 200);
+    await expect(change('/folders/' + folder.id, { ...folder, name: 'Revised folder' }), 200);
+
+    const prompts = [];
+    adapters.set('Gemma', {
+      models: async () => [{ id: 'fixture-gemma', name: 'Gemma 4' }],
+      async *stream({ messages }) {
+        prompts.push(messages.at(-1).text);
+        yield { type: 'delta', text: 'Test ' };
+        yield { type: 'done', result: { text: 'Test reply', usage: { inputTokens: 3, outputTokens: 2 } } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    async function stream(response) {
+      const result = await response;
+      assert.equal(result.status, 200, await result.clone().text());
+      assert.match(result.headers.get('Content-Type'), /application\/x-ndjson/u);
+      const events = (await result.text()).trim().split('\n').map(JSON.parse);
+      assert.equal(events.at(-1).type, 'done');
+      return events.at(-1).message;
+    }
+    try {
+      const reply = await stream(post(path + '/generate', { promptId: first.id }, asOther));
+      const rate = (message, feedback, session = other) => api(path + '/messages/' + message + '/feedback', {
+        method: 'PUT', body: { feedback }, session,
+      });
+      await expect(rate(reply.id, 'up', member), 404, 'message_not_found');
+      await expect(rate(first.id, 'up'), 404, 'message_not_found');
+      assert.equal((await expect(rate(reply.id, 'up'), 200)).messages[1].feedback, 'up');
+      const before = await expect(post(path + '/messages', second, asOther), 200);
+      const branchId = randomUUID();
+      await expect(post(path + '/branch', { messageId: reply.id, id: branchId }, asMember), 404, 'conversation_not_found');
+      const branch = await expect(post(path + '/branch', { messageId: reply.id, id: branchId }, asOther), 200);
+      assert.deepEqual(branch.messages.map(({ text }) => text), [first.text, reply.text]);
+      assert.equal(branch.messages.at(-1).feedback, null);
+      assert.deepEqual([branch.pinned, branch.archived, branch.folderId], [0, 0, folder.id]);
+      assert.equal((await expect(api(path, asOther), 200)).messages.length, 3);
+
+      const exported = await expect(api('/account/export', asOther), 200);
+      const copy = exported.conversations.find((chat) => chat.id === id);
+      assert.equal(copy.folder.name, 'Revised folder');
+      assert.equal(copy.messages[1].feedback, 'up');
+      await expect(post('/conversations/import', { conversation: copy }, asMember), 200);
+      const imported = await expect(api('', asMember), 200);
+      assert.equal(imported.folders[0].name, 'Revised folder');
+      assert.notEqual(imported.folders[0].id, folder.id);
+      assert.equal(imported.conversations.find((chat) => chat.title === copy.title).folderId, imported.folders[0].id);
+
+      const edit = { text: 'Revised original prompt', updatedAt: before.updatedAt, tailId: second.id };
+      await expect(change(path + '/messages/' + first.id, { ...edit, tailId: reply.id }), 409, 'conversation_changed');
+      await expect(change(path + '/messages/' + first.id, edit, member), 404, 'conversation_not_found');
+      const edited = await expect(change(path + '/messages/' + first.id, edit), 200);
+      assert.deepEqual(edited.messages.map(({ text }) => text), [edit.text]);
+      await stream(post(path + '/generate', { promptId: first.id }, asOther));
+      await expect(api('/folders/' + folder.id, { method: 'DELETE', session: other }), 200);
+      assert.equal((await expect(api(path, asOther), 200)).folderId, null);
+      assert.equal((await expect(api('/conversations/' + branchId, asOther), 200)).messages.length, 2);
+
+      const temporary = { provider: 'Gemma', attemptId: randomUUID(), messages: [{ role: 'user', text: 'Temporary text only' }] };
+      await expect(post('/temporary/generate', temporary), 401, 'sign_in_required');
+      await expect(post('/temporary/generate', temporary, asMember), 429, 'provider_quota_reached');
+      await expect(post('/temporary/generate', { ...temporary, messages: [{ role: 'system', text: 'Invalid' }] }, asOther), 400, 'invalid_chat_context');
+      const listBefore = (await expect(api('', asOther), 200)).conversations;
+      const tempReply = await stream(post('/temporary/generate', temporary, asOther));
+      assert.equal(tempReply.text, 'Test reply');
+      const after = await expect(api('/account/export', asOther), 200);
+      assert.deepEqual((await expect(api('', asOther), 200)).conversations, listBefore);
+      assert.doesNotMatch(JSON.stringify(after), /Temporary text only/);
+      assert.ok(after.conversations.every((chat) => chat.messages.every(({ id }) => id !== tempReply.id)));
+      assert.equal(after.usage.find(({ provider }) => provider === 'Gemma').daily, 3);
+      assert.deepEqual(prompts, [first.text, edit.text, temporary.messages[0].text]);
+      for (const chatId of [id, branchId]) await expect(api('/conversations/' + chatId, { method: 'DELETE', session: other }), 200);
+      await expect(api('/conversations/' + imported.conversations.find((chat) => chat.title === copy.title).id,
+        { method: 'DELETE', session: member }), 200);
+      await expect(api('/folders/' + imported.folders[0].id, { method: 'DELETE', session: member }), 200);
+    } finally { adapters.delete('Gemma'); }
+  });
+
   await t.test('session expiry, account switching, revocation, suspension and deletion', async () => {
     const device = await login('member@gmail.com');
     const { sessions } = await expect(api('/account/sessions', { session: member }), 200);

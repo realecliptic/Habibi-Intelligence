@@ -1,4 +1,4 @@
-import { API_PATH, GENERATION_CONTENT_TYPE, type GenerationEvent, type SavedMessage } from './workspace-contract';
+import { API_PATH, GENERATION_CONTENT_TYPE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
 
 export class GenerationError extends Error {
   constructor(readonly code: string) { super(code); }
@@ -9,10 +9,21 @@ export async function streamReply(
   replacement?: { replyId: string; attemptId: string },
 ): Promise<SavedMessage> {
   const action = replacement ? 'regenerate' : 'generate';
-  const response = await fetch(`${API_PATH}/conversations/${id}/${action}`, {
+  return streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta);
+}
+
+export function streamTemporaryReply(
+  provider: SaveProvider, messages: Pick<SavedMessage, 'role' | 'text'>[], tone: string,
+  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
+) {
+  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, messages, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta);
+}
+
+async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {
+  const response = await fetch(API_PATH + path, {
     method: 'POST', signal, cache: 'no-store',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ promptId, tone, ...replacement }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw new GenerationError((await response.json()).error);
   if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {

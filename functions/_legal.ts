@@ -18,6 +18,8 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Account information.</strong> When you sign in, Google provides a unique account identifier, verified email address, display name and profile picture URL. We verify Google’s identity response, check your invitation, and use those details to manage access and display your profile. We store your account role, status, preferences and sign-in dates on our Raspberry Pi server in a private SQLite database. Your browser loads your profile picture from Google. Google handles authentication and any multifactor checks. See <a href="https://policies.google.com/privacy">Google’s privacy policy</a>.</li>
       <li><strong>Guest access.</strong> We check the shared PIN and issue a temporary guest session. Guest messages stay in the open browser tab and clear when it reloads or closes.</li>
       <li><strong>Conversations.</strong> The workspace stores your messages, replies, conversation titles, timestamps and selected model under your account so you can reopen chats on another device. When you ask Gemma 4 for a reply, Cloudflare Workers AI processes your prompt and recent conversation context. Browser drafts stay in the current tab.</li>
+      <li><strong>Chat organisation and feedback.</strong> We store your folder names and styles, pinned and archived status, and thumbs-up or thumbs-down ratings on saved replies with your account. Ratings stay in the workspace database. Archiving a chat keeps its messages in your account.</li>
+      <li><strong>Temporary chats.</strong> The workspace keeps temporary messages in memory in your open tab. They clear when you leave the conversation or reload the page. Gemma requests still send your prompt and recent context to Cloudflare Workers AI, and the workspace records usage counts and outcomes.</li>
       <li><strong>Security and usage.</strong> We store session activity and pseudonymous request counters. When Google provides the last authentication time or the method used, we record the time or a method summary with your session to protect authenticator setup. Where the AI provider supplies token counts, we store them to report usage. Administrators can see account access information and usage totals through the app. Access to the database and backups is restricted to authorised infrastructure operators.</li>
       <li><strong>Optional two-factor authentication.</strong> If you enable Advanced Account Security, we store your authenticator setup key encrypted and save hashes of your recovery codes. We record verification attempts to limit guessing. Turning off the feature or deleting your account removes your live two-factor settings.</li>
       <li><strong>Support.</strong> If you email us, we use your email address and the information you provide to respond to your request.</li>
@@ -99,7 +101,7 @@ export function renderHelpPage() {
         <li>Open <a href="/login">Sign in</a> and choose <strong>Sign in with Google</strong>. Select the account your administrator approved.</li>
         <li>If you enabled Advanced Account Security, enter the current code from your authenticator app.</li>
       </ol>
-      <p>If your administrator gave you a guest PIN, enter it under <strong>Guest PIN</strong> and choose <strong>Open guest workspace</strong>. Guest access includes sample conversations. Guest messages clear when you refresh or close the tab. Live AI replies and synced history require an approved Google Account.</p>
+      <p>If your administrator gave you a guest PIN, enter it under <strong>Guest PIN</strong> and choose <strong>Open guest workspace</strong>. Guests can try the message composer. Guest messages clear when you refresh or close the tab. Live AI replies and synced history require an approved Google Account.</p>
     </section>
     <section id="chats" class="help-section">
       <h2>Chats and Gemma 4</h2>
@@ -107,8 +109,11 @@ export function renderHelpPage() {
         <li><strong>Start a chat.</strong> Choose <strong>New conversation</strong>, select Gemma 4, and type a prompt. Press Enter to send or Shift + Enter for a new line.</li>
         <li><strong>Manage a reply.</strong> Select the stop icon in the composer while a reply is being written, or use <strong>Regenerate reply</strong> to replace the latest completed answer. If regeneration stops or fails, the previous answer stays saved.</li>
         <li><strong>Find or organise a chat.</strong> Search by title or message with <strong>Search conversations</strong>. Open the options menu on a saved chat to rename or delete it. Sign in with the same Google Account on another device to find your saved chats.</li>
+        <li><strong>Pin, archive, or file a chat.</strong> Open <strong>Manage</strong> in a saved conversation. Archived chats appear under <strong>Archived chats</strong>, where you can reopen and restore them. Create folders from <strong>Chat folders</strong> in the sidebar, then assign them from the conversation’s menu.</li>
+        <li><strong>Edit or branch.</strong> Use <strong>Branch from here</strong> on a saved message to create a separate chat through that point. <strong>Edit message</strong> updates a user message in place and removes the messages that followed it. You can mark an assistant reply helpful or unhelpful.</li>
       </ul>
       <p>Chat accepts text, including pasted code or excerpts. Gemma 4 can make mistakes, so check information you plan to rely on. Open <strong>Settings → Providers</strong> to see which other models are planned.</p>
+      <p>Open <strong>Temporary chat</strong> in the sidebar to chat without adding the conversation to your history. Temporary messages clear when you leave that chat or refresh. AI requests still count towards your limits and are processed by Cloudflare Workers AI.</p>
     </section>
     <section id="troubleshooting" class="help-section">
       <h2>Fix a problem</h2>
