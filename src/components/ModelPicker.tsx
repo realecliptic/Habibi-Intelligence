@@ -6,13 +6,14 @@ type ModelPickerProps = {
   currentModel: ModelInfo;
   selectedModel: Model;
   available: readonly Model[];
+  paused: readonly Model[];
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
   onSelect: (model: Model) => void;
 };
 
-export function ModelPicker({ currentModel, selectedModel, available, open, onToggle, onClose, onSelect }: ModelPickerProps) {
+export function ModelPicker({ currentModel, selectedModel, available, paused, open, onToggle, onClose, onSelect }: ModelPickerProps) {
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -65,7 +66,7 @@ export function ModelPicker({ currentModel, selectedModel, available, open, onTo
                   tabIndex={-1} onClick={() => { onSelect(model.name); trigger.current?.focus(); }} disabled={model.name === 'Claude'}>
                   <ProviderMark model={model} />
                   <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                  <ProviderAvailability model={model} online={available.includes(model.name)} />
+                  <ProviderAvailability model={model} online={available.includes(model.name)} paused={paused.includes(model.name)} />
                   <span className="model-option-indicator" aria-hidden="true">{selectedModel === model.name && <Check size={14} />}</span>
                 </button>
               ))}
@@ -77,9 +78,9 @@ export function ModelPicker({ currentModel, selectedModel, available, open, onTo
   );
 }
 
-export function ProviderAvailability({ model, online }: { model: ModelInfo; online: boolean }) {
-  return <span className={`availability provider-status${online ? ' online' : model.name === 'Claude' ? ' soon' : ''}`}>
-    {online ? 'Available' : model.status}
+export function ProviderAvailability({ model, online, paused }: { model: ModelInfo; online: boolean; paused?: boolean }) {
+  return <span className={`availability provider-status${online ? ' online' : paused || model.name === 'Claude' ? ' soon' : ''}`}>
+    {online ? 'Available' : paused ? 'Paused' : model.status}
   </span>;
 }
 

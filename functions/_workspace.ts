@@ -98,7 +98,7 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   if (source) headers.set('X-HI-Auth-Source', source);
   if (body) headers.set('Content-Type', 'application/json');
 
-  const streaming = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/generate$/u.test(origin.pathname);
+  const streaming = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/(?:generate|regenerate)$/u.test(origin.pathname);
   try {
     const upstream = await fetch(origin, {
       method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(streaming || path === '/account/export' ? 70_000 : 8000)]),

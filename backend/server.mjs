@@ -15,6 +15,7 @@ import { pruneUsage } from './usage.mjs';
 import { respondToConversation, stopConversation } from './generation.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
+import { adminOverview } from './admin-overview.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -91,16 +92,24 @@ function send(response, status, body, headers = {}) {
   response.end(JSON.stringify(body));
 }
 
-function route(db, method, path, owner, admin, body) {
+function providerState(db) {
+  const paused = new Set(db.prepare('SELECT provider FROM provider_limits WHERE paused = 1').all().map(({ provider }) => provider));
+  const configured = [...adapters.keys()];
+  return { availableProviders: configured.filter((provider) => !paused.has(provider)),
+    pausedProviders: configured.filter((provider) => paused.has(provider)) };
+}
+
+async function route(db, method, path, owner, admin, body) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
-    const availableProviders = [...adapters.keys()];
     return {
       role: admin ? 'admin' : 'member',
       preferences: JSON.parse(account.preferences),
       conversations: listConversations(db, owner),
       conversationSearch: true,
-      ...(availableProviders.length ? { availableProviders } : {}),
+      regenerateReply: true,
+      adminDashboard: admin || undefined,
+      ...providerState(db),
     };
   }
   if (path === '/preferences' && method === 'PATCH') {
@@ -144,8 +153,16 @@ function route(db, method, path, owner, admin, body) {
   }
   if (path.startsWith('/admin/')) {
     if (!admin) fail(403, 'admin_required');
+    if (path === '/admin/overview' && method === 'GET') return adminOverview(db);
+    if (path === '/admin/providers' && method === 'PUT') {
+      const selected = provider(body.provider);
+      if (typeof body.paused !== 'boolean') fail(400, 'invalid_provider_state');
+      if (!adapters.has(selected)) fail(409, 'provider_unavailable');
+      db.prepare('UPDATE provider_limits SET paused = ? WHERE provider = ?').run(Number(body.paused), selected);
+      return providerState(db);
+    }
     if (path === '/admin/limits' && method === 'GET') {
-      return { limits: db.prepare('SELECT * FROM provider_limits ORDER BY provider').all() };
+      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits ORDER BY provider').all() };
     }
     if (path === '/admin/limits' && method === 'PUT') {
       const selected = provider(body.provider);
@@ -203,7 +220,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const accountId = request.headers['x-hi-account'];
       if (path === '/auth/session' && method === 'GET') {
         if (accountId !== undefined && accountId !== owner) fail(401, 'sign_in_required');
-        send(response, 200, { signedIn: true });
+        send(response, 200, { signedIn: true, ...providerState(db) });
         return;
       }
       if ((path !== '/' || method !== 'GET' || accountId !== undefined) && accountId !== owner) {
@@ -225,19 +242,22 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
         return;
       }
-      const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|stop)$/u.exec(path);
+      const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
       if (generatePath) {
         const id = identifier(generatePath[1]);
         const prompt = identifier(body.promptId);
         if (generatePath[2] === 'stop') {
-          send(response, 200, stopConversation(owner, id, prompt));
+          const attemptId = body.attemptId === undefined ? undefined : identifier(body.attemptId);
+          send(response, 200, await stopConversation(owner, id, prompt, attemptId));
           return;
         }
         const tone = body.tone === 'playful' ? 'playful' : 'standard';
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone });
+        const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
+        const attemptId = replace ? identifier(body.attemptId) : undefined;
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId });
         return;
       }
-      const content = route(db, method, path, owner, identity.role === 'admin', body);
+      const content = await route(db, method, path, owner, identity.role === 'admin', body);
       if (path === '/') {
         const { sessionId: _sessionId, owner: accountId, role: _role, ...profile } = identity;
         content.profile = { id: accountId, ...profile };

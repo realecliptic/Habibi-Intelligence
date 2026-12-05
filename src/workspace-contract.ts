@@ -43,13 +43,36 @@ export interface Preferences {
   provider: SaveProvider;
 }
 
-export interface WorkspaceAccount {
+export interface WorkspaceProviderState {
+  availableProviders?: SaveProvider[];
+  pausedProviders?: SaveProvider[];
+}
+
+export interface WorkspaceAccount extends WorkspaceProviderState {
   profile: GoogleProfile;
   role: 'member' | 'admin';
   preferences: Partial<Preferences>;
   conversations: ConversationSummary[];
-  availableProviders?: SaveProvider[];
   conversationSearch?: true;
+  regenerateReply?: true;
+  adminDashboard?: true;
+}
+
+export interface AdminProviderSummary {
+  provider: SaveProvider;
+  state: 'available' | 'paused' | 'planned';
+  models: { id: string; name: string }[] | null;
+  requestsToday: number;
+  requestsThisMonth: number;
+  errorsThisMonth: number;
+  tokensThisMonth: number | null;
+  lastResult: { timestamp: string; status: 'success' | 'error' } | null;
+}
+
+export interface AdminOverview {
+  checkedAt: string;
+  accounts: { registered: number; approved: number; suspended: number };
+  providers: AdminProviderSummary[];
 }
 
 export interface UsageRow {

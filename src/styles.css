@@ -572,6 +572,24 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .about-footer a { display: flex; align-items: center; gap: 5px; min-height: 32px; color: var(--text-2); }
 .about-footer a:hover { color: var(--accent); }
 
+.admin-dashboard-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.admin-dashboard-toolbar p { margin: 0; color: var(--muted); font-size: 12px; }
+.admin-dashboard-toolbar .workspace-action, .admin-provider-list + .workspace-action { display: inline-flex; align-items: center; gap: 7px; }
+.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 14px 0 20px; }
+.admin-metrics > div { padding: 12px; border: 1px solid var(--line-soft); border-radius: 9px; background: var(--accent-wash); }
+.admin-metrics dt { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; }
+.admin-metrics dt svg { flex-shrink: 0; color: var(--accent); }
+.admin-metrics dd { margin: 5px 0 0; color: var(--text); font-size: 23px; font-weight: 650; }
+.admin-metrics .admin-metric-detail { margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.admin-provider-heading h3 { margin: 0 0 4px; font-size: 15px; }
+.admin-provider-list { display: grid; gap: 9px; margin: 11px 0 14px; padding: 0; list-style: none; }
+.admin-provider-list > li { padding: 12px; border: 1px solid var(--line-soft); border-radius: 9px; }
+.admin-provider-identity { display: flex; align-items: center; gap: 9px; }
+.admin-provider-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 9px; margin: 12px 0 2px; }
+.admin-provider-metrics dt { color: var(--muted); font-size: 11px; }
+.admin-provider-metrics dd { margin: 2px 0 0; color: var(--text-2); font-size: 13px; font-weight: 600; }
+.admin-provider-model { margin: 10px 0 6px; color: var(--muted); font: 11px ui-monospace, monospace; overflow-wrap: anywhere; }
+
 /* Status and overlays */
 .toast { position: absolute; z-index: 60; right: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; max-width: min(510px, calc(100% - 32px)); padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); color: var(--text-2); font-size: 12px; line-height: 1.5; animation: toast-in .16s ease-out; }
 .toast-icon { flex: 0 0 auto; color: var(--accent); }
@@ -666,6 +684,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   .settings-nav button { flex: 1 0 auto; justify-content: center; gap: 5px; padding: 0 7px; font-size: 11px; white-space: nowrap; }
   .settings-nav button svg { width: 14px; }
   .settings-section { padding: 16px; }
+  #administration .workspace-action { min-height: 44px; }
   .theme-choices { gap: 9px; }
   .theme-preview { height: 49px; }
   .privacy-note p { font-size: 11px; }

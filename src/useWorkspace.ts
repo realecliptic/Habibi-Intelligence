@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   API_PATH, type ModelUsage,
-  type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount,
+  type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount, type WorkspaceProviderState,
 } from './workspace-contract';
 
 import { GenerationError, streamReply } from './generation-stream';
@@ -33,6 +33,7 @@ const messages: Record<string, string> = {
   conversation_limit: 'You have reached the conversation limit. Delete a conversation to make room.',
   message_limit: 'This conversation is full. Start a new conversation to continue.',
   provider_unavailable: 'Gemma couldn’t reply. Your message is saved. Try again in a moment.',
+  provider_paused: 'This provider is paused. Your messages are saved.',
   provider_rate_limited: 'Gemma reached a usage limit. Your message is saved.',
   provider_quota_reached: 'Your AI usage limit has been reached. Your message is saved.',
   provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
@@ -107,14 +108,18 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [active, setActive] = useState<SavedConversation | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<string | null>(null);
-  const generation = useRef<{ controller: AbortController; chatId: string; prompt: string } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string } | null>(null);
+  const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
   const lock = useRef(false);
   const version = useRef(0);
   const pendingSave = useRef<{ chatId: string; messageId: string; key: string } | null>(null);
   const preferenceQueue = useRef(Promise.resolve());
+
+  function updateProviders({ availableProviders, pausedProviders }: WorkspaceProviderState) {
+    if (availableProviders) setAccount((current) => current && ({ ...current, availableProviders, pausedProviders }));
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,7 +172,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
           if (response.status === 401) leave();
         }).catch(() => undefined);
       } else if (accountId) {
-        void workspaceRequest('/auth/session').catch((error: unknown) => {
+        void workspaceRequest<WorkspaceProviderState>('/auth/session').then(updateProviders).catch((error: unknown) => {
           if (error instanceof WorkspaceRequestError && error.code === 'sign_in_required') leave();
         });
       }
@@ -239,19 +244,32 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     });
   }
 
-  async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number) {
+  async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number, replace?: string) {
     const controller = new AbortController();
-    generation.current = { controller, chatId: chat.id, prompt };
-    setReplyDraft('');
+    const replacement = replace ? { replyId: replace, attemptId: crypto.randomUUID() } : undefined;
+    generation.current = { controller, chatId: chat.id, prompt, attemptId: replacement?.attemptId };
+    setReplyDraft({ text: '', replace });
     try {
       const message = await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(),
-        (delta) => setReplyDraft((text) => (text ?? '') + delta));
-      const refreshed = { ...chat, updatedAt: message.timestamp, messages: [...chat.messages, message] };
+        (delta) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta })), replacement);
+      const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
+      const refreshed = { ...chat, updatedAt: message.timestamp, messages };
       updateConversation(refreshed, current === version.current);
     } catch (error) {
       if (controller.signal.aborted) {
-        report('Stopped. Your message is saved.');
+        await generation.current?.stopping;
+        if (replace && current === version.current) {
+          const saved = await workspaceRequest<SavedConversation>('/conversations/' + chat.id);
+          updateConversation(saved, current === version.current);
+          report(saved.messages.some(({ id }) => id === replace)
+            ? 'Stopped. The previous reply is still saved.' : 'The conversation has been updated.');
+        } else {
+          report('Stopped. Your message is saved.');
+        }
         return;
+      }
+      if (error instanceof GenerationError && error.code === 'provider_paused') {
+        void workspaceRequest<WorkspaceProviderState>('/auth/session').then(updateProviders).catch(() => undefined);
       }
       throw new WorkspaceRequestError(error instanceof GenerationError ? error.code : 'provider_unavailable');
     } finally {
@@ -266,11 +284,22 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     if (last?.role === 'user') void run((current) => reply(active, last.id, tone, current));
   }
 
+  function regenerateReply(tone: Preferences['responseMode']) {
+    if (!active) return;
+    const last = active.messages.at(-1);
+    const prompt = active.messages.at(-2);
+    if (last?.role === 'assistant' && prompt?.role === 'user') {
+      void run((current) => reply(active, prompt.id, tone, current, last.id));
+    }
+  }
+
   function stopReply() {
     const current = generation.current;
-    if (!current) return;
+    if (!current || current.stopping) return;
+    current.stopping = workspaceRequest(`/conversations/${current.chatId}/stop`, 'POST', {
+      promptId: current.prompt, attemptId: current.attemptId,
+    }).catch(() => undefined);
     current.controller.abort();
-    void workspaceRequest(`/conversations/${current.chatId}/stop`, 'POST', { promptId: current.prompt }).catch(() => undefined);
   }
 
   function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void) {
@@ -329,7 +358,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   return {
-    mode, account, active, busy, replyDraft, retryReply, stopReply, resetActive, open, save, rename, remove, savePreference,
+    mode, account, active, busy, replyDraft, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove, savePreference, updateProviders,
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }

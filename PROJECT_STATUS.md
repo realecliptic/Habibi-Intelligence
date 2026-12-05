@@ -1,6 +1,6 @@
 # Habibi Intelligence project status
 
-Last updated 4 December 2026
+Last updated 5 December 2026
 
 ## Stage 1 — Website design
 
@@ -41,7 +41,10 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | OpenAI / ChatGPT integration | Planned | Follows the first provider integration. |
 | Chat and Settings polish | Completed | The owner confirmed scrolling, Stop, syntax colours, history after signing out and back in, private chats and refresh. The single-line provider label is live. |
 | Conversation search | In Progress | Owner-scoped title and message search opens the matching chat or message. Integration tests cover private results. The shortcut appears once the Raspberry Pi backend advertises search support. |
-| UX, administration, Claude and launch review | Planned | See the original Stage 3 milestones. |
+| Regenerate reply | In Progress | The owner verified the local workflow. The original remains saved if generation stops or fails. A successful replacement is saved in the same position and uses the existing quota. Production rollout is pending. |
+| Administration dashboard | In Progress | The administrator can see workspace status, registered and approved accounts, usage totals, recent provider outcomes and error counts. Gemma can be paused and resumed. The dashboard links to existing access and quota controls and uses no chat data or AI requests. Production rollout is pending. |
+| Provider connectivity and model management | Planned | The dashboard shows actual request outcomes and the currently configured model. Active connectivity checks and selection among additional integrated models remain open. |
+| Claude and launch review | Planned | See the original Stage 3 milestones. |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
 

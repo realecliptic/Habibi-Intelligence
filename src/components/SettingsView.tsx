@@ -1,5 +1,5 @@
 import {
-  Activity, Check, CircleHelp, ExternalLink, FolderOpen,
+  Activity, Check, CircleHelp, ExternalLink, FolderOpen, LayoutDashboard,
   ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -7,16 +7,18 @@ import { models, type ThemePreference } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
 import { type WorkspaceMode } from '../useWorkspace';
 import { ProviderMark, ProviderAvailability } from './ModelPicker';
-import type { SaveProvider, WorkspaceAccount } from '../workspace-contract';
+import type { SaveProvider, WorkspaceAccount, WorkspaceProviderState } from '../workspace-contract';
 import { AccountSettings, AccountPrivacy } from './AccountSettings';
 import { AccountManagement } from './AccountManagement';
 import { WorkspaceUsage } from './WorkspaceUsage';
+import { AdminDashboard } from './AdminDashboard';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
   { id: 'account', label: 'Account', icon: FolderOpen },
   { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
   { id: 'usage', label: 'Usage', icon: Activity },
+  { id: 'administration', label: 'Admin', icon: LayoutDashboard },
   { id: 'management', label: 'Access', icon: ShieldCheck },
   { id: 'providers', label: 'Providers', icon: Sparkles },
   { id: 'about', label: 'About', icon: CircleHelp },
@@ -28,16 +30,23 @@ type SettingsViewProps = {
   available: readonly SaveProvider[];
   account: WorkspaceAccount | null;
   onImport: () => void;
+  onProviderState: (state: WorkspaceProviderState) => void;
   activeSection: string;
   onSectionChange: (section: string) => void;
   setThemePreference: (value: ThemePreference) => void;
 };
 
-export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport,
+export function SettingsView({ themePreference, setThemePreference, workspaceMode, available, account, onImport, onProviderState,
   activeSection, onSectionChange }: SettingsViewProps) {
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
-  const selected = activeSection === 'management' && !admin ? 'appearance' : activeSection;
+  const dashboard = admin && account.adminDashboard;
+  const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard));
+  const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
+  function selectSection(section: string) {
+    onSectionChange(section);
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }
 
   return (
     <section className="settings-view" ref={scroll} aria-label="Workspace settings">
@@ -48,12 +57,9 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          {settingsNavigation.filter(({ id }) => id !== 'management' || admin).map(({ id, label, icon: Icon }) => (
+          {sections.map(({ id, label, icon: Icon }) => (
             <button type="button" className={selected === id ? 'current' : ''} aria-current={selected === id ? 'true' : undefined}
-              aria-controls={id} key={id} onClick={() => {
-                onSectionChange(id);
-                if (scroll.current) scroll.current.scrollTop = 0;
-              }}>
+              aria-controls={id} key={id} onClick={() => selectSection(id)}>
               <Icon size={17} aria-hidden="true" />{label}
             </button>
           ))}
@@ -108,6 +114,10 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
             <WorkspaceUsage mode={workspaceMode} admin={admin} />
           </section>
 
+          {dashboard && <section className="settings-section" id="administration" hidden={selected !== 'administration'}>
+            <div className="setting-title"><div><h2>Administration</h2><p>Workspace activity, provider availability and access.</p></div></div>
+            {selected === 'administration' && <AdminDashboard onProviderState={onProviderState} onSectionChange={selectSection} />}
+          </section>}
           {admin && <section className="settings-section" id="management" hidden={selected !== 'management'}>
             <div className="setting-title"><div><h2>Access</h2><p>Manage the five private workspace places and review usage.</p></div></div>
             <AccountManagement />
@@ -118,7 +128,8 @@ export function SettingsView({ themePreference, setThemePreference, workspaceMod
               <div className="provider-row" key={model.name}>
                 <ProviderMark model={model} />
                 <span className="setting-row-copy"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                <ProviderAvailability model={model} online={model.name !== 'Claude' && available.includes(model.name)} />
+                <ProviderAvailability model={model} online={model.name !== 'Claude' && available.includes(model.name)}
+                  paused={model.name !== 'Claude' && account?.pausedProviders?.includes(model.name)} />
               </div>
             ))}
           </section>

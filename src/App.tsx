@@ -51,6 +51,7 @@ export default function App() {
   const preferences = workspace.account?.preferences;
   const active = workspace.active;
   const available = workspace.account?.availableProviders ?? [];
+  const paused = workspace.account?.pausedProviders ?? [];
 
   useEffect(() => {
     if (!preferences) return;
@@ -245,7 +246,7 @@ export default function App() {
   const displayedModel = active?.provider ?? selectedModel;
   const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
-  const displayedMessages = active?.messages.map((message) => ({
+  const displayedMessages = active?.messages.filter(({ id }) => id !== workspace.replyDraft?.replace).map((message) => ({
     ...message, timestamp: new Date(message.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
   })) ?? messages;
   const status = workspace.mode === 'guest' ? (
@@ -254,7 +255,8 @@ export default function App() {
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
   ) : workspace.mode === 'loading' ? 'Checking your workspace…'
     : canGenerate ? 'Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.'
-    : 'This model is unavailable. You can still save messages.';
+    : paused.includes(displayedModel) ? 'This provider is paused. You can still save messages.'
+      : 'This model is unavailable. You can still save messages.';
   const composer = (
     <Composer
       input={input}
@@ -324,6 +326,7 @@ export default function App() {
                 currentModel={currentModel}
                 selectedModel={displayedModel}
                 available={available}
+                paused={paused}
                 open={modelOpen}
                 onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
                 onClose={() => setModelOpen(false)}
@@ -347,7 +350,8 @@ export default function App() {
 
         {view === 'settings' ? (
           <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
-            account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection} />
+            account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
+            onProviderState={workspace.updateProviders} />
         ) : !active && messages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
@@ -361,7 +365,10 @@ export default function App() {
             actions={active && <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
               rename={workspace.rename} remove={workspace.remove} />}
             composer={composer}
-            partialReply={workspace.replyDraft}
+            partialReply={workspace.replyDraft?.text ?? null}
+            onRegenerate={workspace.account?.regenerateReply && canGenerate && !workspace.busy &&
+              active?.messages.at(-1)?.role === 'assistant' && active.messages.at(-2)?.role === 'user'
+              ? () => workspace.regenerateReply(responseMode) : undefined}
             onContinue={active && canGenerate && !workspace.busy ? () => {
               void workspace.save('Continue your previous answer from where it stopped.', active.provider, responseMode, () => undefined);
             } : undefined}

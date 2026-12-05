@@ -1,4 +1,4 @@
-import { ArrowDown, Copy, MoreHorizontal } from 'lucide-react';
+import { ArrowDown, Copy, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import type { ConversationSearchHit } from '../workspace-contract';
@@ -14,6 +14,7 @@ type ConversationViewProps = {
   actions?: ReactNode;
   workspaceStatus?: ReactNode;
   partialReply: string | null;
+  onRegenerate?: () => void;
   onRetry?: () => void;
   onContinue?: () => void;
   responsePreview?: 'loading' | 'error';
@@ -22,7 +23,7 @@ type ConversationViewProps = {
   onConversationOptions: () => void;
 };
 
-export function ConversationView({ conversation, searchHit, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onRetry, onContinue }: ConversationViewProps) {
+export function ConversationView({ conversation, searchHit, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue }: ConversationViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const matchRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
@@ -106,6 +107,8 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   {message.role === 'assistant' && (
                     <div className="message-tools">
                       <button onClick={() => copyMessage(message.code ?? message.text)}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
+                      {onRegenerate && index === messages.length - 1 &&
+                        <button type="button" onClick={onRegenerate}><RotateCcw size={14} />Regenerate reply</button>}
                       {!saved && <span className="sample-caption">Sample preview</span>}
                     </div>
                   )}

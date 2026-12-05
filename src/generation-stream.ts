@@ -6,11 +6,13 @@ export class GenerationError extends Error {
 
 export async function streamReply(
   id: string, promptId: string, tone: string, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
+  replacement?: { replyId: string; attemptId: string },
 ): Promise<SavedMessage> {
-  const response = await fetch(`${API_PATH}/conversations/${id}/generate`, {
+  const action = replacement ? 'regenerate' : 'generate';
+  const response = await fetch(`${API_PATH}/conversations/${id}/${action}`, {
     method: 'POST', signal, cache: 'no-store',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ promptId, tone }),
+    body: JSON.stringify({ promptId, tone, ...replacement }),
   });
   if (!response.ok) throw new GenerationError((await response.json()).error);
   if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {

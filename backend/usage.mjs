@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { adapters } from './provider-contract.ts';
 import { count, transaction, WorkspaceError } from './storage.mjs';
 
-function periods() {
+export function periods() {
   const now = new Date();
   const iso = now.toISOString();
   return {
@@ -29,7 +29,15 @@ export function getUsage(db, subject, owner = null) {
   `).all(day, owner, subject, month);
 }
 
-export function recordDisabled(db, subject, provider) {
+export function providerAdapter(db, subject, provider) {
+  const adapter = adapters.get(provider);
+  const settings = db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(provider);
+  if (adapter && settings?.paused === 0) return adapter;
+  recordDisabled(db, subject, provider);
+  throw new WorkspaceError(409, adapter && settings?.paused ? 'provider_paused' : 'provider_unavailable');
+}
+
+function recordDisabled(db, subject, provider) {
   // Keep at most one disabled attempt per provider/user/minute.
   const { iso, minute } = periods();
   db.prepare(`
@@ -83,11 +91,7 @@ export function providerError(adapter, error) {
 }
 
 export async function generate(db, subject, provider, input) {
-  const adapter = adapters.get(provider);
-  if (!adapter) {
-    recordDisabled(db, subject, provider);
-    throw new WorkspaceError(409, 'provider_unavailable');
-  }
+  const adapter = providerAdapter(db, subject, provider);
   const reservation = reserveUsage(db, subject, provider);
   try {
     if (input.model) db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(input.model, reservation);
