@@ -296,7 +296,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });
       if (path === '/') {
-        const { sessionId: _sessionId, sessionCreatedAt: _sessionCreatedAt, owner: accountId, role: _role, ...profile } = identity;
+        const { owner: accountId, email, displayName, picture, createdAt, lastSignIn } = identity;
+        const profile = { email, displayName, picture, createdAt, lastSignIn };
         content.profile = { id: accountId, ...profile };
       }
       send(response, 200, content);

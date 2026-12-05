@@ -68,6 +68,7 @@ try {
     client_id: panel.dataset.clientId,
     callback: receive,
     nonce,
+    essential_claims: 'auth_time, amr',
     ux_mode: 'popup',
     auto_select: false,
     use_fedcm_for_button: true,

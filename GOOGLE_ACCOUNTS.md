@@ -71,7 +71,17 @@ The owner signs in to Google and chooses **Settings → Privacy → Import conve
 
 The optional authenticator feature adds migration v8. Test the migration on a restored copy, then deploy the matching Pi backend and Worker. Existing accounts and sessions start with the feature off. The backend derives an authenticator encryption key from its server-only `HI_USAGE_KEY`. Keep that key available securely for recovery alongside the encrypted database. Rotating it without migrating authenticator secrets would prevent enrolled accounts from using their authenticator apps.
 
-Use the [v8 rollout commands](TWO_FACTOR_ROLLOUT.md) for the current production deployment. The general rollout notes later in this document describe the earlier Google account release.
+The [v8 rollout commands](TWO_FACTOR_ROLLOUT.md) cover the authenticator release. The general rollout notes later in this document describe the earlier Google account release.
+
+### Google session age and authentication strength
+
+Google Identity Services requests `auth_time` and `amr`. Google requires the app to be published and verified and both claims to be enabled in Google Auth Platform. Google may omit signals, so Settings shows which ones are available for the current session. See [Google's security bundle documentation](https://developers.google.com/identity/siwg/security-bundle).
+
+Schema v9 adds two nullable columns to the live session table for the verified authentication timestamp and a method summary. Existing sessions remain valid and show the signals after a new sign-in that includes them. Backups still exclude all sessions. Authenticating to Google with MFA or a security key still requires the Habibi Intelligence authenticator code for accounts that have enabled it.
+
+Authenticator enrollment requires a workspace sign-in within the last ten minutes. When Google reports an authentication time, that event must also be within ten minutes, or within five minutes if the method summary is Password. These checks apply both when setup starts and when the authenticator code is confirmed. With no Google timestamp, the existing workspace freshness check applies. If Google reports an older event, sign into the workspace in a fresh private browsing session and complete setup from there.
+
+For rollout, verify a restricted pre-migration v8 backup and test v9 on a copy. Deploy the matching Pi code and Worker after approval. A rollback to the v8 Pi requires a v8 database snapshot. After rollout, sign out and sign back in with Google, open **Settings → Security**, and check the timestamp and method on the Google sign-in row. Confirm an account with Advanced Account Security enabled still requires its authenticator code.
 
 In **Settings → Security**, sign in with Google again if prompted, set up an authenticator, save the displayed recovery codes and confirm with a fresh six-digit code. Enabling the feature revokes other sessions. A new Google sign-in issues a short-lived cookie and opens `/two-factor`. Private APIs require a full session, which is issued only after successful verification. A recovery code is consumed once and leaves the feature enabled. Turning it off requires an authenticator or unused recovery code and revokes other sessions. Backups keep the enabled encrypted factors and remove incomplete setups and sign-in sessions.
 

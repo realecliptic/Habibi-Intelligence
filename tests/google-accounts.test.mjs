@@ -89,8 +89,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     const attempt = await challenge();
     return exchange(attempt, fixtureToken(email, attempt.nonce, claims), oldSession);
   }
-  async function login(email, oldSession) {
-    const response = await open(email, oldSession);
+  async function login(email, oldSession, claims) {
+    const response = await open(email, oldSession, claims);
     await expect(response.clone(), 200);
     const cookies = response.headers.getSetCookie();
     assert.equal(cookies.length, 3);
@@ -99,6 +99,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.match(cookies[2], /__Host-hi-google-mfa=;.+Max-Age=0/u);
     const cookie = cookies[0].split(';')[0];
     const profile = (await expect(api('', { headers: { Cookie: cookie } }), 200)).profile;
+    assert.equal(profile.googleAuthenticatedAt, undefined);
+    assert.equal(profile.googleAuthenticationStrength, undefined);
     const token = cookie.split('=')[1];
     assert.notEqual(db.prepare('SELECT token_hash FROM google_sessions WHERE token_hash = ?').get(digest(token)), undefined);
     assert.equal(db.prepare('SELECT token_hash FROM google_sessions WHERE token_hash = ?').get(token), undefined);
@@ -291,6 +293,34 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(api('', { session: admin }), 401);
   });
 
+  await t.test('signed Google claims govern authenticator enrollment when available', async (t) => {
+    let now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    const signedAt = Math.floor(now / 1000);
+    const googleSession = (auth_time, amr, iat = signedAt) => login('member@gmail.com', undefined, { auth_time, amr, iat });
+    const password = await googleSession(signedAt - 360, ['pwd']);
+    assert.deepEqual((await expect(api('/account/security', { session: password }), 200)).googleAuthentication,
+      { authenticatedAt: signedAt - 360, strength: 'password' });
+    await expect(post('/account/security/setup', {}, { session: password }), 409, 'google_authentication_stale');
+
+    const strong = await googleSession(signedAt - 360, ['pwd', 'mfa', 'swk']);
+    assert.deepEqual((await expect(api('/account/security', { session: strong }), 200)).googleAuthentication,
+      { authenticatedAt: signedAt - 360, strength: 'mfa' });
+    await expect(post('/account/security/setup', {}, { session: strong }), 200);
+    now += 240_000;
+    await expect(post('/account/security/enable', { code: '000000' }, { session: strong }), 409, 'google_authentication_stale');
+
+    const current = Math.floor(now / 1000);
+    const old = await googleSession(current - 601, ['hwk'], current);
+    await expect(post('/account/security/setup', {}, { session: old }), 409, 'google_authentication_stale');
+    const unknown = await googleSession(current + 1, ['unknown', 3], current);
+    assert.equal((await expect(api('/account/security', { session: unknown }), 200)).googleAuthentication, undefined);
+    const partial = await googleSession(current - 60, ['swk'], current - 120);
+    assert.deepEqual((await expect(api('/account/security', { session: partial }), 200)).googleAuthentication,
+      { authenticatedAt: null, strength: 'software_key' });
+    await expect(post('/account/security/setup', {}, { session: partial }), 200);
+  });
+
   await t.test('authenticator 2FA gates private APIs and supports one-time recovery', async (t) => {
     const realTime = Date.now();
     let now = realTime;
@@ -322,7 +352,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(api('', { session: current }), 200);
 
     async function pendingSignIn() {
-      const response = await open('member@gmail.com');
+      const response = await open('member@gmail.com', undefined, { auth_time: Math.floor(now / 1000), amr: ['mfa', 'hwk'] });
       assert.deepEqual(await expect(response.clone(), 200), { twoFactorRequired: true });
       const [pending, nonce, cleared] = response.headers.getSetCookie();
       assert.match(pending, /__Host-hi-google-mfa=[a-f0-9]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=300/u);
@@ -330,6 +360,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       assert.match(cleared, /__Host-hi-google=;.+Max-Age=0/u);
       return pending.split(';')[0];
     }
+    const googleAuthentication = { authenticatedAt: Math.floor(now / 1000), strength: 'mfa' };
     const attempt = await pendingSignIn();
     const headers = { Cookie: attempt };
     assert.equal((await call('/workspace', { headers })).headers.get('Location'), '/two-factor');
@@ -356,7 +387,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     const nextHeaders = { Cookie: await pendingSignIn() };
     await expect(post('/auth/two-factor', { code: code() }, { headers: nextHeaders }), 400, 'invalid_authenticator_code');
     await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: nextHeaders }), 200);
-    assert.deepEqual(await expect(api('/account/security', { session: verifiedSession }), 200), { enabled: true, recoveryCodesRemaining: 7 });
+    assert.deepEqual(await expect(api('/account/security', { session: verifiedSession }), 200),
+      { enabled: true, recoveryCodesRemaining: 7, googleAuthentication });
     const throttled = { Cookie: await pendingSignIn() };
     await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: throttled }), 400, 'invalid_authenticator_code');
     await expect(post('/auth/two-factor', { code: 'invalid' }, { headers: throttled }), 400, 'invalid_authenticator_code');
@@ -374,7 +406,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     now += 301_000;
     await expect(post('/auth/two-factor', { code: code() }, { headers: throttled }), 401, 'sign_in_required');
     assert.deepEqual(await expect(post('/account/security/disable', { code: code() }, { session: verifiedSession }), 200),
-      { enabled: false, recoveryCodesRemaining: 0 });
+      { enabled: false, recoveryCodesRemaining: 0, googleAuthentication });
     assert.equal(db.prepare('SELECT 1 FROM account_two_factor WHERE owner = ?').get(current.account), undefined);
     now = realTime;
     await login('member@gmail.com');

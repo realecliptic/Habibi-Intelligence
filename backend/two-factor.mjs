@@ -6,6 +6,7 @@ const ISSUER = 'Habibi Intelligence';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const SETUP_TTL = 5 * 60;
 const RECENT_SIGN_IN = 10 * 60;
+const RECENT_GOOGLE_PASSWORD = 5 * 60;
 const CODE_STEP = 30;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -71,12 +72,26 @@ const normalizeCode = (code) => typeof code === 'string' && code.length <= 48 ? 
 
 export function securityStatus(db, identity) {
   const row = factor(db, identity.owner);
-  return { enabled: Boolean(row?.enabled), recoveryCodesRemaining: row?.enabled ? JSON.parse(row.recovery_hashes).length : 0 };
+  const authenticatedAt = identity.googleAuthenticatedAt;
+  const strength = identity.googleAuthenticationStrength;
+  return {
+    enabled: Boolean(row?.enabled),
+    recoveryCodesRemaining: row?.enabled ? JSON.parse(row.recovery_hashes).length : 0,
+    ...(authenticatedAt || strength ? { googleAuthentication: { authenticatedAt, strength } } : {}),
+  };
+}
+
+function requireRecentSignIn(identity, now) {
+  if (identity.sessionCreatedAt <= now - RECENT_SIGN_IN) throw new WorkspaceError(409, 'recent_google_sign_in_required');
+  const maxAge = identity.googleAuthenticationStrength === 'password' ? RECENT_GOOGLE_PASSWORD : RECENT_SIGN_IN;
+  if (identity.googleAuthenticatedAt && identity.googleAuthenticatedAt <= now - maxAge) {
+    throw new WorkspaceError(409, 'google_authentication_stale');
+  }
 }
 
 export function beginTwoFactor(db, key, identity) {
   const now = nowSeconds();
-  if (identity.sessionCreatedAt <= now - RECENT_SIGN_IN) throw new WorkspaceError(409, 'recent_google_sign_in_required');
+  requireRecentSignIn(identity, now);
   return transaction(db, () => {
     const { owner, sessionId, email } = identity;
     if (factor(db, owner)?.enabled) throw new WorkspaceError(409, 'two_factor_already_enabled');
@@ -98,9 +113,11 @@ export function enableTwoFactor(db, key, identity, subject, proof) {
   return transaction(db, () => {
     const { owner, sessionId } = identity;
     const row = factor(db, owner);
-    if (!row || row.enabled || row.setup_session !== sessionId || row.setup_expires <= nowSeconds()) {
+    const now = nowSeconds();
+    if (!row || row.enabled || row.setup_session !== sessionId || row.setup_expires <= now) {
       throw new WorkspaceError(409, 'two_factor_setup_expired');
     }
+    requireRecentSignIn(identity, now);
     const step = matchingStep(reveal(key, owner, row.encrypted_secret), normalizeCode(proof), row.last_step);
     if (step === null) throw invalidCode();
     db.prepare('UPDATE account_two_factor SET enabled = 1, setup_session = NULL, setup_expires = NULL, last_step = ? WHERE owner = ?')

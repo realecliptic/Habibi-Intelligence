@@ -1,11 +1,23 @@
-import { ShieldCheck, Smartphone } from 'lucide-react';
+import { KeyRound, ShieldCheck, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ACCOUNT_SECURITY } from '../google-contract';
 import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 
+const strengthLabels = {
+  mfa: 'Multifactor authentication',
+  hardware_key: 'Hardware security key',
+  software_key: 'Software security key',
+  phone: 'Phone verification',
+  password: 'Password',
+};
+
 interface SecurityStatus {
   enabled: boolean;
   recoveryCodesRemaining: number;
+  googleAuthentication?: {
+    authenticatedAt: number | null;
+    strength: keyof typeof strengthLabels | null;
+  };
 }
 
 interface AuthenticatorSetup {
@@ -18,6 +30,7 @@ const errors: Record<string, string> = {
   invalid_authenticator_code: 'That code did not work. Wait for the next authenticator code or check your recovery code.',
   rate_limited: 'Too many attempts. Wait a minute before trying again.',
   recent_google_sign_in_required: 'Sign in with Google again, then return here to set up your authenticator.',
+  google_authentication_stale: 'Your Google sign-in is too old to set up an authenticator. Open Habibi Intelligence in a private browser window, sign in with Google there, and return to Security.',
   two_factor_setup_expired: 'This setup has expired. Start again to get a new setup key and recovery codes.',
   two_factor_already_enabled: 'Advanced Account Security is already enabled. Refresh your settings.',
   sign_in_required: 'Your session has ended. Sign in again to manage security.',
@@ -93,7 +106,9 @@ export function SecuritySettings() {
       }
     } catch (failure) {
       const errorCode = failure instanceof WorkspaceRequestError ? failure.code : '';
-      if (errorCode === 'two_factor_setup_expired') setSetup(undefined);
+      if (['two_factor_setup_expired', 'recent_google_sign_in_required', 'google_authentication_stale'].includes(errorCode)) {
+        setSetup(undefined);
+      }
       setError(errorCode || 'security_unavailable');
     } finally {
       setCode('');
@@ -113,7 +128,20 @@ export function SecuritySettings() {
     if (!busy) void update(disabling ? 'disable' : 'enable');
   }
 
+  const google = security?.googleAuthentication;
+  const googleTime = google?.authenticatedAt ? new Date(google.authenticatedAt * 1000) : null;
+
   return <>
+    {security && <div className="setting-row">
+      <KeyRound size={19} aria-hidden="true" />
+      <div className="setting-row-copy">
+        <strong>Google sign-in</strong>
+        <small>Last Google authentication · {googleTime
+          ? <time dateTime={googleTime.toISOString()}>{new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(googleTime)}</time>
+          : 'Unavailable for this session'}</small>
+        <small>Authentication method · {google?.strength ? strengthLabels[google.strength] : 'Unavailable for this session'}</small>
+      </div>
+    </div>}
     {security ? <div className="setting-row">
       <ShieldCheck size={19} aria-hidden="true" />
       <div className="setting-row-copy">

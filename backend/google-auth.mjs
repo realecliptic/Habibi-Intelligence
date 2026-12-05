@@ -36,10 +36,25 @@ function pictureUrl(picture) {
   }
 }
 
+function googleAuthentication(payload, now) {
+  const { auth_time: time, iat: issued, amr } = payload;
+  const authenticatedAt = Number.isSafeInteger(time) && time > 0 && time <= now &&
+    Number.isSafeInteger(issued) && time <= issued ? time : null;
+  const methods = Array.isArray(amr) && amr.every((value) => typeof value === 'string') ? amr : [];
+  let strength = null;
+  if (methods.includes('mfa')) strength = 'mfa';
+  else if (methods.includes('hwk')) strength = 'hardware_key';
+  else if (methods.includes('swk')) strength = 'software_key';
+  else if (methods.includes('sms') || methods.includes('tel')) strength = 'phone';
+  else if (methods.includes('pwd')) strength = 'password';
+  return { authenticatedAt, strength };
+}
+
 export function validateGoogleClaims(payload, clientId, nonce) {
+  const now = nowSeconds();
   if (!payload || !['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss) ||
       payload.aud !== clientId || (payload.azp !== undefined && payload.azp !== clientId) ||
-      !Number.isSafeInteger(payload.exp) || payload.exp <= nowSeconds() || payload.nonce !== nonce ||
+      !Number.isSafeInteger(payload.exp) || payload.exp <= now || payload.nonce !== nonce ||
       typeof payload.sub !== 'string' || !/^[\x21-\x7e]{1,255}$/u.test(payload.sub) || payload.email_verified !== true) {
     throw new WorkspaceError(401, 'invalid_google_credential');
   }
@@ -50,6 +65,7 @@ export function validateGoogleClaims(payload, clientId, nonce) {
     subject: payload.sub, email, authoritative: domain === 'gmail.com' || payload.hd === domain,
     displayName: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim().slice(0, 160) : email,
     picture: pictureUrl(payload.picture),
+    googleAuthentication: googleAuthentication(payload, now),
   };
 }
 
@@ -164,8 +180,12 @@ export async function signIn(db, { clientId, verify }, { credential }, nonce, ol
     trimSessions(db, owner, twoFactorRequired);
     const token = secret();
     const maxAge = twoFactorRequired ? CHALLENGE_TTL : SESSION_TTL;
-    db.prepare('INSERT INTO google_sessions (id, token_hash, owner, created_at, last_seen, expires, mfa_pending) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(), hash(token), owner, now, now, now + maxAge, Number(twoFactorRequired));
+    db.prepare(`INSERT INTO google_sessions (
+      id, token_hash, owner, created_at, last_seen, expires, mfa_pending, google_authenticated_at, google_authentication_strength
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      randomUUID(), hash(token), owner, now, now, now + maxAge, Number(twoFactorRequired),
+      identity.googleAuthentication.authenticatedAt, identity.googleAuthentication.strength,
+    );
     return { token, maxAge, twoFactorRequired };
   });
 }
@@ -181,7 +201,8 @@ export function readSession(db, token, pending = false) {
   const now = nowSeconds();
   const identity = db.prepare(`
     SELECT s.id AS sessionId, s.created_at AS sessionCreatedAt, a.owner, a.email, a.display_name AS displayName, a.picture,
-      a.created_at AS createdAt, a.last_sign_in AS lastSignIn, l.role
+      a.created_at AS createdAt, a.last_sign_in AS lastSignIn, l.role,
+      s.google_authenticated_at AS googleAuthenticatedAt, s.google_authentication_strength AS googleAuthenticationStrength
     FROM google_sessions s JOIN google_accounts a ON a.owner = s.owner
     JOIN google_allowlist l ON l.email = a.email
     WHERE s.token_hash = ? AND s.expires > ? AND s.mfa_pending = ? AND l.status = 'approved'
