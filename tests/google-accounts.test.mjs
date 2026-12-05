@@ -393,12 +393,24 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       assert.deepEqual(requests.map((messages) => messages.at(-1).text), [first.text, edit.text, edit.text, lastPrompt, lastPrompt]);
       for (const index of [0, 1, 3]) assert.ok(requests[index][0].text.includes(JSON.stringify(instructions)));
       assert.ok(requests[2][0].text.includes(revisedInstructions));
-      for (const index of [2, 3]) assert.match(requests[index][0].text, /Playful tone is on.*frequent jokes.*What is a mango\?/u);
+      for (const index of [2, 3]) assert.match(requests[index][0].text, /Playful tone is on.*make multiple mango callbacks.*What is a mango\?/u);
       for (const index of [0, 1, 4]) assert.doesNotMatch(requests[index][0].text, /Playful tone is on/u);
       assert.doesNotMatch(requests[4][0].text, /Account preferences/u);
       assert.equal(requests[3].length, 2);
       assert.equal(requests[4].length, 3);
       assert.ok(requests.every((messages) => messages.reduce((total, message) => total + message.text.length, 0) <= GEMMA_REQUEST_CHARS));
+
+      const joke = 'oh ye he scammed me last week with my ebay iphone dihsplay package';
+      const question = { id: randomUUID(), text: 'Who is Johns?' };
+      await expect(post(path + '/messages', question, asOther), 200);
+      assert.equal((await stream(post(path + '/generate', { promptId: question.id, tone: 'playful' }, asOther))).text, joke);
+      assert.equal((await expect(api(path, asOther), 200)).messages.at(-1).text, joke);
+      const jokeChat = { ...temporary, tone: 'playful', attemptId: randomUUID(), messages: [{ role: 'user', text: 'Who’s Johns?!' }] };
+      assert.equal((await stream(post('/temporary/generate', jokeChat, asOther))).text, joke);
+      assert.equal(requests.length, 5);
+      assert.equal((await stream(post('/temporary/generate', { ...jokeChat, tone: 'standard', attemptId: randomUUID() }, asOther))).text, 'Test reply');
+      assert.equal(requests.length, 6);
+
       for (const chatId of [id, branchId]) await expect(api('/conversations/' + chatId, { method: 'DELETE', session: other }), 200);
       await expect(api('/conversations/' + imported.conversations.find((chat) => chat.title === copy.title).id,
         { method: 'DELETE', session: member }), 200);

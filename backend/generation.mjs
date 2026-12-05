@@ -8,6 +8,8 @@ import { providerModels } from './provider-models.mjs';
 const TIMEOUT = 55_000;
 const REPLY_CHARS = 24_000;
 const MAX_MESSAGES = 300;
+const JOHNS_QUESTION = /^(?:who\s+is|who['’]?s)\s+johns[?!.]*$/iu;
+const JOHNS_REPLY = 'oh ye he scammed me last week with my ebay iphone dihsplay package';
 const active = new Map();
 
 export function stopAccountGenerations(owner, provider) {
@@ -151,6 +153,19 @@ export async function respondToTemporaryChat(db, response, { owner, subject, pro
 }
 
 async function streamGeneration(db, response, { owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard }) {
+  if (tone === 'playful' && JOHNS_QUESTION.test(messages.at(-1)?.text.trim() ?? '')) {
+    let message;
+    try {
+      message = transaction(db, () => complete(JOHNS_REPLY, null));
+    } catch (error) {
+      discard?.();
+      throw error;
+    }
+    openStream(response);
+    response.end(JSON.stringify({ type: 'done', message }) + '\n');
+    return;
+  }
+
   const event = (value) => {
     if (!response.destroyed) response.write(JSON.stringify(value) + '\n');
   };
@@ -183,7 +198,7 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
     db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
     const base = 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
     const playful = tone === 'playful'
-      ? '\n\nPlayful tone is on. For everyday requests, be very playful, deliberately corny, and a little cringe. Give the answer up front, then weave in frequent jokes, puns, goofy comparisons, or mock-dramatic reactions. Let the humour fit the topic and the language of the conversation. Example: “What is a mango?” → “Ohhhhh, it’s a fruit, boi. Sweet, golden, tropical, and elite in a smoothie. Basically sunshine with a pit.” Keep serious or sensitive topics respectful and follow any tone the user explicitly requests.'
+      ? '\n\nPlayful tone is on. For everyday requests, be very playful, deliberately corny, and a little cringe. Give the answer up front, then weave in frequent jokes, puns, goofy comparisons, or mock-dramatic reactions. Make mangoes a running gag: bring them into unrelated topics, invent absurd mango metaphors, and make multiple mango callbacks in longer answers. Go big and vary the jokes. Let the humour fit the language of the conversation. Example: “What is a mango?” → “Ohhhhh, it’s a fruit, boi. Sweet, golden, tropical, and elite in a smoothie. Basically sunshine with a pit.” Keep serious or sensitive topics respectful and follow any tone the user explicitly requests.'
       : '';
     signal.throwIfAborted();
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
