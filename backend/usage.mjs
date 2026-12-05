@@ -35,8 +35,8 @@ export function getUsage(db, subject, owner = null) {
   `).all(day, owner, subject, month);
 }
 
-export function providerAdapter(db, subject, provider) {
-  const adapter = adapters.get(provider);
+export function providerAdapter(db, subject, provider, personalAdapter) {
+  const adapter = personalAdapter ?? adapters.get(provider);
   const settings = db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(provider);
   if (adapter && settings?.paused === 0) return adapter;
   recordDisabled(db, subject, provider);
@@ -92,7 +92,7 @@ export function finalizeUsage(db, reservation, status, usage) {
 
 export function providerError(adapter, error) {
   const kind = adapter.classifyError(error);
-  const status = kind === 'rate_limited' ? 429 : kind === 'invalid_request' ? 422 : 503;
+  const status = kind === 'rate_limited' ? 429 : kind === 'invalid_request' ? 422 : kind === 'key_rejected' ? 409 : 503;
   return new WorkspaceError(status, 'provider_' + kind);
 }
 

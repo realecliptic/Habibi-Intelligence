@@ -1,5 +1,5 @@
 import { adapters } from './provider-contract.ts';
-import { ADMIN_ANALYTICS_DAYS } from '../src/workspace-contract.ts';
+import { ADMIN_ANALYTICS_DAYS, KEY_PROVIDERS } from '../src/workspace-contract.ts';
 import { periods, providerDailyAllowance } from './usage.mjs';
 import { providerModels } from './provider-models.mjs';
 
@@ -42,8 +42,9 @@ export async function adminOverview(db) {
   `);
   const rows = summaries.map(({ paused, ...summary }) => {
     const adapter = adapters.get(summary.provider);
+    const personal = !adapter && KEY_PROVIDERS.includes(summary.provider);
     return { ...summary, sharedDailyLimit: providerDailyAllowance(summary.provider),
-      configured: Boolean(adapter), state: !adapter ? 'planned' : paused ? 'paused' : 'available',
+      configured: Boolean(adapter || personal), personal, state: !adapter && !personal ? 'planned' : paused ? 'paused' : 'available',
       lastResult: lastResult.get(summary.provider) ?? null };
   }).sort((a, b) => Number(b.configured) - Number(a.configured));
   const providers = await Promise.all(rows.map(async ({ configured: _configured, ...row }) => {

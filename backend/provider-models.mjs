@@ -1,8 +1,8 @@
 import { adapters } from './provider-contract.ts';
 import { WorkspaceError } from './storage.mjs';
 
-export async function providerModels(db, provider) {
-  const models = await adapters.get(provider)?.models() ?? [];
+export async function providerModels(db, provider, adapter = adapters.get(provider)) {
+  const models = await adapter?.models() ?? [];
   const selected = db.prepare('SELECT model FROM provider_limits WHERE provider = ?').get(provider)?.model;
   return { models, selected: models.find(({ id }) => id === selected) ?? models[0] ?? null };
 }

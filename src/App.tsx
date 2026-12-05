@@ -217,7 +217,7 @@ export default function App() {
   }
 
   function chooseModel(model: Model) {
-    if (model === 'Claude') return;
+    if (model === 'Claude' && !workspace.account?.personalIntegrations) return;
     if (workspace.busy) { setModelOpen(false); return; }
     if (temporary && active && active.provider !== model) {
       setNotice(t('Start a new temporary chat to change models.'));
@@ -264,9 +264,11 @@ export default function App() {
   ) : workspace.mode === 'unavailable' ? (
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
   ) : workspace.mode === 'loading' ? t('Checking your workspace…')
-    : canGenerate ? t('Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.')
+    : canGenerate ? t(displayedModel === 'Gemma' ? 'Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.'
+      : 'Replies use your API key and count towards your provider usage.')
     : paused.includes(displayedModel) ? 'This provider is paused. You can still save messages.'
-      : 'This model is unavailable. You can still save messages.';
+      : displayedModel !== 'Gemma' && workspace.account?.personalIntegrations ? t('Connect an API key in Settings → Integrations to get replies from this provider.')
+        : 'This model is unavailable. You can still save messages.';
   const composer = (
     <Composer
       input={input}
@@ -339,6 +341,7 @@ export default function App() {
                 selectedModel={displayedModel}
                 available={available}
                 paused={paused}
+                personalIntegrations={workspace.account?.personalIntegrations}
                 open={modelOpen}
                 onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
                 onClose={() => setModelOpen(false)}

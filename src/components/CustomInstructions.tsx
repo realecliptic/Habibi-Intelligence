@@ -75,7 +75,7 @@ export function CustomInstructions() {
       aria-describedby="custom-instructions-note custom-instructions-count"
       onChange={(event) => { setDraft(event.currentTarget.value); setFeedback(''); setError(''); }} />
     <div className="custom-instructions-details">
-      <p id="custom-instructions-note">{t('Gemma receives these instructions with your requests, including temporary chats. Leave out passwords and sensitive details.')}</p>
+      <p id="custom-instructions-note">{t('Your selected provider receives these instructions with your requests, including temporary chats. Leave out passwords and sensitive details.')}</p>
       <span id="custom-instructions-count">{draft.length} / {CUSTOM_INSTRUCTIONS_LIMIT} {t('characters')}</span>
     </div>
     <div className="custom-instructions-actions">

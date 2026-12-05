@@ -28,7 +28,14 @@ export interface ConversationOrganization {
   archived?: boolean;
   folderId?: string | null;
 }
-export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
+export const KEY_PROVIDERS = ['Gemini', 'ChatGPT', 'Claude'] as const;
+export const SAVE_PROVIDERS = ['Gemma', ...KEY_PROVIDERS] as const;
+export type KeyProvider = typeof KEY_PROVIDERS[number];
+export interface ProviderConnection {
+  provider: KeyProvider;
+  connected: boolean;
+  model: string;
+}
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export const ACCENT_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
@@ -97,6 +104,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   folders?: ChatFolder[];
   conversationTools?: true;
   customInstructionsSupported?: true;
+  personalIntegrations?: true;
   conversationSearch?: true;
   regenerateReply?: true;
   adminDashboard?: true;
@@ -116,6 +124,7 @@ export type ProviderCheck = {
 export interface AdminProviderSummary {
   provider: SaveProvider;
   state: 'available' | 'paused' | 'planned';
+  personal?: boolean;
   models: { id: string; name: string }[] | null;
   selectedModel: string | null;
   requestsToday: number;

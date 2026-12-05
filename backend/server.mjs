@@ -8,7 +8,7 @@ import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
   ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
-  MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
+  KEY_PROVIDERS, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
   TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS } from '../src/gemma-relay-contract.ts';
@@ -27,6 +27,10 @@ import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
 import { selectProviderModel } from './provider-models.mjs';
 import { beginTwoFactor, disableTwoFactor, enableTwoFactor, mfaEncryptionKey, securityStatus, verifyPendingTwoFactor } from './two-factor.mjs';
+import {
+  connectedProviders, integrationEncryptionKey, listConnections, personalAdapterFor, providerCredentialVersion,
+  removeProviderKey, storeProviderKey, verifyIntegrationKey,
+} from './provider-credentials.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 
@@ -123,9 +127,9 @@ function send(response, status, body, headers = {}) {
   response.end(JSON.stringify(body));
 }
 
-function providerState(db) {
+function providerState(db, owner) {
   const paused = new Set(db.prepare('SELECT provider FROM provider_limits WHERE paused = 1').all().map(({ provider }) => provider));
-  const configured = [...adapters.keys()];
+  const configured = [...new Set([...adapters.keys(), ...connectedProviders(db, owner)])];
   return { availableProviders: configured.filter((provider) => !paused.has(provider)),
     pausedProviders: configured.filter((provider) => paused.has(provider)) };
 }
@@ -140,13 +144,14 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       folders: listFolders(db, owner),
       conversationTools: true,
       customInstructionsSupported: true,
+      personalIntegrations: true,
       conversationSearch: true,
       regenerateReply: true,
       adminDashboard: admin || undefined,
       providerConnectivity: admin || undefined,
       providerModelManagement: admin || undefined,
       twoFactorSupported: true,
-      ...providerState(db),
+      ...providerState(db, owner),
     };
   }
   if (path === '/preferences' && method === 'GET') {
@@ -237,9 +242,9 @@ async function route(db, { method, path, owner, admin, subject, body }) {
     if (path === '/admin/providers' && method === 'PUT') {
       const selected = provider(body.provider);
       if (typeof body.paused !== 'boolean') fail(400, 'invalid_provider_state');
-      if (!adapters.has(selected)) fail(409, 'provider_unavailable');
+      if (!adapters.has(selected) && !KEY_PROVIDERS.includes(selected)) fail(409, 'provider_unavailable');
       db.prepare('UPDATE provider_limits SET paused = ? WHERE provider = ?').run(Number(body.paused), selected);
-      return providerState(db);
+      return providerState(db, owner);
     }
     if (path === '/admin/limits' && method === 'GET') {
       return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits ORDER BY provider').all() };
@@ -270,6 +275,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
   }
   const auth = { clientId, verify: verifyGoogle };
   const mfaKey = mfaEncryptionKey(usageKey);
+  const providerKey = integrationEncryptionKey(usageKey);
   const expected = Buffer.from('Bearer ' + key);
   const server = createServer({ requestTimeout: 12_000, headersTimeout: 8000 }, async (request, response) => {
     try {
@@ -312,7 +318,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const accountId = request.headers['x-hi-account'];
       if (path === '/auth/session' && method === 'GET') {
         if (accountId !== undefined && accountId !== owner) fail(401, 'sign_in_required');
-        send(response, 200, { signedIn: true, ...providerState(db) });
+        send(response, 200, { signedIn: true, ...providerState(db, owner) });
         return;
       }
       if ((path !== '/' || method !== 'GET' || accountId !== undefined) && accountId !== owner) {
@@ -325,6 +331,27 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === '/integrations' && method === 'GET') {
+        send(response, 200, { connections: listConnections(db, owner), ...providerState(db, owner) });
+        return;
+      }
+      const integration = /^\/integrations\/([^/]+)$/u.exec(path);
+      if (integration && ['PUT', 'DELETE'].includes(method)) {
+        const selected = integration[1];
+        if (!KEY_PROVIDERS.includes(selected)) fail(404, 'route_not_found');
+        if (method === 'PUT') {
+          enforceRequestLimit(db, 'integration:' + subject, 5);
+          const expectedVersion = providerCredentialVersion(db, owner, selected);
+          const apiKey = await verifyIntegrationKey(selected, body.key);
+          readSession(db, token);
+          storeProviderKey(db, owner, selected, apiKey, providerKey, expectedVersion);
+        } else {
+          removeProviderKey(db, owner, selected);
+          stopAccountGenerations(owner, selected);
+        }
+        send(response, 200, { connections: listConnections(db, owner), ...providerState(db, owner) });
+        return;
+      }
       if (path === ACCOUNT_SECURITY && method === 'GET') {
         send(response, 200, securityStatus(db, identity));
         return;
@@ -350,9 +377,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
         return;
       }
+      const adapterFor = (selected) => personalAdapterFor(db, owner, selected, providerKey);
       if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
-          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId) });
+          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId), adapterFor });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
@@ -367,7 +395,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = body.tone === 'playful' ? 'playful' : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId });
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor });
         return;
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });

@@ -24,7 +24,7 @@ export interface ProviderAdapter {
   models(): Promise<readonly ModelOption[]>;
   generate(input: GenerateInput): Promise<GenerateResult>;
   stream?(input: GenerateInput): AsyncIterable<StreamEvent>;
-  classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request';
+  classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request' | 'key_rejected';
 }
 
 // Adapters are registered only by the backend when their configuration is enabled.

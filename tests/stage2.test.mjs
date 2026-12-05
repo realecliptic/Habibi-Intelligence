@@ -142,7 +142,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('', 'GET', memberSession, undefined, origin, { HI_BACKEND_KEY: '' })).status, 503);
   assert.equal((await realFetch(localBackend + '/', { headers: { 'X-HI-Identity': owner } })).status, 401);
   assert.equal((await api('/conversations', 'POST', memberSession, start, 'https://elsewhere.invalid')).status, 403);
-  assert.equal((await api('/conversations', 'POST', memberSession, { ...start, provider: 'Claude' })).status, 400);
+  assert.equal((await api('/conversations', 'POST', memberSession, { ...start, provider: 'Unknown' })).status, 400);
   assert.equal((await api('/conversations', 'POST', memberSession, { ...start, title: 'X'.repeat(BODY_LIMIT) })).status, 413);
   assert.equal((await api('/preferences', 'PATCH', memberSession, { administrator: true })).status, 400);
 
@@ -236,7 +236,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal((await api('/admin/overview', 'GET', memberSession)).status, 403);
     assert.equal((await api('/admin/providers', 'PUT', memberSession, { provider: 'Gemma', paused: true })).status, 403);
     assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemma', paused: 'true' })).status, 400);
-    assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemini', paused: false })).status, 409);
+    assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemini', paused: false })).status, 200);
     assert.equal((await api('/admin/providers', 'PUT', adminSession, { provider: 'Gemma', paused: true }, 'https://wrong.invalid')).status, 403);
     const chooseModel = (session, model) => api('/admin/providers/model', 'PUT', session, { provider: 'Gemma', model });
     assert.equal((await chooseModel(memberSession, alternateModel.id)).status, 403);
@@ -501,7 +501,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 10);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 11);
       assert.equal(updated.prepare("SELECT paused FROM provider_limits WHERE provider = 'Gemma'").get().paused, 0);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');

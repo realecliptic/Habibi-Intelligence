@@ -121,7 +121,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     </div>
                   </form> : <p>{message.text}</p>}
                   {message.finishReason === 'length' && <div className="reply-limit">
-                    <span>{t('Gemma reached the reply limit.')}</span>
+                    <span>{t('The model reached the reply limit.')}</span>
                     {onContinue && index === messages.length - 1 &&
                       <button type="button" className="workspace-action" onClick={onContinue}>{t('Continue reply')}</button>}
                   </div>}

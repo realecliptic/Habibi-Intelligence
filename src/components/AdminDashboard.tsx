@@ -137,7 +137,8 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
             <div className="admin-provider-identity">
               <ProviderMark model={model} />
               <span className="setting-row-copy"><strong>{label}</strong><small>{model.vendor}</small></span>
-              <ProviderAvailability model={model} online={row.state === 'available'} paused={row.state === 'paused'} />
+              {row.personal ? <span className="availability provider-status">{row.state === 'paused' ? 'Paused' : 'Personal API keys'}</span>
+                : <ProviderAvailability model={model} online={row.state === 'available'} paused={row.state === 'paused'} />}
             </div>
             {(configured || row.requestsThisMonth > 0) && <dl className="admin-provider-metrics">
               <div><dt>Today</dt><dd>{formatCount.format(row.requestsToday)}</dd></div>
@@ -146,7 +147,7 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
               <div><dt>Reported tokens</dt><dd>{row.tokensThisMonth === null ? '—' : formatCount.format(row.tokensThisMonth)}</dd></div>
             </dl>}
             {configured && <>
-              <p className="admin-provider-model">{selected?.id ?? 'Model information unavailable'}</p>
+              {!row.personal && <p className="admin-provider-model">{selected?.id ?? 'Model information unavailable'}</p>}
               {canManageModels && choices.length > 1 && <form className="admin-provider-actions admin-model-form" key={selected?.id}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -164,7 +165,7 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
                 <p>{row.lastResult ? <>Latest request {row.lastResult.status === 'success' ? 'succeeded' : 'didn’t complete'} ·
                   {' '}<time dateTime={row.lastResult.timestamp}>{formatTime.format(new Date(row.lastResult.timestamp))}</time></> : 'No completed requests yet'}</p>
                 <div className="admin-provider-actions">
-                  {canCheckProviders && <button className="workspace-action" type="button" aria-label={`Check ${label} connection`}
+                  {canCheckProviders && !row.personal && <button className="workspace-action" type="button" aria-label={`Check ${label} connection`}
                     disabled={controlsBusy || row.state !== 'available' || Boolean(error)} onClick={() => void checkConnection(row.provider)}>
                     {checking === row.provider ? 'Checking…' : 'Check connection'}
                   </button>}

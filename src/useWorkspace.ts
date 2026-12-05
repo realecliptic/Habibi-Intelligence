@@ -33,10 +33,11 @@ const messages: Record<string, string> = {
   rate_limited: 'Too many requests. Try again in a minute.',
   conversation_limit: 'You have reached the conversation limit. Delete a conversation to make room.',
   message_limit: 'This conversation is full. Start a new conversation to continue.',
-  provider_unavailable: 'Gemma couldn’t reply. Your message is saved. Try again in a moment.',
+  provider_unavailable: 'The model couldn’t reply. Try again in a moment.',
   provider_paused: 'This provider is paused. Your messages are saved.',
-  provider_rate_limited: 'Gemma reached a usage limit. Your message is saved.',
+  provider_rate_limited: 'The provider reached a usage or billing limit.',
   provider_quota_reached: 'Your AI usage limit has been reached. Your message is saved.',
+  provider_key_rejected: 'The provider rejected your API key. Replace it in Settings → Integrations.',
   provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
   generation_in_progress: 'A reply is already being prepared for this conversation.',
   prompt_not_current: 'The conversation has changed. Reopen it and try again.',
@@ -45,8 +46,8 @@ const messages: Record<string, string> = {
   folder_limit: 'You can create up to 30 folders.',
   folder_not_found: 'This folder is no longer available.',
   message_not_found: 'This message is no longer available. Reopen the conversation.',
-  provider_output_limit: 'Gemma reached the reply limit before it could answer. Your message is saved. Try again or send a shorter prompt.',
-  provider_invalid_request: 'Gemma couldn’t process this message. Try a shorter prompt.',
+  provider_output_limit: 'The model reached its output limit. Try again or send a shorter prompt.',
+  provider_invalid_request: 'The provider couldn’t process this request.',
 };
 
 export class WorkspaceRequestError extends Error {

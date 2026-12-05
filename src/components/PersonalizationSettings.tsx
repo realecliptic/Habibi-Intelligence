@@ -88,8 +88,10 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><h3>{t('Integrations')}</h3>
+      <p>{t('Connect your own Gemini, OpenAI, or Claude API key.')}</p></li>
     <li><h3>{t('Custom instructions')}</h3>
-      <p>{t('Set account-wide preferences for how Gemma writes replies.')}</p></li>
+      <p>{t('Set account-wide preferences for how your AI provider writes replies.')}</p></li>
     <li><h3>{t('Conversation tools')}</h3>
       <p>{t('Pin, archive, and group chats in folders. Try a temporary chat, edit a message, branch from a reply, or rate a response.')}</p></li>
     <li><h3>{t('Personalization and accessibility')}</h3>

@@ -665,6 +665,19 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .custom-instructions-details p { flex: 1 1 225px; margin: 0; }
 .custom-instructions-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .custom-instructions-actions button { min-height: 44px; }
+.integration-list { display: grid; gap: 12px; margin-top: 14px; }
+.integration-card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.integration-heading, .integration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
+.integration-heading h3, .integration-heading p { margin: 0; }
+.integration-heading h3 { font-size: 14px; }
+.integration-heading p { color: var(--muted); font-size: 12px; }
+.integration-status { margin-inline-start: auto; padding: 3px 7px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: 11px; }
+.integration-status.connected { color: var(--green); }
+.integration-actions { margin-top: 9px; }
+.integration-actions a { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; color: var(--accent); font-size: 12px; text-decoration: underline; }
+.integration-actions .workspace-action { min-height: 40px; }
+.integration-form { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }
+.integration-form input { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 16px; }
 .accessibility-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 55px; padding: 10px 2px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .accessibility-option span { display: grid; gap: 2px; font-size: 13px; }
 .accessibility-option small { color: var(--muted); font-size: 12px; }

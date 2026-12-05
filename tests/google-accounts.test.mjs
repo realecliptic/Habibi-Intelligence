@@ -13,6 +13,7 @@ import { totpAtStep } from '../backend/two-factor.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { CUSTOM_INSTRUCTIONS_LIMIT, MESSAGE_LIMIT } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
+import { personalModels } from '../backend/personal-providers.mjs';
 import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
 
 const origin = 'https://intelligence.habibiland.org';
@@ -46,8 +47,10 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   };
   const realFetch = globalThis.fetch;
   const piOrigin = 'http://127.0.0.1:' + server.address().port;
+  let personalFetch;
   t.mock.method(globalThis, 'fetch', (input, init) => {
     const url = new URL(input);
+    if (personalFetch && url.origin !== env.HI_BACKEND_URL) return personalFetch(url, init);
     assert.equal(url.origin, env.HI_BACKEND_URL);
     assert.equal(init.headers.get('Cookie'), null);
     assert.equal(init.headers.get('X-HI-Identity'), null);
@@ -402,6 +405,106 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       adapters.delete('Gemma');
       db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(previousPerMinute);
     }
+  });
+
+  await t.test('personal API key connections authenticate, stream and remain private', async () => {
+    const memberOpts = { session: member };
+    const otherOpts = { session: other };
+    const fixtures = {
+      'generativelanguage.googleapis.com': { provider: 'Gemini', header: 'x-goog-api-key', value: 'fixture-gemini-key' },
+      'api.openai.com': { provider: 'ChatGPT', header: 'Authorization', value: 'fixture-openai-key' },
+      'api.anthropic.com': { provider: 'Claude', header: 'x-api-key', value: 'fixture-claude-key' },
+    };
+    const used = [];
+    const streams = {
+      Gemini: [{ candidates: [{ content: { parts: [{ text: 'Gemini reply' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 5 } }],
+      ChatGPT: [{ type: 'response.output_text.delta', delta: 'OpenAI reply' },
+        { type: 'response.completed', response: { usage: { input_tokens: 4, output_tokens: 5 } } }],
+      Claude: [{ type: 'message_start', message: { usage: { input_tokens: 4 } } },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Claude reply' } },
+        { type: 'message_delta', usage: { output_tokens: 5 }, delta: { stop_reason: 'end_turn' } }, { type: 'message_stop' }],
+    };
+    personalFetch = async (url, init) => {
+      const spec = fixtures[url.hostname];
+      assert.ok(spec, url.hostname);
+      const { provider, header, value } = spec;
+      const supplied = init.headers[header];
+      const expected = provider === 'ChatGPT' ? 'Bearer ' + value : value;
+      assert.equal(url.protocol, 'https:');
+      assert.equal(init.redirect, 'error');
+      assert.ok(!url.href.includes('fixture'));
+      assert.ok(!init.headers.Cookie && !init.headers['CF-Access-Client-Secret']);
+      if (supplied !== expected) return Response.json({ error: 'sensitive fixture rejection' }, { status: 401 });
+      if (provider === 'Claude') assert.equal(init.headers['anthropic-version'], '2023-06-01');
+      if (!init.method) {
+        assert.match(url.pathname, /\/models\//u);
+        const model = personalModels[provider].id;
+        return Response.json(provider === 'Gemini' ? { name: 'models/' + model } : { id: model });
+      }
+      const request = JSON.parse(init.body);
+      assert.equal(init.method, 'POST');
+      if (provider === 'Gemini') {
+        assert.match(url.pathname, /:streamGenerateContent$/u);
+        assert.equal(url.searchParams.get('alt'), 'sse');
+        assert.equal(request.contents.at(-1).parts[0].text, 'A test prompt');
+      } else {
+        assert.equal(url.pathname, provider === 'Claude' ? '/v1/messages' : '/v1/responses');
+        assert.equal(request.model, personalModels[provider].id);
+        assert.equal(request.stream, true);
+        assert.equal((request.input ?? request.messages).at(-1).content, 'A test prompt');
+        if (provider === 'ChatGPT') assert.equal(request.store, false);
+      }
+      used.push(provider);
+      return new Response(streams[provider].map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    const connect = (provider, key, options = memberOpts) => api('/integrations/' + provider, { ...options, method: 'PUT', body: { key } });
+    const temp = (provider, options) => post('/temporary/generate', {
+      attemptId: randomUUID(), provider, messages: [{ role: 'user', text: 'A test prompt' }],
+    }, options);
+    try {
+      await expect(api('/integrations'), 401);
+      await expect(connect('Gemini', 'fixture-gemini-key', { session: member, headers: { Origin: 'https://wrong.invalid' } }), 403, 'invalid_origin');
+      await expect(connect('Gemini', 'fixture-invalid-key'), 400, 'invalid_provider_key');
+      for (const { provider, value } of Object.values(fixtures)) {
+        const connected = await expect(connect(provider, value), 200);
+        assert.ok(connected.availableProviders.includes(provider));
+        assert.doesNotMatch(JSON.stringify(connected), /fixture-.*-key/u);
+        const row = db.prepare('SELECT encrypted_key FROM provider_credentials WHERE owner = ? AND provider = ?').get(member.account, provider);
+        assert.ok(row?.encrypted_key && !row.encrypted_key.includes(value));
+        await expect(temp(provider, otherOpts), 409, 'provider_unavailable');
+        const id = randomUUID();
+        const firstMessage = { id: randomUUID(), text: 'A test prompt' };
+        await expect(post('/conversations', { id, provider, title: 'Private connector chat', firstMessage }, memberOpts), 200);
+        const response = await post('/conversations/' + id + '/generate', { promptId: firstMessage.id }, memberOpts);
+        assert.equal(response.status, 200);
+        const events = (await response.text()).trim().split('\n').map(JSON.parse);
+        assert.equal(events[0].type, 'delta');
+        assert.equal(events.at(-1).type, 'done');
+        assert.equal(events.at(-1).message.text, streams[provider][0].delta ?? (provider === 'Claude' ? 'Claude reply' : 'Gemini reply'));
+        await expect(api('/conversations/' + id, { method: 'DELETE', ...memberOpts }), 200);
+      }
+      assert.deepEqual(used, ['Gemini', 'ChatGPT', 'Claude']);
+      const exportData = await expect(api('/account/export', memberOpts), 200);
+      assert.doesNotMatch(JSON.stringify(exportData), /fixture-.*-key|encrypted_key/u);
+      assert.equal(exportData.usage.filter((row) => used.includes(row.provider)).reduce((sum, row) => sum + row.tokensThisMonth, 0), 27);
+      const snapshot = join(directory, 'key-free.sqlite');
+      const backup = spawnSync(process.execPath, ['backend/backup.mjs', 'backup', file, snapshot], { encoding: 'utf8' });
+      assert.equal(backup.status, 0, backup.stderr);
+      const copied = openWorkspace(snapshot);
+      try { assert.equal(copied.prepare('SELECT count(*) AS total FROM provider_credentials').get().total, 0); }
+      finally { copied.close(); }
+      await expect(connect('Claude', 'fixture-invalid-key'), 400, 'invalid_provider_key');
+      assert.equal((await expect(api('/integrations', memberOpts), 200)).connections.find(({ provider }) => provider === 'Claude').connected, true);
+      await expect(api('/admin/providers', { method: 'PUT', body: { provider: 'Claude', paused: true }, session: admin }), 200);
+      await expect(temp('Claude', memberOpts), 409, 'provider_paused');
+      await expect(api('/admin/providers', { method: 'PUT', body: { provider: 'Claude', paused: false }, session: admin }), 200);
+      for (const provider of used) {
+        const result = await expect(api('/integrations/' + provider, { ...memberOpts, method: 'DELETE' }), 200);
+        assert.ok(!result.availableProviders.includes(provider));
+        await expect(temp(provider, memberOpts), 409, 'provider_unavailable');
+      }
+    } finally { personalFetch = undefined; }
   });
 
   await t.test('session expiry, account switching, revocation, suspension and deletion', async () => {

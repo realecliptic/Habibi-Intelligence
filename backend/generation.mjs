@@ -10,9 +10,9 @@ const REPLY_CHARS = 24_000;
 const MAX_MESSAGES = 300;
 const active = new Map();
 
-export function stopAccountGenerations(owner) {
-  for (const [key, { controller }] of active) {
-    if (key.startsWith(owner + '/')) controller.abort();
+export function stopAccountGenerations(owner, provider) {
+  for (const [key, job] of active) {
+    if (key.startsWith(owner + '/') && (!provider || job.provider === provider)) job.controller.abort();
   }
 }
 
@@ -121,10 +121,10 @@ function openStream(response) {
   response.flushHeaders();
 }
 
-export async function respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId }) {
+export async function respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor }) {
   const chat = db.prepare('SELECT provider FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
-  const adapter = providerAdapter(db, subject, chat.provider);
+  const adapter = providerAdapter(db, subject, chat.provider, adapterFor?.(chat.provider));
 
   const job = claim(db, owner, id, prompt, replace);
   if (job.message) {
@@ -140,10 +140,10 @@ export async function respondToConversation(db, response, { owner, subject, id, 
   });
 }
 
-export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, attemptId }) {
+export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, attemptId, adapterFor }) {
   const activeKey = `${owner}/temporary/${attemptId}`;
   if (active.has(activeKey)) throw new WorkspaceError(409, 'generation_in_progress');
-  const adapter = providerAdapter(db, subject, provider);
+  const adapter = providerAdapter(db, subject, provider, adapterFor?.(provider));
   return streamGeneration(db, response, {
     owner, subject, provider, adapter, tone, messages, activeKey, attemptId,
     complete: (text, finishReason) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null }),
@@ -165,7 +165,7 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
 
   const controller = new AbortController();
   const finished = Promise.withResolvers();
-  active.set(activeKey, { controller, attemptId, finished: finished.promise });
+  active.set(activeKey, { controller, attemptId, provider, finished: finished.promise });
   const disconnect = () => controller.abort();
   response.once('close', disconnect);
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(TIMEOUT)]);
@@ -175,7 +175,7 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
   }, 10_000);
   let metered;
   try {
-    const { selected: model } = await providerModels(db, provider);
+    const { selected: model } = await providerModels(db, provider, adapter);
     if (!model) throw new WorkspaceError(409, 'provider_unavailable');
     if (db.prepare('SELECT paused FROM provider_limits WHERE provider = ?').get(provider).paused) {
       throw new WorkspaceError(409, 'provider_paused');

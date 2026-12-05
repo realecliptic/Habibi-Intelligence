@@ -94,9 +94,9 @@ const homeQuestions = [
   ['Do I need a separate AI subscription?', 'Your approved Google Account is enough to access Gemma 4 within the workspace’s usage limits. You don’t need a separate ChatGPT or Gemini subscription.'],
   ['Do I need to install anything?', 'Open Habibi Intelligence in a browser on your phone, tablet, or computer. If you turn on Advanced Account Security, you’ll also need an authenticator app for the extra sign-in code.'],
   ['Can I send attachments or ask it to browse the web?', 'Chat currently accepts text. You can paste an excerpt or a code snippet into the composer. File and image uploads, voice chat, and live web search are unavailable.'],
-  ['Why is a model unavailable or a reply limited?', 'Gemma 4 is the supported model for live replies. The workspace applies usage limits and an administrator can pause a provider. Open Usage in Settings to see your request totals and limits.'],
-  ['Who can see my saved chats?', 'Saved chats are tied to your account and don’t appear in other members’ histories. If you ask for an AI reply, Cloudflare Workers AI processes your prompt and recent conversation context. See the <a href="/privacy">Privacy Policy</a> for details.'],
-  ['Can I chat without adding it to my history?', 'Choose Temporary chat in the workspace. Messages clear when you leave the conversation or refresh. Cloudflare Workers AI still processes requests, and they count towards workspace limits.'],
+  ['Why is a model unavailable or a reply limited?', 'Gemini, ChatGPT and Claude require your own API key. The workspace applies usage limits, and an administrator can pause a provider. Open Usage in Settings to see your request totals and limits.'],
+  ['Who can see my saved chats?', 'Saved chats are tied to your account and don’t appear in other members’ histories. The provider you select processes your prompt and recent conversation context. See the <a href="/privacy">Privacy Policy</a> for details.'],
+  ['Can I chat without adding it to my history?', 'Choose Temporary chat in the workspace. Messages clear when you leave the conversation or refresh. Your selected AI provider still processes requests, and they count towards workspace limits.'],
   ['Can I export or remove my data?', 'Delete a saved chat from its conversation menu. In Account settings, you can export your data, manage active sessions, or delete your account. See the <a href="/privacy">Privacy Policy</a> for storage, retention, and deletion details.'],
   ['What if an answer is wrong?', 'Gemma 4 can make mistakes. Ask for a clearer explanation or regenerate the latest reply. Check important facts with a source you trust before relying on an answer.'],
 ] as const;
@@ -135,9 +135,9 @@ function homeGuide(entry: string, action: string) {
         <h2 id="models-title">Supported AI models</h2>
         <ul class="home-models">
           <li><div><strong>Gemma 4</strong><p>Google’s model, run through Cloudflare Workers AI. Use it for text chat in the signed-in workspace.</p></div><span class="home-model-status home-model-live">Supported</span></li>
-          <li><div><strong>Gemini</strong><p>Google</p></div><span class="home-model-status">Planned</span></li>
-          <li><div><strong>ChatGPT</strong><p>OpenAI</p></div><span class="home-model-status">Planned</span></li>
-          <li><div><strong>Claude</strong><p>Anthropic</p></div><span class="home-model-status">Coming soon</span></li>
+          <li><div><strong>Gemini</strong><p>Google</p></div><span class="home-model-status">Personal API key</span></li>
+          <li><div><strong>ChatGPT</strong><p>OpenAI API</p></div><span class="home-model-status">Personal API key</span></li>
+          <li><div><strong>Claude</strong><p>Anthropic</p></div><span class="home-model-status">Personal API key</span></li>
         </ul>
       </section>
       <section id="getting-started" class="home-guide" aria-labelledby="access-title">

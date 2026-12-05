@@ -1,5 +1,6 @@
 import type { GenerateInput, GenerateResult, ProviderAdapter, StreamEvent } from './provider-contract.ts';
 
+import { serverEvents } from './sse.ts';
 import { GEMMA_MODEL, GEMMA_RELAY_URL, signGemmaRequest } from '../src/gemma-relay-contract.ts';
 export { GEMMA_MODEL };
 
@@ -28,38 +29,6 @@ type Chunk = {
   response?: string;
   finish_reason?: string;
 };
-
-async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  let pending = '';
-  let lines: string[] = [];
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      let end: number;
-      while ((end = pending.indexOf('\n')) !== -1) {
-        const line = pending.slice(0, end).replace(/\r$/u, '');
-        pending = pending.slice(end + 1);
-        if (line === '') {
-          if (lines.length) yield lines.join('\n');
-          lines = [];
-        } else if (line.startsWith('data:')) {
-          lines.push(line.slice(5).trimStart());
-        }
-      }
-      if (pending.length + lines.reduce((size, line) => size + line.length, 0) > 64_000) throw new InferenceError(502);
-    }
-    pending += decoder.decode();
-    if (pending.startsWith('data:')) lines.push(pending.slice(5).trimStart());
-    if (lines.length) yield lines.join('\n');
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
-}
 
 export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
   if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Invalid Gemma relay configuration');
@@ -114,7 +83,7 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
       let metered: GenerateResult['usage'];
       let ended = false;
       let finishReason: GenerateResult['finishReason'];
-      for await (const data of events(response.body)) {
+      for await (const data of serverEvents(response.body)) {
         if (data === '[DONE]') {
           ended = true;
           break;

@@ -1,5 +1,5 @@
 import {
-  Accessibility, Activity, CircleHelp, CloudSun, ExternalLink, FolderOpen, Languages, LayoutDashboard,
+  Accessibility, Activity, CircleHelp, CloudSun, ExternalLink, FolderOpen, KeyRound, Languages, LayoutDashboard,
   ListChecks, ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -18,6 +18,7 @@ import type { WeatherPreferences } from '../weather-contract';
 import { useCopy } from '../workspace-language';
 import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } from './PersonalizationSettings';
 import { CustomInstructions } from './CustomInstructions';
+import { ProviderIntegrations } from './ProviderIntegrations';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
@@ -32,6 +33,7 @@ const settingsNavigation = [
   { id: 'administration', label: 'Admin', icon: LayoutDashboard },
   { id: 'management', label: 'Access', icon: ShieldCheck },
   { id: 'providers', label: 'Providers', icon: Sparkles },
+  { id: 'integrations', label: 'Integrations', icon: KeyRound },
   { id: 'whats-new', label: 'What’s new', icon: Sparkles },
   { id: 'about', label: 'About', icon: CircleHelp },
 ];
@@ -57,7 +59,8 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
   const admin = account?.role === 'admin';
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
-    (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported));
+    (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
+    (id !== 'integrations' || account?.personalIntegrations));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
   function selectSection(section: string) {
     onSectionChange(section);
@@ -91,7 +94,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
 
           {account?.customInstructionsSupported && <section className="settings-section" id="instructions" hidden={selected !== 'instructions'}>
             <div className="setting-title"><div><h2>{t('Custom instructions')}</h2>
-              <p>{t('Tell Gemma how you like replies written. Your instructions follow your account across devices.')}</p></div></div>
+              <p>{t('Tell your AI provider how you like replies written. Your instructions follow your account across devices.')}</p></div></div>
             {selected === 'instructions' && <CustomInstructions key={account.profile.id} />}
           </section>}
 
@@ -124,7 +127,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
             <div className="setting-title"><div><h2>{t('Privacy')}</h2><p>{t('How your information is handled.')}</p></div></div>
             <div className="privacy-note">
               <ShieldCheck size={17} />
-              <p>{workspaceMode === 'guest' ? 'Your messages stay in this tab until you reload or leave the guest workspace.' : 'Your account keeps saved conversations and synced preferences. Unsent drafts stay in the current tab. When Gemma replies, Cloudflare Workers AI processes your message and recent conversation context.'}</p>
+              <p>{workspaceMode === 'guest' ? 'Your messages stay in this tab until you reload or leave the guest workspace.' : 'Your account keeps saved conversations and synced preferences. Unsent drafts stay in the current tab. The provider you choose processes your message and recent conversation context.'}</p>
             </div>
             {account && <AccountPrivacy onImport={onImport} />}
             <nav className="policy-links" aria-label="Legal">
@@ -157,11 +160,17 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
               <div className="provider-row" key={model.name}>
                 <ProviderMark model={model} />
                 <span className="setting-row-copy"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                <ProviderAvailability model={model} online={model.name !== 'Claude' && available.includes(model.name)}
-                  paused={model.name !== 'Claude' && account?.pausedProviders?.includes(model.name)} />
+                <ProviderAvailability model={model} online={available.includes(model.name)}
+                  paused={account?.pausedProviders?.includes(model.name)} personalIntegrations={account?.personalIntegrations} />
               </div>
             ))}
           </section>
+
+          {account?.personalIntegrations && <section className="settings-section" id="integrations" hidden={selected !== 'integrations'}>
+            <div className="setting-title"><div><h2>{t('Integrations')}</h2>
+              <p>{t('Connect your own API keys to use these providers in chat.')}</p></div></div>
+            {selected === 'integrations' && <ProviderIntegrations key={account.profile.id} onProviderState={onProviderState} />}
+          </section>}
 
           <section className="settings-section" id="whats-new" hidden={selected !== 'whats-new'}>
             <div className="setting-title"><div><h2>{t('What’s new')}</h2><p>{t('Recent updates to Habibi Intelligence.')}</p></div></div>

@@ -2,19 +2,21 @@ import { useCopy } from '../workspace-language';
 import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { models, type Model, type ModelInfo } from '../design';
+import { KEY_PROVIDERS, type KeyProvider } from '../workspace-contract';
 
 type ModelPickerProps = {
   currentModel: ModelInfo;
   selectedModel: Model;
   available: readonly Model[];
   paused: readonly Model[];
+  personalIntegrations?: boolean;
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
   onSelect: (model: Model) => void;
 };
 
-export function ModelPicker({ currentModel, selectedModel, available, paused, open, onToggle, onClose, onSelect }: ModelPickerProps) {
+export function ModelPicker({ currentModel, selectedModel, available, paused, personalIntegrations, open, onToggle, onClose, onSelect }: ModelPickerProps) {
   const t = useCopy();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -65,10 +67,10 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, op
               <div className="model-group-heading" aria-hidden="true">{label}</div>
               {items.map((model) => (
                 <button role="menuitemradio" aria-checked={selectedModel === model.name} className="model-option" key={model.name}
-                  tabIndex={-1} onClick={() => { onSelect(model.name); trigger.current?.focus(); }} disabled={model.name === 'Claude'}>
+                  tabIndex={-1} onClick={() => { onSelect(model.name); trigger.current?.focus(); }} disabled={model.name === 'Claude' && !personalIntegrations}>
                   <ProviderMark model={model} />
                   <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                  <ProviderAvailability model={model} online={available.includes(model.name)} paused={paused.includes(model.name)} />
+                  <ProviderAvailability model={model} online={available.includes(model.name)} paused={paused.includes(model.name)} personalIntegrations={personalIntegrations} />
                   <span className="model-option-indicator" aria-hidden="true">{selectedModel === model.name && <Check size={14} />}</span>
                 </button>
               ))}
@@ -80,10 +82,13 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, op
   );
 }
 
-export function ProviderAvailability({ model, online, paused }: { model: ModelInfo; online: boolean; paused?: boolean }) {
+export function ProviderAvailability({ model, online, paused, personalIntegrations }: {
+  model: ModelInfo; online: boolean; paused?: boolean; personalIntegrations?: boolean;
+}) {
   const t = useCopy();
+  const keyRequired = personalIntegrations && KEY_PROVIDERS.includes(model.name as KeyProvider);
   return <span className={`availability provider-status${online ? ' online' : paused || model.name === 'Claude' ? ' soon' : ''}`}>
-    {t(online ? 'Available' : paused ? 'Paused' : model.status)}
+    {t(online ? 'Available' : paused ? 'Paused' : keyRequired ? 'API key required' : model.status)}
   </span>;
 }
 
