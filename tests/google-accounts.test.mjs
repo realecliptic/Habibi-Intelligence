@@ -366,7 +366,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       const editedReply = await stream(post(path + '/generate', { promptId: first.id }, asOther));
       const revisedInstructions = 'Use a concise summary in British English.';
       await expect(change('/preferences', { customInstructions: revisedInstructions }), 200);
-      await stream(post(path + '/regenerate', { promptId: first.id, replyId: editedReply.id, attemptId: randomUUID() }, asOther));
+      await stream(post(path + '/regenerate', { promptId: first.id, replyId: editedReply.id, attemptId: randomUUID(), tone: 'playful' }, asOther));
       await expect(api('/folders/' + folder.id, { method: 'DELETE', session: other }), 200);
       assert.equal((await expect(api(path, asOther), 200)).folderId, null);
       assert.equal((await expect(api('/conversations/' + branchId, asOther), 200)).messages.length, 2);
@@ -381,7 +381,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       await expect(post('/temporary/generate', { ...temporary, messages: [{ role: 'system', text: 'Invalid' }] }, asOther), 400, 'invalid_chat_context');
       const listBefore = (await expect(api('', asOther), 200)).conversations;
       await expect(change('/preferences', { customInstructions: instructions }), 200);
-      const tempReply = await stream(post('/temporary/generate', temporary, asOther));
+      const tempReply = await stream(post('/temporary/generate', { ...temporary, tone: 'playful' }, asOther));
       assert.equal(tempReply.text, 'Test reply');
       await expect(change('/preferences', { customInstructions: null }), 200);
       await stream(post('/temporary/generate', { ...temporary, attemptId: randomUUID() }, asOther));
@@ -393,6 +393,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       assert.deepEqual(requests.map((messages) => messages.at(-1).text), [first.text, edit.text, edit.text, lastPrompt, lastPrompt]);
       for (const index of [0, 1, 3]) assert.ok(requests[index][0].text.includes(JSON.stringify(instructions)));
       assert.ok(requests[2][0].text.includes(revisedInstructions));
+      for (const index of [2, 3]) assert.match(requests[index][0].text, /Playful tone is on.*frequent jokes.*What is a mango\?/u);
+      for (const index of [0, 1, 4]) assert.doesNotMatch(requests[index][0].text, /Playful tone is on/u);
       assert.doesNotMatch(requests[4][0].text, /Account preferences/u);
       assert.equal(requests[3].length, 2);
       assert.equal(requests[4].length, 3);

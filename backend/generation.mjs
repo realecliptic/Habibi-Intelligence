@@ -181,17 +181,18 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
       throw new WorkspaceError(409, 'provider_paused');
     }
     db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
-    const base = tone === 'playful'
-      ? 'You are Habibi Intelligence. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
-      : 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
+    const base = 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
+    const playful = tone === 'playful'
+      ? '\n\nPlayful tone is on. For everyday requests, be very playful, deliberately corny, and a little cringe. Give the answer up front, then weave in frequent jokes, puns, goofy comparisons, or mock-dramatic reactions. Let the humour fit the topic and the language of the conversation. Example: “What is a mango?” → “Ohhhhh, it’s a fruit, boi. Sweet, golden, tropical, and elite in a smoothie. Basically sunshine with a pit.” Keep serious or sensitive topics respectful and follow any tone the user explicitly requests.'
+      : '';
     signal.throwIfAborted();
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     if (!account) throw new WorkspaceError(401, 'sign_in_required');
     const { customInstructions } = JSON.parse(account.preferences);
     const system = typeof customInstructions === 'string' && customInstructions
-      ? base + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
+      ? base + playful + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
         '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
-      : base;
+      : base + playful;
     const context = recentGemmaContext(messages, Math.min(GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS - system.length));
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,

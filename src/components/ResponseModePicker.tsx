@@ -12,7 +12,7 @@ type ResponseModePickerProps = {
 
 const modes: { value: ResponseMode; label: string; description: string }[] = [
   { value: 'standard', label: 'Standard', description: 'Clear, measured replies' },
-  { value: 'playful', label: 'Playful', description: 'A lighter, more casual tone' },
+  { value: 'playful', label: 'Playful', description: 'Corny jokes, silly comparisons, and a little cringe' },
 ];
 
 export function ResponseModePicker({ mode, open, onToggle, onClose, onSelect }: ResponseModePickerProps) {

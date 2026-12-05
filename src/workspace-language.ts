@@ -239,9 +239,9 @@ const polish: Readonly<Record<string, string>> = {
   'Close response tone menu': 'Zamknij menu tonu odpowiedzi',
   'Applies when a provider is connected': 'Działa, gdy dostawca jest połączony',
   'Standard': 'Standardowy',
-  'Playful': 'Swobodny',
+  'Playful': 'Żartobliwy',
   'Clear, measured replies': 'Jasne i wyważone odpowiedzi',
-  'A lighter, more casual tone': 'Lżejszy, mniej formalny ton',
+  'Corny jokes, silly comparisons, and a little cringe': 'Suchary, zabawne porównania i odrobina żenady',
 };
 
 export function copyFor(language: WorkspaceLanguageCode) {
