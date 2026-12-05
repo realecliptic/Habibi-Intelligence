@@ -1,10 +1,21 @@
 export const GEMMA_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const GEMMA_RELAY_PATH = '/__habibi/ai/gemma';
 export const GEMMA_CONTEXT_CHARS = 12_000;
+export const GEMMA_REQUEST_CHARS = GEMMA_CONTEXT_CHARS + 256;
 export const GEMMA_MAX_OUTPUT = 2048;
 export const GEMMA_RELAY_URL = 'https://intelligence.habibiland.org' + GEMMA_RELAY_PATH;
 
 export type GemmaMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+export function recentGemmaContext<T extends { role: string; text: string }>(messages: T[], budget = GEMMA_CONTEXT_CHARS) {
+  let first = messages.length;
+  while (first > 0 && messages[first - 1].text.length <= budget) {
+    first -= 1;
+    budget -= messages[first].text.length;
+  }
+  while (messages[first]?.role === 'assistant') first += 1;
+  return messages.slice(first);
+}
 
 const encoder = new TextEncoder();
 

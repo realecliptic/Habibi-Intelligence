@@ -7,7 +7,7 @@ import { ACCOUNT_SECURITY, GOOGLE_CHALLENGE, GOOGLE_PENDING, GOOGLE_SESSION, IMP
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
-  ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, FOLDER_COLORS, FOLDER_ICONS,
+  ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
   MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
   TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
@@ -96,6 +96,10 @@ function preferences(value) {
     else if (key === 'accentColor' && ACCENT_COLORS.includes(setting)) result.accentColor = setting;
     else if (key === 'language' && WORKSPACE_LANGUAGES.includes(setting)) result.language = setting;
     else if (key === 'chatTextSize' && CHAT_TEXT_SIZES.includes(setting)) result.chatTextSize = setting;
+    else if (key === 'customInstructions' && (setting === null || (
+      typeof setting === 'string' && setting.length <= CUSTOM_INSTRUCTIONS_LIMIT && setting.isWellFormed() &&
+      !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(setting)
+    ))) result.customInstructions = setting?.trim() || null;
     else if ((key === 'reduceMotion' || key === 'highContrast') && typeof setting === 'boolean') result[key] = setting;
     else if (key === 'responseMode' && ['standard', 'playful'].includes(setting)) result.responseMode = setting;
     else if (key === 'provider') result.provider = provider(setting);
@@ -135,6 +139,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       conversations: listConversations(db, owner),
       folders: listFolders(db, owner),
       conversationTools: true,
+      customInstructionsSupported: true,
       conversationSearch: true,
       regenerateReply: true,
       adminDashboard: admin || undefined,
@@ -143,6 +148,9 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       twoFactorSupported: true,
       ...providerState(db),
     };
+  }
+  if (path === '/preferences' && method === 'GET') {
+    return { preferences: JSON.parse(db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner).preferences) };
   }
   if (path === '/preferences' && method === 'PATCH') {
     const changes = JSON.stringify(preferences(body));

@@ -11,6 +11,8 @@ import { openWorkspace } from '../backend/storage.mjs';
 import { approveAccount, approveMembers } from '../backend/google-auth.mjs';
 import { totpAtStep } from '../backend/two-factor.mjs';
 import { adapters } from '../backend/provider-contract.ts';
+import { CUSTOM_INSTRUCTIONS_LIMIT, MESSAGE_LIMIT } from '../src/workspace-contract.ts';
+import { GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
 import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
 
 const origin = 'https://intelligence.habibiland.org';
@@ -265,6 +267,22 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.ok(!JSON.stringify(summary).includes('Private sample'));
   });
 
+  await t.test('custom instructions validate input and stay scoped to the account', async () => {
+    const save = (customInstructions) => api('/preferences', { method: 'PATCH', body: { customInstructions }, session: member });
+    await expect(api('/preferences'), 401);
+    const sample = 'Use short bullet points.\nSpell in British English.';
+    assert.equal((await expect(save('  ' + sample + '  '), 200)).preferences.customInstructions, sample);
+    assert.equal((await expect(api('/preferences', { session: member }), 200)).preferences.customInstructions, sample);
+    assert.equal((await expect(api('/preferences', { session: other }), 200)).preferences.customInstructions, undefined);
+    await expect(api('/preferences', { session: other, headers: { 'X-HI-Account': member.account } }), 401);
+    for (const value of [42, 'x'.repeat(CUSTOM_INSTRUCTIONS_LIMIT + 1), 'hi\x00there', '\ud800']) {
+      await expect(save(value), 400, 'invalid_preference');
+    }
+    assert.equal((await expect(api('/account/export', { session: member }), 200)).preferences.customInstructions, sample);
+    assert.equal((await expect(save('  '), 200)).preferences.customInstructions, undefined);
+    assert.equal((await expect(api('/preferences', { session: member }), 200)).preferences.theme, 'light');
+  });
+
   await t.test('conversation tools preserve ownership and temporary replies leave no chat records', async () => {
     const id = randomUUID();
     const folder = { id: randomUUID(), name: 'Learning', color: 'teal', icon: 'book' };
@@ -288,11 +306,13 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(change(path + '/organize', { archived: false, pinned: true }), 200);
     await expect(change('/folders/' + folder.id, { ...folder, name: 'Revised folder' }), 200);
 
-    const prompts = [];
+    const requests = [];
+    const previousPerMinute = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get().perMinute;
+    db.prepare("UPDATE provider_limits SET perMinute = 6 WHERE provider = 'Gemma'").run();
     adapters.set('Gemma', {
       models: async () => [{ id: 'fixture-gemma', name: 'Gemma 4' }],
       async *stream({ messages }) {
-        prompts.push(messages.at(-1).text);
+        requests.push(messages);
         yield { type: 'delta', text: 'Test ' };
         yield { type: 'done', result: { text: 'Test reply', usage: { inputTokens: 3, outputTokens: 2 } } };
       },
@@ -307,6 +327,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       return events.at(-1).message;
     }
     try {
+      const instructions = 'Use bullet points.\n'.padEnd(CUSTOM_INSTRUCTIONS_LIMIT, '"');
+      await expect(change('/preferences', { customInstructions: instructions }), 200);
       const reply = await stream(post(path + '/generate', { promptId: first.id }, asOther));
       const rate = (message, feedback, session = other) => api(path + '/messages/' + message + '/feedback', {
         method: 'PUT', body: { feedback }, session,
@@ -338,29 +360,48 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       await expect(change(path + '/messages/' + first.id, edit, member), 404, 'conversation_not_found');
       const edited = await expect(change(path + '/messages/' + first.id, edit), 200);
       assert.deepEqual(edited.messages.map(({ text }) => text), [edit.text]);
-      await stream(post(path + '/generate', { promptId: first.id }, asOther));
+      const editedReply = await stream(post(path + '/generate', { promptId: first.id }, asOther));
+      const revisedInstructions = 'Use a concise summary in British English.';
+      await expect(change('/preferences', { customInstructions: revisedInstructions }), 200);
+      await stream(post(path + '/regenerate', { promptId: first.id, replyId: editedReply.id, attemptId: randomUUID() }, asOther));
       await expect(api('/folders/' + folder.id, { method: 'DELETE', session: other }), 200);
       assert.equal((await expect(api(path, asOther), 200)).folderId, null);
       assert.equal((await expect(api('/conversations/' + branchId, asOther), 200)).messages.length, 2);
 
-      const temporary = { provider: 'Gemma', attemptId: randomUUID(), messages: [{ role: 'user', text: 'Temporary text only' }] };
+      const lastPrompt = 'Temporary text only'.padEnd(MESSAGE_LIMIT, 'x');
+      const temporary = { provider: 'Gemma', attemptId: randomUUID(), messages: [
+        { role: 'user', text: 'Older temporary text'.padEnd(GEMMA_CONTEXT_CHARS - MESSAGE_LIMIT, 'x') },
+        { role: 'user', text: lastPrompt },
+      ] };
       await expect(post('/temporary/generate', temporary), 401, 'sign_in_required');
       await expect(post('/temporary/generate', temporary, asMember), 429, 'provider_quota_reached');
       await expect(post('/temporary/generate', { ...temporary, messages: [{ role: 'system', text: 'Invalid' }] }, asOther), 400, 'invalid_chat_context');
       const listBefore = (await expect(api('', asOther), 200)).conversations;
+      await expect(change('/preferences', { customInstructions: instructions }), 200);
       const tempReply = await stream(post('/temporary/generate', temporary, asOther));
       assert.equal(tempReply.text, 'Test reply');
+      await expect(change('/preferences', { customInstructions: null }), 200);
+      await stream(post('/temporary/generate', { ...temporary, attemptId: randomUUID() }, asOther));
       const after = await expect(api('/account/export', asOther), 200);
       assert.deepEqual((await expect(api('', asOther), 200)).conversations, listBefore);
       assert.doesNotMatch(JSON.stringify(after), /Temporary text only/);
       assert.ok(after.conversations.every((chat) => chat.messages.every(({ id }) => id !== tempReply.id)));
-      assert.equal(after.usage.find(({ provider }) => provider === 'Gemma').daily, 3);
-      assert.deepEqual(prompts, [first.text, edit.text, temporary.messages[0].text]);
+      assert.equal(after.usage.find(({ provider }) => provider === 'Gemma').daily, 5);
+      assert.deepEqual(requests.map((messages) => messages.at(-1).text), [first.text, edit.text, edit.text, lastPrompt, lastPrompt]);
+      for (const index of [0, 1, 3]) assert.ok(requests[index][0].text.includes(JSON.stringify(instructions)));
+      assert.ok(requests[2][0].text.includes(revisedInstructions));
+      assert.doesNotMatch(requests[4][0].text, /Account preferences/u);
+      assert.equal(requests[3].length, 2);
+      assert.equal(requests[4].length, 3);
+      assert.ok(requests.every((messages) => messages.reduce((total, message) => total + message.text.length, 0) <= GEMMA_REQUEST_CHARS));
       for (const chatId of [id, branchId]) await expect(api('/conversations/' + chatId, { method: 'DELETE', session: other }), 200);
       await expect(api('/conversations/' + imported.conversations.find((chat) => chat.title === copy.title).id,
         { method: 'DELETE', session: member }), 200);
       await expect(api('/folders/' + imported.folders[0].id, { method: 'DELETE', session: member }), 200);
-    } finally { adapters.delete('Gemma'); }
+    } finally {
+      adapters.delete('Gemma');
+      db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(previousPerMinute);
+    }
   });
 
   await t.test('session expiry, account switching, revocation, suspension and deletion', async () => {

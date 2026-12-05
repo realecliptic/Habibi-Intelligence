@@ -5,7 +5,7 @@ import {
 } from './workspace-contract';
 
 import { GenerationError, streamReply, streamTemporaryReply } from './generation-stream';
-import { GEMMA_CONTEXT_CHARS } from './gemma-relay-contract';
+import { recentGemmaContext } from './gemma-relay-contract';
 
 let accountId: string | undefined;
 let endingSessionHere = false;
@@ -109,15 +109,7 @@ export function notifySessionChange() {
 }
 
 function temporaryContext(messages: SavedConversation['messages']) {
-  const context: Pick<SavedConversation['messages'][number], 'role' | 'text'>[] = [];
-  let budget = GEMMA_CONTEXT_CHARS;
-  for (const { role, text } of messages.slice(-CHAT_CONTEXT_MESSAGES).reverse()) {
-    if (text.length > budget) break;
-    context.unshift({ role, text });
-    budget -= text.length;
-  }
-  while (context[0]?.role === 'assistant') context.shift();
-  return context;
+  return recentGemmaContext(messages.slice(-CHAT_CONTEXT_MESSAGES)).map(({ role, text }) => ({ role, text }));
 }
 
 export function useWorkspace(report: (message: string) => void, guest: boolean) {

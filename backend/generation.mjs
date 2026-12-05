@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { CHAT_CONTEXT_MESSAGES, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
-import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT } from '../src/gemma-relay-contract.ts';
+import { CHAT_CONTEXT_MESSAGES, CUSTOM_INSTRUCTIONS_LIMIT, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
+import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_REQUEST_CHARS, recentGemmaContext } from '../src/gemma-relay-contract.ts';
 import { transaction, count, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
 import { providerModels } from './provider-models.mjs';
@@ -75,15 +75,7 @@ function claim(db, owner, conversation, prompt, replace) {
         .run(owner, conversation, prompt, reply, started);
     }
 
-    const recent = [];
-    let budget = GEMMA_CONTEXT_CHARS;
-    for (const item of messages) {
-      if (item.text.length > budget) break;
-      recent.unshift({ role: item.role, text: item.text });
-      budget -= item.text.length;
-    }
-    while (recent[0]?.role === 'assistant') recent.shift();
-    return { reply, messages: recent };
+    return { reply, messages: messages.reverse().map(({ role, text }) => ({ role, text })) };
   });
 }
 
@@ -189,12 +181,21 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
       throw new WorkspaceError(409, 'provider_paused');
     }
     db.prepare('UPDATE usage SET model = ? WHERE id = ?').run(model.id, reservation);
-    const system = tone === 'playful'
+    const base = tone === 'playful'
       ? 'You are Habibi Intelligence. Answer accurately, concisely, and with a playful tone. Use $ for inline math and put display equations between $$ on separate lines.'
       : 'You are Habibi Intelligence. Answer clearly, accurately, and concisely. Use $ for inline math and put display equations between $$ on separate lines.';
+    signal.throwIfAborted();
+    const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
+    if (!account) throw new WorkspaceError(401, 'sign_in_required');
+    const { customInstructions } = JSON.parse(account.preferences);
+    const system = typeof customInstructions === 'string' && customInstructions
+      ? base + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
+        '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
+      : base;
+    const context = recentGemmaContext(messages, Math.min(GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS - system.length));
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
-      messages: [{ role: 'system', text: system }, ...messages],
+      messages: [{ role: 'system', text: system }, ...context],
     };
     let result;
     if (adapter.stream) {

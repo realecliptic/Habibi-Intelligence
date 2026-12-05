@@ -1,5 +1,5 @@
 import {
-  GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_MODEL, verifyGemmaRequest, type GemmaMessage,
+  GEMMA_REQUEST_CHARS, GEMMA_MAX_OUTPUT, GEMMA_MODEL, verifyGemmaRequest, type GemmaMessage,
 } from '../src/gemma-relay-contract';
 import { workspaceError } from './_workspace';
 
@@ -47,7 +47,7 @@ function validInput(data: unknown): data is { messages: GemmaMessage[]; max_toke
         (index === 0 ? message.role !== 'system' : !['user', 'assistant'].includes(message.role))) return false;
     size += message.content.length;
   }
-  return messages.at(-1)?.role === 'user' && size <= GEMMA_CONTEXT_CHARS + 256;
+  return messages.at(-1)?.role === 'user' && size <= GEMMA_REQUEST_CHARS;
 }
 
 export async function relayGemma(request: Request, key: string | undefined, ai: GemmaBinding | undefined) {

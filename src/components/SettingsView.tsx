@@ -1,6 +1,6 @@
 import {
   Accessibility, Activity, CircleHelp, CloudSun, ExternalLink, FolderOpen, Languages, LayoutDashboard,
-  ShieldCheck, Sparkles, Sun, Settings2,
+  ListChecks, ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { models } from '../design';
@@ -17,9 +17,11 @@ import { SecuritySettings } from './SecuritySettings';
 import type { WeatherPreferences } from '../weather-contract';
 import { useCopy } from '../workspace-language';
 import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } from './PersonalizationSettings';
+import { CustomInstructions } from './CustomInstructions';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
+  { id: 'instructions', label: 'Custom instructions', icon: ListChecks },
   { id: 'language', label: 'Language', icon: Languages },
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
   { id: 'weather', label: 'Weather', icon: CloudSun },
@@ -55,7 +57,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
   const admin = account?.role === 'admin';
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
-    (id !== 'security' || account?.twoFactorSupported));
+    (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
   function selectSection(section: string) {
     onSectionChange(section);
@@ -86,6 +88,12 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
             </div>
             <AppearanceOptions value={appearance} onChange={onAppearanceChange} />
           </section>
+
+          {account?.customInstructionsSupported && <section className="settings-section" id="instructions" hidden={selected !== 'instructions'}>
+            <div className="setting-title"><div><h2>{t('Custom instructions')}</h2>
+              <p>{t('Tell Gemma how you like replies written. Your instructions follow your account across devices.')}</p></div></div>
+            {selected === 'instructions' && <CustomInstructions key={account.profile.id} />}
+          </section>}
 
           <section className="settings-section" id="language" hidden={selected !== 'language'}>
             <div className="setting-title"><div><h2>{t('Language')}</h2></div></div>

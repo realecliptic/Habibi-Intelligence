@@ -51,6 +51,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Advanced admin analytics | In Progress | The dashboard charts aggregated daily outcomes, model activity, reportable tokens and shared limits. Date and provider filters and a daily CSV are available to administrators. Rollout pending. |
 | Personalization and appearance | In Progress | New workspaces default to dark. Settings includes curated accents, English and Polish for the main workspace controls, accessibility options, and What’s new. Account settings sync across devices. Rollout pending. |
 | Conversation tools | In Progress | Pinned and archived chats, styled folders, temporary chats, editing and branching, and reply feedback. SQLite schema v10 rollout and production acceptance are pending. |
+| Custom instructions | In Progress | Account preferences guide new and regenerated Gemma replies, including temporary chats. Production rollout is pending. |
 | Weather widget | In Progress | Open-Meteo supplies current conditions, forecasts, UV and CAMS air quality. Settings can change the default Grantham location and choose Celsius or Fahrenheit on the current device. Production rollout is pending. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
@@ -78,4 +79,4 @@ See the [Google account implementation and rollout report](GOOGLE_ACCOUNTS.md). 
 
 ## Future features
 
-**Deferred.** Image and document uploads, voice, web search, custom instructions, conversation sharing and summaries, multiple-model collaboration, Habibi Land knowledge, advanced analytics and additional providers.
+**Deferred.** Image and document uploads, voice, web search, conversation sharing and summaries, multiple-model collaboration, Habibi Land knowledge, advanced analytics and additional providers.

@@ -11,6 +11,7 @@ export const ADMIN_ANALYTICS_DAYS = 28;
 export const TEMPORARY_GENERATION_PATH = '/temporary/generate';
 export const TEMPORARY_BODY_LIMIT = 80 * 1024;
 export const CHAT_CONTEXT_MESSAGES = 16;
+export const CUSTOM_INSTRUCTIONS_LIMIT = 1500;
 export const FOLDER_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
 export const FOLDER_ICONS = ['folder', 'book', 'code', 'briefcase', 'star', 'heart'] as const;
 export type ReplyFeedback = 'up' | 'down';
@@ -80,6 +81,7 @@ export interface SavedConversation extends ConversationSummary {
 export interface Preferences extends AppearancePreferences {
   responseMode: 'standard' | 'playful';
   provider: SaveProvider;
+  customInstructions: string;
 }
 
 export interface WorkspaceProviderState {
@@ -94,6 +96,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   conversations: ConversationSummary[];
   folders?: ChatFolder[];
   conversationTools?: true;
+  customInstructionsSupported?: true;
   conversationSearch?: true;
   regenerateReply?: true;
   adminDashboard?: true;
