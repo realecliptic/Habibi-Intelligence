@@ -241,9 +241,10 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 }
 .topbar-left, .topbar-actions { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .breadcrumbs { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--muted); font-size: 12px; }
+.breadcrumbs > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .breadcrumbs strong { overflow: hidden; color: var(--text); font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-slash { color: var(--line-strong); }
-.topbar-actions { gap: 11px; }
+.topbar-actions { flex-shrink: 0; gap: 11px; }
 .topbar-divider { width: 1px; height: 20px; margin: 0 3px; background: var(--line); }
 .live-clock { display: inline-flex; align-items: center; gap: 6px; padding: 0 3px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .025em; white-space: nowrap; }
 .live-clock svg { color: var(--faint); }
@@ -274,6 +275,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .model-trigger:hover, .model-trigger.is-open { background: var(--accent-wash); border-color: var(--line-strong); }
 .model-trigger > svg { color: var(--muted); }
 .model-trigger.is-open > svg { transform: rotate(180deg); }
+.model-name { white-space: nowrap; }
 .model-online-dot { flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .provider-mark {
   display: block;

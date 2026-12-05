@@ -39,7 +39,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Gemma 4 on Cloudflare Workers AI | Completed | Deployed on Workers Free. Verified a real response in Safari, persistence after refresh, and recorded token usage. The production Worker uses an AI binding and a signed relay. |
 | Gemini API | Deferred | Gemma 4 is the first integration to meet the free usage requirement. Gemini remains a separate planned model. |
 | OpenAI / ChatGPT integration | Planned | Follows the first provider integration. |
-| Chat and Settings polish | In Progress | The local update fixes clipped history, scroll following, in-chat preparation and composer Stop. It adds a revised provider picker, purple Settings panels and language-aware code highlighting. Desktop and phone-width fixture tests passed. |
+| Chat and Settings polish | In Progress | The polish release is live. The owner confirmed scrolling, Stop, syntax colours, history after signing out and back in, private chats and refresh. The local follow-up keeps the provider label on one line. |
 | UX, administration, Claude and launch review | Planned | See the original Stage 3 milestones. |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
