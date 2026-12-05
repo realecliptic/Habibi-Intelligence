@@ -347,12 +347,14 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   function savePreference(changes: Partial<Preferences>) {
-    if (mode !== 'ready') return;
+    const owner = account?.profile.id;
+    if (mode !== 'ready' || !owner) return;
     preferenceQueue.current = preferenceQueue.current.then(async () => {
+      if (accountId !== owner) return;
       try {
         await workspaceRequest('/preferences', 'PATCH', changes);
       } catch (error) {
-        handleError(error);
+        if (accountId === owner) handleError(error);
       }
     });
   }

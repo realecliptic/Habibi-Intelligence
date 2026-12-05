@@ -1,5 +1,6 @@
 import { Check, ChevronDown, MessageSquareText } from 'lucide-react';
 import type { ResponseMode } from '../design';
+import { useCopy } from '../workspace-language';
 
 type ResponseModePickerProps = {
   mode: ResponseMode;
@@ -15,6 +16,7 @@ const modes: { value: ResponseMode; label: string; description: string }[] = [
 ];
 
 export function ResponseModePicker({ mode, open, onToggle, onClose, onSelect }: ResponseModePickerProps) {
+  const t = useCopy();
   const selected = modes.find((item) => item.value === mode)!;
 
   return (
@@ -24,17 +26,17 @@ export function ResponseModePicker({ mode, open, onToggle, onClose, onSelect }: 
         onClick={onToggle}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Response tone: ${selected.label}`}
-        title="Choose response tone"
+        aria-label={`${t('Response tone')}: ${t(selected.label)}`}
+        title={t('Choose response tone')}
       >
         <MessageSquareText size={15} strokeWidth={1.8} />
-        <span>{selected.label}</span>
+        <span>{t(selected.label)}</span>
         <ChevronDown size={14} />
       </button>
       {open && <>
-        <button className="popup-dismiss" aria-label="Close response tone menu" onClick={onClose} />
-        <div className="mode-menu" role="menu" aria-label="Choose response tone">
-          <div className="menu-eyebrow"><span>Response tone</span></div>
+        <button className="popup-dismiss" aria-label={t('Close response tone menu')} onClick={onClose} />
+        <div className="mode-menu" role="menu" aria-label={t('Choose response tone')}>
+          <div className="menu-eyebrow"><span>{t('Response tone')}</span></div>
           {modes.map((item) => (
             <button
               key={item.value}
@@ -43,11 +45,11 @@ export function ResponseModePicker({ mode, open, onToggle, onClose, onSelect }: 
               className="mode-option"
               onClick={() => onSelect(item.value)}
             >
-              <span className="mode-option-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
+              <span className="mode-option-copy"><strong>{t(item.label)}</strong><small>{t(item.description)}</small></span>
               {mode === item.value && <Check size={15} className="selected-check" />}
             </button>
           ))}
-          <div className="menu-foot"><MessageSquareText size={14} /><span>Applies when a provider is connected</span></div>
+          <div className="menu-foot"><MessageSquareText size={14} /><span>{t('Applies when a provider is connected')}</span></div>
         </div>
       </>}
     </div>

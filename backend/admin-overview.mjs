@@ -1,9 +1,25 @@
 import { adapters } from './provider-contract.ts';
-import { periods } from './usage.mjs';
+import { ADMIN_ANALYTICS_DAYS } from '../src/workspace-contract.ts';
+import { periods, providerDailyAllowance } from './usage.mjs';
 import { providerModels } from './provider-models.mjs';
 
 export async function adminOverview(db) {
   const { day, month, iso } = periods();
+  const start = new Date(day);
+  start.setUTCDate(start.getUTCDate() - ADMIN_ANALYTICS_DAYS + 1);
+  // Select only aggregated usage fields. Conversation and identity tables are never joined here.
+  const activity = db.prepare(`
+    SELECT substr(u.timestamp, 1, 10) AS day, u.provider, u.model,
+      count(CASE WHEN u.status = 'success' THEN 1 END) AS succeeded,
+      count(CASE WHEN u.status = 'error' THEN 1 END) AS unsuccessful,
+      count(CASE WHEN u.status = 'reserved' THEN 1 END) AS unfinalised,
+      count(CASE WHEN u.status = 'disabled' THEN 1 END) AS unavailable,
+      count(CASE WHEN u.tokens_known = 1 THEN 1 END) AS metered,
+      sum(CASE WHEN u.tokens_known = 1 THEN u.tokens END) AS tokens
+    FROM provider_limits p JOIN usage u ON u.provider = p.provider
+      AND u.timestamp >= ? AND u.timestamp <= ?
+    GROUP BY day, u.provider, u.model ORDER BY day, u.provider, u.model
+  `).all(start.toISOString(), iso);
   const accounts = db.prepare(`
     SELECT (SELECT count(*) FROM google_accounts) AS registered,
       count(CASE WHEN status = 'approved' THEN 1 END) AS approved,
@@ -11,7 +27,7 @@ export async function adminOverview(db) {
     FROM google_allowlist
   `).get();
   const summaries = db.prepare(`
-    SELECT p.provider, p.paused,
+    SELECT p.provider, p.paused, p.globalMonthly AS sharedMonthlyLimit,
       count(CASE WHEN u.timestamp >= $day THEN 1 END) AS requestsToday,
       count(u.id) AS requestsThisMonth,
       count(CASE WHEN u.status = 'error' THEN 1 END) AS errorsThisMonth,
@@ -26,7 +42,8 @@ export async function adminOverview(db) {
   `);
   const rows = summaries.map(({ paused, ...summary }) => {
     const adapter = adapters.get(summary.provider);
-    return { ...summary, configured: Boolean(adapter), state: !adapter ? 'planned' : paused ? 'paused' : 'available',
+    return { ...summary, sharedDailyLimit: providerDailyAllowance(summary.provider),
+      configured: Boolean(adapter), state: !adapter ? 'planned' : paused ? 'paused' : 'available',
       lastResult: lastResult.get(summary.provider) ?? null };
   }).sort((a, b) => Number(b.configured) - Number(a.configured));
   const providers = await Promise.all(rows.map(async ({ configured: _configured, ...row }) => {
@@ -37,5 +54,5 @@ export async function adminOverview(db) {
       return { ...row, models: null, selectedModel: null };
     }
   }));
-  return { checkedAt: iso, accounts, providers };
+  return { checkedAt: iso, accounts, providers, activity };
 }

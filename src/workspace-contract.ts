@@ -7,8 +7,23 @@ export const GENERATION_LEASE_AGE = 65_000;
 export const GENERATION_CONTENT_TYPE = 'application/x-ndjson';
 export const PROVIDER_CHECK_PATH = '/admin/providers/check';
 export const PROVIDER_CHECK_TIMEOUT = 15_000;
+export const ADMIN_ANALYTICS_DAYS = 28;
 export const SAVE_PROVIDERS = ['Gemma', 'Gemini', 'ChatGPT'] as const;
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
+export const THEME_MODES = ['light', 'dark', 'system'] as const;
+export const ACCENT_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
+export const WORKSPACE_LANGUAGES = ['en', 'pl'] as const;
+export const CHAT_TEXT_SIZES = ['standard', 'large'] as const;
+export type WorkspaceLanguageCode = typeof WORKSPACE_LANGUAGES[number];
+
+export interface AppearancePreferences {
+  theme: typeof THEME_MODES[number];
+  accentColor: typeof ACCENT_COLORS[number];
+  language: WorkspaceLanguageCode;
+  chatTextSize: typeof CHAT_TEXT_SIZES[number];
+  reduceMotion: boolean;
+  highContrast: boolean;
+}
 
 export interface ConversationSummary {
   id: string;
@@ -39,8 +54,7 @@ export interface SavedConversation extends ConversationSummary {
   messages: SavedMessage[];
 }
 
-export interface Preferences {
-  theme: 'light' | 'dark' | 'system';
+export interface Preferences extends AppearancePreferences {
   responseMode: 'standard' | 'playful';
   provider: SaveProvider;
 }
@@ -80,6 +94,8 @@ export interface AdminProviderSummary {
   requestsThisMonth: number;
   errorsThisMonth: number;
   tokensThisMonth: number | null;
+  sharedDailyLimit?: number | null;
+  sharedMonthlyLimit?: number;
   lastResult: { timestamp: string; status: 'success' | 'error' } | null;
 }
 
@@ -87,6 +103,22 @@ export interface AdminOverview {
   checkedAt: string;
   accounts: { registered: number; approved: number; suspended: number };
   providers: AdminProviderSummary[];
+  activity?: AdminActivityRow[];
+}
+
+export interface AdminActivityTotals {
+  succeeded: number;
+  unsuccessful: number;
+  unfinalised: number;
+  unavailable: number;
+  metered: number;
+  tokens: number | null;
+}
+
+export interface AdminActivityRow extends AdminActivityTotals {
+  day: string;
+  provider: SaveProvider;
+  model: string | null;
 }
 
 export interface UsageRow {

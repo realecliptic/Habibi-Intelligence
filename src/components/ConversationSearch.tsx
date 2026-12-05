@@ -1,3 +1,4 @@
+import { useCopy } from '../workspace-language';
 import { ArrowUpRight, Clock3, MessageSquare, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -15,6 +16,7 @@ type ConversationSearchProps = {
 };
 
 export function ConversationSearch({ recent, onClose, onOpen }: ConversationSearchProps) {
+  const t = useCopy();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('');
@@ -91,12 +93,12 @@ export function ConversationSearch({ recent, onClose, onOpen }: ConversationSear
       onClick={(event) => { if (!opening && event.target === event.currentTarget) onClose(); }}>
       <div className="search-panel">
         <header className="search-header">
-          <h2 id="search-title">Search conversations</h2>
-          <button type="button" className="icon-button subtle" aria-label="Close search" onClick={onClose} disabled={opening}><X size={19} /></button>
+          <h2 id="search-title">{t('Search conversations')}</h2>
+          <button type="button" className="icon-button subtle" aria-label={t('Close search')} onClick={onClose} disabled={opening}><X size={19} /></button>
         </header>
         <form className="search-form" onSubmit={submit}>
           <Search size={19} aria-hidden="true" />
-          <input type="search" ref={input} aria-label="Search titles and messages" placeholder="Search titles and messages"
+          <input type="search" ref={input} aria-label={t('Search titles and messages')} placeholder={t('Search titles and messages')}
             autoComplete="off" maxLength={SEARCH_QUERY_LIMIT} value={value} readOnly={opening}
             onKeyDown={(event) => {
               if (event.key !== 'ArrowDown' || !hits.length || opening) return;
@@ -109,12 +111,12 @@ export function ConversationSearch({ recent, onClose, onOpen }: ConversationSear
         <div className="search-results">
           {openError && <p className="search-feedback" role="alert">{openError}</p>}
           {error && <div className="search-feedback" role="status">{error}{' '}
-            <button type="button" className="workspace-action" onClick={() => { setState(undefined); setRetry((n) => n + 1); }}>Retry</button>
+            <button type="button" className="workspace-action" onClick={() => { setState(undefined); setRetry((n) => n + 1); }}>{t('Retry')}</button>
           </div>}
-          {searching && !current && <p className="search-feedback" role="status">Searching your saved conversations…</p>}
+          {searching && !current && <p className="search-feedback" role="status">{t('Searching your saved conversations…')}</p>}
           {query && !searching && <p className="search-feedback" role="status">Enter at least {SEARCH_MIN_LENGTH} characters.</p>}
-          {result?.hits.length === 0 && <p className="search-feedback" role="status">No saved conversations match your search.</p>}
-          {!query && <p className="search-feedback">{recent.length ? 'Recent conversations' : 'No saved conversations yet.'}</p>}
+          {result?.hits.length === 0 && <p className="search-feedback" role="status">{t('No saved conversations match your search.')}</p>}
+          {!query && <p className="search-feedback">{t(recent.length ? 'Recent conversations' : 'No saved conversations yet.')}</p>}
           {hits.length > 0 && (
             <ul className="search-list">
               {hits.map((hit) => (
@@ -133,7 +135,7 @@ export function ConversationSearch({ recent, onClose, onOpen }: ConversationSear
             </ul>
           )}
           {result?.hasMore && <p className="search-feedback">Showing the first {result.hits.length} matches. Refine your search to narrow the results.</p>}
-          {opening && <p className="search-feedback" role="status">Opening conversation…</p>}
+          {opening && <p className="search-feedback" role="status">{t('Opening conversation…')}</p>}
         </div>
       </div>
     </dialog>

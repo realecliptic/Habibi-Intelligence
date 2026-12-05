@@ -5,7 +5,6 @@ export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.jpg' }
 import type { SaveProvider } from './workspace-contract';
 
 export type Model = SaveProvider | 'Claude';
-export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResponseMode = 'standard' | 'playful';
 export type View = 'chat' | 'settings';
 export type Message = { id?: string; role: 'user' | 'assistant'; text: string; code?: string; timestamp?: string; finishReason?: 'length' | null };

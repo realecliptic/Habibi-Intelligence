@@ -1,3 +1,4 @@
+import { useCopy } from '../workspace-language';
 import { ArrowDown, Copy, MoreHorizontal, RotateCcw } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
@@ -24,6 +25,7 @@ type ConversationViewProps = {
 };
 
 export function ConversationView({ conversation, searchHit, messages, composer, responsePreview, copied, copyMessage, onConversationOptions, saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue }: ConversationViewProps) {
+  const t = useCopy();
   const scrollRef = useRef<HTMLDivElement>(null);
   const matchRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
@@ -70,19 +72,19 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   }
 
   return (
-    <section className="conversation-view" aria-label="Conversation">
+    <section className="conversation-view" aria-label={t('Conversation')}>
       <div className="conversation-scroll" ref={scrollRef} tabIndex={0} onScroll={updateScroll}>
         <div className="conversation-content" ref={contentRef}>
           {conversation && (
             <div className="conversation-title" ref={titleRef}
                 tabIndex={searchHit && !searchHit.messageId ? -1 : undefined}>
-              {!saved && <span className="preview-label">Preview</span>}
+              {!saved && <span className="preview-label">{t('Preview')}</span>}
               <h1>{conversation}</h1>
-              {actions ?? <button className="icon-button subtle conversation-options" aria-label="Conversation options" title="Conversation options" onClick={onConversationOptions}><MoreHorizontal size={18} /></button>}
+              {actions ?? <button className="icon-button subtle conversation-options" aria-label={t('Conversation options')} title={t('Conversation options')} onClick={onConversationOptions}><MoreHorizontal size={18} /></button>}
             </div>
           )}
           <div className="messages">
-            {saved && messages.length === 0 && <p className="empty-conversation">Save your first message to this conversation.</p>}
+            {saved && messages.length === 0 && <p className="empty-conversation">{t('Save your first message to this conversation.')}</p>}
             {messages.map((message, index) => (
               <article className={`message message-${message.role}`} key={message.id ?? index}
                 ref={searchHit?.messageId && searchHit.messageId === message.id ? matchRef : undefined}
@@ -91,7 +93,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
                 <div className="message-body">
                   <div className="message-label">
-                    {message.role === 'user' ? 'You' : 'Habibi Intelligence'}
+                    {message.role === 'user' ? t('You') : 'Habibi Intelligence'}
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
                   {message.role === 'assistant' ? (
@@ -100,16 +102,16 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     </Suspense>
                   ) : <p>{message.text}</p>}
                   {message.finishReason === 'length' && <div className="reply-limit">
-                    <span>Gemma reached the reply limit.</span>
+                    <span>{t('Gemma reached the reply limit.')}</span>
                     {onContinue && index === messages.length - 1 &&
-                      <button type="button" className="workspace-action" onClick={onContinue}>Continue reply</button>}
+                      <button type="button" className="workspace-action" onClick={onContinue}>{t('Continue reply')}</button>}
                   </div>}
                   {message.role === 'assistant' && (
                     <div className="message-tools">
-                      <button onClick={() => copyMessage(message.code ?? message.text)}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
+                      <button onClick={() => copyMessage(message.code ?? message.text)}><Copy size={14} />{t(copied ? 'Copied' : 'Copy')}</button>
                       {onRegenerate && index === messages.length - 1 &&
-                        <button type="button" onClick={onRegenerate}><RotateCcw size={14} />Regenerate reply</button>}
-                      {!saved && <span className="sample-caption">Sample preview</span>}
+                        <button type="button" onClick={onRegenerate}><RotateCcw size={14} />{t('Regenerate reply')}</button>}
+                      {!saved && <span className="sample-caption">{t('Sample preview')}</span>}
                     </div>
                   )}
                 </div>
@@ -125,30 +127,31 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 </div>
               </article>
             )}
-            {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>Try reply again</button>}
+            {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>{t('Try reply again')}</button>}
             {responsePreview === 'loading' && <PreparingResponse preview />}
             {responsePreview === 'error' && (
               <p className="response-status response-error" role="alert">
-                A response could not be generated. This is an example of an error.
+                {t('A response could not be generated. This is an example of an error.')}
               </p>
             )}
           </div>
         </div>
       </div>
       <div className="conversation-composer-wrap">
-        {showLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}><ArrowDown size={15} /> Jump to latest</button>}
+        {showLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}><ArrowDown size={15} /> {t('Jump to latest')}</button>}
         {composer}
-        <div className="disclaimer">{workspaceStatus ?? 'Sample preview. Messages stay here until you refresh.'}</div>
+        <div className="disclaimer">{workspaceStatus ?? t('Sample preview. Messages stay here until you refresh.')}</div>
       </div>
     </section>
   );
 }
 
 function PreparingResponse({ preview = false }: { preview?: boolean }) {
+  const t = useCopy();
   return (
     <div className="response-status" role="status">
       <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>Preparing a response…{preview ? ' (preview)' : ''}</span>
+      <span>{t('Preparing a response…')}{preview ? t(' (preview)') : ''}</span>
     </div>
   );
 }

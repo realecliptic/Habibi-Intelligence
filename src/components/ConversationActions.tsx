@@ -1,3 +1,4 @@
+import { useCopy } from '../workspace-language';
 import { useEffect, useState } from 'react';
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function ConversationActions({ title, busy, rename, remove }: Props) {
+  const t = useCopy();
   const [mode, setMode] = useState<'closed' | 'actions' | 'rename' | 'delete'>('closed');
   const [nextTitle, setNextTitle] = useState(title);
 
@@ -23,11 +25,11 @@ export function ConversationActions({ title, busy, rename, remove }: Props) {
   return (
     <div className="saved-chat-actions">
       <button className="workspace-action" type="button" disabled={busy} aria-expanded={mode !== 'closed'}
-        onClick={() => setMode(mode === 'closed' ? 'actions' : 'closed')}>Manage</button>
+        onClick={() => setMode(mode === 'closed' ? 'actions' : 'closed')}>{t('Manage')}</button>
       {mode === 'actions' && (
         <div className="saved-chat-panel">
-          <button className="workspace-action" onClick={() => { setNextTitle(title); setMode('rename'); }}>Rename</button>
-          <button className="workspace-action danger-action" onClick={() => setMode('delete')}>Delete conversation</button>
+          <button className="workspace-action" onClick={() => { setNextTitle(title); setMode('rename'); }}>{t('Rename')}</button>
+          <button className="workspace-action danger-action" onClick={() => setMode('delete')}>{t('Delete conversation')}</button>
         </div>
       )}
       {mode === 'rename' && (
@@ -35,18 +37,18 @@ export function ConversationActions({ title, busy, rename, remove }: Props) {
           event.preventDefault();
           if (nextTitle.trim() && await rename(nextTitle.trim())) setMode('closed');
         }}>
-          <label>Conversation name<input autoFocus required maxLength={100} value={nextTitle}
+          <label>{t('Conversation name')}<input autoFocus required maxLength={100} value={nextTitle}
             onChange={(event) => setNextTitle(event.target.value)} /></label>
-          <button className="workspace-action" type="submit" disabled={busy || !nextTitle.trim()}>Save name</button>
-          <button className="workspace-action" type="button" onClick={() => setMode('closed')}>Cancel</button>
+          <button className="workspace-action" type="submit" disabled={busy || !nextTitle.trim()}>{t('Save name')}</button>
+          <button className="workspace-action" type="button" onClick={() => setMode('closed')}>{t('Cancel')}</button>
         </form>
       )}
       {mode === 'delete' && (
         <div className="saved-chat-panel">
-          <p>Delete this conversation and its messages?</p>
+          <p>{t('Delete this conversation and its messages?')}</p>
           <button className="workspace-action danger-action" disabled={busy}
-            onClick={async () => { if (await remove()) setMode('closed'); }}>Delete</button>
-          <button className="workspace-action" onClick={() => setMode('closed')}>Cancel</button>
+            onClick={async () => { if (await remove()) setMode('closed'); }}>{t('Delete')}</button>
+          <button className="workspace-action" onClick={() => setMode('closed')}>{t('Cancel')}</button>
         </div>
       )}
     </div>

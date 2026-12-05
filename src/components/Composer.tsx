@@ -1,3 +1,4 @@
+import { useCopy } from '../workspace-language';
 import { ArrowUp, Plus, Square } from 'lucide-react';
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 
@@ -15,6 +16,7 @@ type ComposerProps = {
 };
 
 export function Composer({ input, loading, onStop, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
+  const t = useCopy();
   useLayoutEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -32,21 +34,21 @@ export function Composer({ input, loading, onStop, readOnly, setInput, submit, o
         value={input}
         onChange={(event) => setInput(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Ask anything..."
-        aria-label="Message Habibi Intelligence"
+        placeholder={t('Ask anything...')}
+        aria-label={t('Message Habibi Intelligence')}
       />
       <div className="composer-bottom">
-        <button type="button" className="attach-button" onClick={() => window.dispatchEvent(new CustomEvent('hi-notice', { detail: 'Attachments will be available in a later stage.' }))}>
-          <Plus size={16} /><span>Attach</span>
+        <button type="button" className="attach-button" onClick={() => window.dispatchEvent(new CustomEvent('hi-notice', { detail: t('Attachments will be available in a later stage.') }))}>
+          <Plus size={16} /><span>{t('Attach')}</span>
         </button>
-        <div className="composer-hint">Shift + Enter for a new line</div>
+        <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
         <button
           className={`send-button${onStop ? ' is-stopping' : ''}`}
           type={onStop ? 'button' : 'submit'}
           onClick={onStop}
           disabled={!onStop && (loading || !input.trim())}
-          aria-label={onStop ? 'Stop reply' : loading ? 'Please wait' : actionLabel}
-          title={onStop ? 'Stop reply' : actionLabel}
+          aria-label={onStop ? t('Stop reply') : loading ? t('Please wait') : actionLabel}
+          title={onStop ? t('Stop reply') : actionLabel}
         >
           {onStop ? <Square size={14} fill="currentColor" strokeWidth={0} /> : <ArrowUp size={17} />}
         </button>

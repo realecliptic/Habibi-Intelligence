@@ -197,6 +197,8 @@ input:focus-visible, a:focus-visible {
   line-height: 1.5;
 }
 .legal-links a { color: #e3c6fb; text-underline-offset: 3px; }
+.login-help { margin: 12px 0 0; font-size: 13px; }
+.login-help a { color: #e3c6fb; text-underline-offset: 3px; }
 @media (max-width: 680px) {
   main { grid-template-columns: minmax(0, 1fr); min-height: auto; max-width: 460px; border-radius: 22px; }
   .artwork { min-height: clamp(170px, 44vw, 235px); border-inline-end: 0; border-bottom: 1px solid #e3caff29; }

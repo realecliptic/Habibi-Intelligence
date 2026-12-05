@@ -63,7 +63,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li>Google and Cloudflare may use cookies for sign-in and security. See <a href="https://policies.google.com/technologies/cookies">Google’s cookie guidance</a> and <a href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">Cloudflare’s cookie documentation</a>.</li>
     </ul>
     <h2>Browser storage</h2>
-    <p>Browser storage remembers the current tab’s unsent draft and open conversation, and saves the weather widget’s location and temperature unit on this device. Clearing site data removes those browser copies. Appearance, response tone and selected model are saved to your account along with your conversations.</p>
+    <p>Browser storage remembers the current tab’s unsent draft and open conversation, and saves the weather widget’s location and temperature unit on this device. Guest personalization preferences stay in the current tab. Clearing site data removes those browser copies. For signed-in users, appearance, language, accessibility, response tone and selected model are saved to the workspace account.</p>
     <p>See the <a href="/privacy">Privacy Policy</a> for more information. Questions about cookies can go to ${contact}.</p>
   `,
 };
@@ -79,19 +79,63 @@ export function renderLegalPage({ id, title }: LegalLink) {
 }
 
 export function renderHelpPage() {
-  return renderArticle('Workspace help', `
-    <h2>Sign in to Tech Kidz</h2>
-    <p>Use the Google Account approved by your workspace administrator. Guest PIN access opens a temporary space. Guest drafts and messages clear when you refresh or close the tab.</p>
-    <h2>Find and manage chats</h2>
-    <p>Use New conversation to start a chat, or Search conversations to look through your saved chats. Open the options beside a chat title to rename or delete it. Your Google account syncs saved chats across devices.</p>
-    <h2>Try a reply again</h2>
-    <p>Use Stop while a reply is being generated. Use Regenerate reply on your latest Gemma answer to try a replacement. If the replacement stops or fails, your previous reply stays saved. The Usage section in Settings shows your request totals.</p>
-    <h2>Get help</h2>
-    <p>If the workspace is unavailable, try again shortly. For sign-in or access issues, ask your workspace administrator. For privacy and data requests, see the <a href="/privacy">Privacy Policy</a>.</p>
-    <p><a href="/workspace">Return to the workspace</a></p>`);
+  const topics = [
+    ['access', 'Sign-in and guest access'],
+    ['chats', 'Chats and Gemma 4'],
+    ['troubleshooting', 'Fix a problem'],
+    ['security', 'Account security'],
+    ['data', 'Privacy and your data'],
+    ['support', 'Contact and support'],
+  ];
+  return renderArticle('Help centre', `
+    <p class="help-intro">Find your way around Tech Kidz, get unstuck, or learn how to manage your Habibi Intelligence account.</p>
+    <nav class="help-topics" aria-label="Help topics">
+      ${topics.map(([id, title]) => `<a href="#${id}">${title}</a>`).join('')}
+    </nav>
+    <section id="access" class="help-section">
+      <h2>Sign-in and guest access</h2>
+      <ol>
+        <li>Ask your workspace administrator to approve the Google Account you want to use.</li>
+        <li>Open <a href="/login">Sign in</a> and choose <strong>Sign in with Google</strong>. Select the account your administrator approved.</li>
+        <li>If you enabled Advanced Account Security, enter the current code from your authenticator app.</li>
+      </ol>
+      <p>If your administrator gave you a guest PIN, enter it under <strong>Guest PIN</strong> and choose <strong>Open guest workspace</strong>. Guest access includes sample conversations. Guest messages clear when you refresh or close the tab. Live AI replies and synced history require an approved Google Account.</p>
+    </section>
+    <section id="chats" class="help-section">
+      <h2>Chats and Gemma 4</h2>
+      <ul>
+        <li><strong>Start a chat.</strong> Choose <strong>New conversation</strong>, select Gemma 4, and type a prompt. Press Enter to send or Shift + Enter for a new line.</li>
+        <li><strong>Manage a reply.</strong> Select the stop icon in the composer while a reply is being written, or use <strong>Regenerate reply</strong> to replace the latest completed answer. If regeneration stops or fails, the previous answer stays saved.</li>
+        <li><strong>Find or organise a chat.</strong> Search by title or message with <strong>Search conversations</strong>. Open the options menu on a saved chat to rename or delete it. Sign in with the same Google Account on another device to find your saved chats.</li>
+      </ul>
+      <p>Chat accepts text, including pasted code or excerpts. Gemma 4 can make mistakes, so check information you plan to rely on. Open <strong>Settings → Providers</strong> to see which other models are planned.</p>
+    </section>
+    <section id="troubleshooting" class="help-section">
+      <h2>Fix a problem</h2>
+      <details><summary>I see “Access unavailable”</summary><p>Return to sign-in and choose the exact Google Account your administrator approved. If you still see the message, ask the administrator to check your invitation or account status.</p></details>
+      <details><summary>The Google sign-in prompt didn’t open</summary><p>Use <strong>Restart sign-in</strong> if it appears, then try the button again. Check whether your browser blocked the Google prompt or popup.</p></details>
+      <details><summary>My authenticator code was rejected</summary><p>Use the current six-digit code for Habibi Intelligence. If it is about to change, wait for the next one. Check that your phone sets its date and time automatically. A saved recovery code can be used once.</p></details>
+      <details><summary>Gemma 4 stopped or won’t reply</summary><p>Check the message beside the composer. If you reached a limit, open <strong>Settings → Usage</strong> to see your totals. If the provider is paused or temporarily unavailable, try again later. If a reply reached its length limit, use the option to continue or ask for a shorter answer.</p></details>
+      <details><summary>My conversation is missing</summary><p>Check whether you signed in with the same Google Account and try searching by a phrase you remember. Guest messages are temporary. If saved chats are temporarily unavailable, choose <strong>Retry</strong> when it appears.</p></details>
+    </section>
+    <section id="security" class="help-section">
+      <h2>Account security</h2>
+      <p>In <strong>Settings → Security</strong>, choose <strong>Set up authenticator</strong>. Scan the QR code with your authenticator app, save the recovery codes somewhere private, and enter the six-digit code to finish. If setup asks for a more recent Google sign-in, start again in a fresh private browser window.</p>
+      <p>If you lose access to your authenticator, use a recovery code from the verification screen. In <strong>Settings → Account</strong>, review your active sessions and revoke any you no longer use. Sign out from the account menu on shared devices.</p>
+    </section>
+    <section id="data" class="help-section">
+      <h2>Privacy and your data</h2>
+      <p>Saved conversations belong to your workspace account. When you ask Gemma 4 for a reply, Cloudflare Workers AI processes your prompt and recent conversation context. <strong>Settings → Privacy</strong> includes account data export and deletion. See the <a href="/privacy">Privacy Policy</a> for storage and retention details and the <a href="/legal/cookies">Cookie Policy</a> for sign-in cookies and browser storage.</p>
+    </section>
+    <section id="support" class="help-section">
+      <h2>Contact and support</h2>
+      <p>For access or workspace problems, contact your Tech Kidz administrator. Include the error message, the time it happened, and the device and browser you used. Keep PINs, authenticator codes, and private conversation contents out of your report.</p>
+      <p>For questions about personal data, email ${contact}.</p>
+      <p><a href="/workspace">Open workspace</a> · <a href="#help-title">Back to top</a></p>
+    </section>`, undefined, true);
 }
 
-function renderArticle(title: string, content: string, id?: LegalLink['id']) {
+function renderArticle(title: string, content: string, id?: LegalLink['id'], help = false) {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -137,6 +181,19 @@ function renderArticle(title: string, content: string, id?: LegalLink['id']) {
       strong { color: var(--text); }
       code { padding: 2px 4px; border-radius: 4px; background: var(--code); font-size: .9em; }
       main a { overflow-wrap: anywhere; }
+      ${help ? `
+      .help-intro { margin: 14px 0 20px; }
+      .help-topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+      .help-topics a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--code); font-weight: 600; font-size: 14px; }
+      .help-section { margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--line); scroll-margin-block-start: 14px; }
+      .help-section h2 { margin-top: 8px; }
+      .help-section ol { padding-inline-start: 22px; }
+      .help-section details { border-bottom: 1px solid var(--line); }
+      .help-section details p { padding: 0 8px 12px 20px; }
+      .help-section summary { padding: 10px 4px; min-height: 44px; cursor: pointer; font-size: 15px; font-weight: 600; }
+      .help-section summary::marker { color: var(--accent); }
+      .help-section summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+      ` : ''}
     </style>
   </head>
   <body>
@@ -146,7 +203,7 @@ function renderArticle(title: string, content: string, id?: LegalLink['id']) {
         ${renderLegalLinks(id)}
       </header>
       <main>
-        <h1>${title}</h1>
+        <h1${help ? ' id="help-title"' : ''}>${title}</h1>
         ${content}
       </main>
     </div>

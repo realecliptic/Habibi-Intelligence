@@ -47,6 +47,9 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Provider model management | Completed | Selection governs generation, regeneration, checks and usage. Integration and browser tests cover two fixture models. Gemma 4 is the sole configured production model. |
 | Claude | Deferred | Displayed as Coming Soon. Private launch has no Claude credentials or active integration. |
 | Help and outage pages | Completed | Public help is live. The Worker serves a 503 page with a retry link when the Pi is unreachable. |
+| Expanded Help centre | In Progress | Public help covers sign-in, guest access, chats, troubleshooting, account security, privacy, and support. Linked from sign-in and the workspace. Rollout pending. |
+| Advanced admin analytics | In Progress | The dashboard charts aggregated daily outcomes, model activity, reportable tokens and shared limits. Date and provider filters and a daily CSV are available to administrators. Rollout pending. |
+| Personalization and appearance | In Progress | New workspaces default to dark. Settings includes curated accents, English and Polish for the main workspace controls, accessibility options, and What’s new. Account settings sync across devices. Rollout pending. |
 | Weather widget | In Progress | Open-Meteo supplies current conditions, forecasts, UV and CAMS air quality. Settings can change the default Grantham location and choose Celsius or Fahrenheit on the current device. Production rollout is pending. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |

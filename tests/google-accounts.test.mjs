@@ -108,7 +108,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   }
 
   await t.test('public landing, legal pages, secure popup headers and unauthorized quota checks', async () => {
-    for (const path of ['/', '/privacy', '/terms', '/legal/privacy', '/legal/terms', '/legal/cookies', '/login']) {
+    for (const path of ['/', '/privacy', '/terms', '/legal/privacy', '/legal/terms', '/legal/cookies', '/login', '/help']) {
       const page = await call(path);
       assert.equal(page.status, 200);
       assert.match(page.headers.get('Strict-Transport-Security'), /31536000/u);
@@ -118,6 +118,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal(loginPage.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
     assert.match(loginPage.headers.get('Content-Security-Policy'), /https:\/\/accounts\.google\.com\/gsi\/client/u);
     assert.match(await loginPage.text(), /google-login\.js/u);
+    const help = await call('/help');
+    assert.match(await help.text(), /Help centre[\s\S]+id="troubleshooting"[\s\S]+id="support"/u);
     assert.equal((await call('/access-denied')).status, 403);
     assert.equal((await call('/workspace')).headers.get('Location'), '/login');
     assert.equal((await call('/workspace', { headers: { Cookie: 'hi_session=old; __Host-hi-discord-session=legacy' } })).headers.get('Location'), '/login');
@@ -234,6 +236,12 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(api('/conversations/' + id, { session: other }), 404, 'conversation_not_found');
     await expect(api('/conversations/' + id, { session: other, headers: { 'X-HI-Account': member.account } }), 401);
     await expect(api('/preferences', { method: 'PATCH', body: { theme: 'light' }, session: member }), 200);
+    const personalization = { accentColor: 'teal', language: 'pl', chatTextSize: 'large', reduceMotion: true, highContrast: true };
+    await expect(api('/preferences', { method: 'PATCH', body: personalization, session: member }), 200);
+    for (const invalid of [{ accentColor: '#123456' }, { language: 'invalid' }, { chatTextSize: 42 }, { reduceMotion: 'false' }, { highContrast: null }]) {
+      await expect(api('/preferences', { method: 'PATCH', body: { theme: 'dark', ...invalid }, session: member }), 400, 'invalid_preference');
+    }
+    assert.deepEqual((await expect(api('', { session: member }), 200)).preferences, { theme: 'light', ...personalization });
     assert.deepEqual((await expect(api('', { session: other }), 200)).preferences, {});
     const exported = await expect(api('/account/export', { session: member }), 200);
     assert.equal(exported.account.email, 'member@gmail.com');

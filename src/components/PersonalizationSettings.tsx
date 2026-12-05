@@ -1,0 +1,100 @@
+import { ArrowRight, Check } from 'lucide-react';
+import { ACCENT_COLORS, CHAT_TEXT_SIZES, THEME_MODES, type AppearancePreferences, type WorkspaceLanguageCode } from '../workspace-contract';
+import { useCopy } from '../workspace-language';
+
+type Controls = {
+  value: AppearancePreferences;
+  onChange: (changes: Partial<AppearancePreferences>) => void;
+};
+
+const titles = { light: 'Light', dark: 'Dark', system: 'System' };
+const accentNames = { purple: 'Purple', blue: 'Blue', teal: 'Teal', rose: 'Rose', amber: 'Amber' };
+const languageNames: Record<WorkspaceLanguageCode, string> = { en: 'English', pl: 'Polski' };
+
+export function AppearanceOptions({ value, onChange }: Controls) {
+  const t = useCopy();
+  return <>
+    <div className="theme-choices" role="group" aria-label={t('Appearance preference')}>
+      {THEME_MODES.map((choice) => (
+        <button type="button" aria-pressed={value.theme === choice}
+          className={`theme-choice ${value.theme === choice ? 'chosen' : ''}`}
+          key={choice} onClick={() => onChange({ theme: choice })}>
+          <span className={`theme-preview ${choice}-preview`} aria-hidden="true">
+            <span className="preview-side" />
+            <span className="preview-main"><i /><i /></span>
+          </span>
+          <span className="theme-choice-label">{t(titles[choice])}</span>
+          {value.theme === choice && <Check size={15} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+    <div className="appearance-colours">
+      <h3 id="accent-colour-title">{t('Accent colour')}</h3>
+      <div className="accent-choices" role="group" aria-labelledby="accent-colour-title">
+        {ACCENT_COLORS.map((accentColor) => (
+          <button key={accentColor} type="button" className="accent-choice" aria-pressed={value.accentColor === accentColor}
+            onClick={() => onChange({ accentColor })}>
+            <span className="accent-swatch" data-swatch={accentColor} aria-hidden="true">
+              {value.accentColor === accentColor && <Check size={15} />}
+            </span>
+            <span>{t(accentNames[accentColor])}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  </>;
+}
+
+export function LanguageOptions({ value, onChange }: Controls) {
+  const t = useCopy();
+  return <>
+    <label className="language-picker" htmlFor="workspace-language">
+      {t('Workspace language')}
+      <select id="workspace-language" value={value.language}
+        onChange={(event) => onChange({ language: event.currentTarget.value as WorkspaceLanguageCode })}>
+        {(Object.entries(languageNames) as [WorkspaceLanguageCode, string][]).map(([code, title]) =>
+          <option key={code} value={code} lang={code}>{title}</option>)}
+      </select>
+    </label>
+    <p className="personalization-note">{t('Changes the main workspace and chat controls. Some advanced screens and public pages are in English.')}</p>
+  </>;
+}
+
+export function AccessibilityOptions({ value, onChange }: Controls) {
+  const t = useCopy();
+  const options = [
+    { name: 'Larger chat text', description: 'Increase the size of messages and the message input.',
+      checked: value.chatTextSize === CHAT_TEXT_SIZES[1], change: (checked: boolean) => onChange({ chatTextSize: checked ? 'large' : 'standard' }) },
+    { name: 'Reduce motion', description: 'Reduce animations and smooth scrolling.',
+      checked: value.reduceMotion, change: (checked: boolean) => onChange({ reduceMotion: checked }) },
+    { name: 'Higher contrast', description: 'Make text, borders and keyboard focus easier to see.',
+      checked: value.highContrast, change: (checked: boolean) => onChange({ highContrast: checked }) },
+  ];
+  return <>
+    <div className="accessibility-options" aria-label={t('Accessibility options')} role="group">
+      {options.map(({ name, description, checked, change }) => {
+        const id = 'accessibility-' + name.toLowerCase().replaceAll(' ', '-');
+        return <label className="accessibility-option" key={name} htmlFor={id}>
+          <span><strong id={id + '-name'}>{t(name)}</strong><small id={id + '-description'}>{t(description)}</small></span>
+          <input id={id} type="checkbox" checked={checked} aria-labelledby={id + '-name'} aria-describedby={id + '-description'}
+            onChange={(event) => change(event.currentTarget.checked)} />
+        </label>;
+      })}
+    </div>
+    <p className="personalization-note">{t('Your device’s accessibility preferences still apply.')}</p>
+  </>;
+}
+
+export function WhatsNew() {
+  const t = useCopy();
+  return <ul className="settings-updates">
+    <li><h3>{t('Personalization and accessibility')}</h3>
+      <p>{t('Dark is now the default. Choose an accent, switch the workspace language, or adjust text, motion and contrast.')}</p></li>
+    <li><h3>{t('Admin analytics and Help centre')}</h3>
+      <p>{t('Admins can review trends and export daily usage. The Help centre covers signing in, chats and common problems.')}</p>
+      <a href="/help">{t('Open Help centre')} <ArrowRight size={14} aria-hidden="true" /></a></li>
+    <li><h3>{t('A new public homepage')}</h3>
+      <p>{t('The homepage introduces the Tech Kidz workspace, available models and guest access.')}</p>
+      <a href="/">{t('View homepage')} <ArrowRight size={14} aria-hidden="true" /></a></li>
+  </ul>;
+}

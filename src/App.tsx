@@ -10,14 +10,16 @@ import {
   StatusToast,
   WelcomeView,
 } from './components';
-import { models, responsePreviews, type Message, type Model, type ResponseMode, type ThemePreference, type View } from './design';
+import { models, responsePreviews, type Message, type Model, type ResponseMode, type View } from './design';
 
 import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions } from './components/ConversationActions';
 import { WeatherWidget } from './components/WeatherWidget';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace } from './useWorkspace';
-import { MESSAGE_LIMIT, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
+import { MESSAGE_LIMIT, type AppearancePreferences, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
+import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
+import { copyFor, WorkspaceLanguage } from './workspace-language';
 
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
@@ -26,9 +28,11 @@ function formatTime(date: Date) {
 }
 
 export default function App() {
-  const [themePreference, setThemePreference] = useState<ThemePreference>('system');
+  const guest = /^\/guest\/?$/u.test(window.location.pathname);
+  const [appearance, setAppearance] = useState(() => guest ? getGuestAppearance() : defaultAppearance);
+  const t = copyFor(appearance.language);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const dark = themePreference === 'system' ? systemDark : themePreference === 'dark';
+  const dark = appearance.theme === 'system' ? systemDark : appearance.theme === 'dark';
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
@@ -46,7 +50,6 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
-  const guest = /^\/guest\/?$/u.test(window.location.pathname);
   const workspace = useWorkspace(setNotice, guest);
   const owner = workspace.account?.profile.id;
   useEffect(() => {
@@ -59,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     if (!preferences) return;
-    setThemePreference(preferences.theme ?? 'system');
+    setAppearance(resolveAppearance(preferences));
     setResponseMode(preferences.responseMode ?? 'standard');
     setSelectedModel(preferences.provider ?? 'Gemma');
   }, [preferences]);
@@ -85,15 +88,22 @@ export default function App() {
   }, [mobileOpen]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  }, [dark]);
+    const root = document.documentElement;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.accent = appearance.accentColor;
+    root.dataset.chatText = appearance.chatTextSize;
+    root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
+    root.toggleAttribute('data-high-contrast', appearance.highContrast);
+    root.lang = appearance.language;
+    if (guest) saveGuestAppearance(appearance);
+  }, [appearance, dark, guest]);
 
   useEffect(() => {
-    const appearance = window.matchMedia('(prefers-color-scheme: dark)');
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const updateAppearance = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    setSystemDark(appearance.matches);
-    appearance.addEventListener('change', updateAppearance);
-    return () => appearance.removeEventListener('change', updateAppearance);
+    setSystemDark(scheme.matches);
+    scheme.addEventListener('change', updateAppearance);
+    return () => scheme.removeEventListener('change', updateAppearance);
   }, []);
 
   useEffect(() => {
@@ -211,9 +221,9 @@ export default function App() {
     }
   }
 
-  function updateTheme(theme: ThemePreference) {
-    setThemePreference(theme);
-    workspace.savePreference({ theme });
+  function updateAppearance(changes: Partial<AppearancePreferences>) {
+    setAppearance((current) => ({ ...current, ...changes }));
+    workspace.savePreference(changes);
   }
 
   function chooseModel(model: Model) {
@@ -251,14 +261,14 @@ export default function App() {
   const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
   const displayedMessages = active?.messages.filter(({ id }) => id !== workspace.replyDraft?.replace).map((message) => ({
-    ...message, timestamp: new Date(message.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
+    ...message, timestamp: new Date(message.timestamp).toLocaleString(appearance.language === 'pl' ? 'pl-PL' : [], { dateStyle: 'short', timeStyle: 'short' }),
   })) ?? messages;
   const status = workspace.mode === 'guest' ? (
     <>Guest messages stay in this tab. <a href="/login">Sign in with Google</a> for saved chats and AI replies.</>
   ) : workspace.mode === 'unavailable' ? (
     <>Saved conversations are temporarily unavailable. <button className="workspace-action" onClick={workspace.retry}>Retry</button></>
-  ) : workspace.mode === 'loading' ? 'Checking your workspace…'
-    : canGenerate ? 'Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.'
+  ) : workspace.mode === 'loading' ? t('Checking your workspace…')
+    : canGenerate ? t('Gemma 4 runs on Cloudflare Workers AI. Replies can contain mistakes.')
     : paused.includes(displayedModel) ? 'This provider is paused. You can still save messages.'
       : 'This model is unavailable. You can still save messages.';
   const composer = (
@@ -272,7 +282,7 @@ export default function App() {
       onStop={workspace.replyDraft !== null ? workspace.stopReply : undefined}
       readOnly={workspace.busy}
       maxLength={MESSAGE_LIMIT}
-      actionLabel={workspace.mode === 'ready' && !canGenerate ? 'Save message' : 'Send message'}
+      actionLabel={t(workspace.mode === 'ready' && !canGenerate ? 'Save message' : 'Send message')}
     />
   );
 
@@ -280,7 +290,7 @@ export default function App() {
     <main className="session-expired"><h1>Your session has ended</h1>
       <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
   );
-  return (
+  const workspaceView = (
     <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <Sidebar
         view={view}
@@ -300,17 +310,17 @@ export default function App() {
         mobileCloseRef={mobileCloseRef}
         onSearch={workspace.account?.conversationSearch ? () => setSearchOpen(true) : undefined}
       />
-      {mobileOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
 
       <main className="main-panel" inert={mobileOpen}>
         <header className="topbar">
           <div className="topbar-left">
-            <button ref={mobileMenuRef} className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
+            <button ref={mobileMenuRef} className="icon-button mobile-menu" aria-label={t('Open navigation')} aria-expanded={mobileOpen} onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
               <Menu size={19} />
             </button>
             <div className="breadcrumbs">
-              <span>{guest ? 'Guest workspace' : view === 'settings' ? 'Workspace' : 'Conversations'}</span>
-              {view === 'settings' && <><span className="crumb-slash">/</span><strong>Settings</strong></>}
+              <span>{t(guest ? 'Guest workspace' : view === 'settings' ? 'Workspace' : 'Conversations')}</span>
+              {view === 'settings' && <><span className="crumb-slash">/</span><strong>{t('Settings')}</strong></>}
             </div>
           </div>
           <div className="topbar-actions">
@@ -321,7 +331,7 @@ export default function App() {
               onClose={() => setModeOpen(false)}
               onSelect={chooseResponseMode}
             />
-            <time className="live-clock" aria-label={`Local time ${currentTime}`} title="Local time">
+            <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
               <Clock3 size={14} aria-hidden="true" />
               <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
             </time>
@@ -342,20 +352,20 @@ export default function App() {
             <span className="topbar-divider" />
             <button
               className="icon-button theme-button"
-              aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`}
-              title={`Switch to ${dark ? 'light' : 'dark'} theme`}
-              onClick={() => updateTheme(dark ? 'light' : 'dark')}
+              aria-label={t(dark ? 'Switch to light theme' : 'Switch to dark theme')}
+              title={t(dark ? 'Switch to light theme' : 'Switch to dark theme')}
+              onClick={() => updateAppearance({ theme: dark ? 'light' : 'dark' })}
             >
               {dark ? <Sun size={17} /> : <Moon size={17} />}
             </button>
-            <a className="help-button" href="/help" target="_blank" rel="noopener" aria-label="Help (opens in a new tab)">
-              <CircleHelp size={16} /><span>Help</span>
+            <a className="help-button" href="/help" target="_blank" rel="noopener" aria-label={t('Help (opens in a new tab)')}>
+              <CircleHelp size={16} /><span>{t('Help')}</span>
             </a>
           </div>
         </header>
 
         {view === 'settings' ? (
-          <SettingsView themePreference={themePreference} setThemePreference={updateTheme} workspaceMode={workspace.mode} available={available}
+          <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
         ) : !active && messages.length === 0 ? (
@@ -395,4 +405,5 @@ export default function App() {
       />}
     </div>
   );
+  return <WorkspaceLanguage value={appearance.language}>{workspaceView}</WorkspaceLanguage>;
 }

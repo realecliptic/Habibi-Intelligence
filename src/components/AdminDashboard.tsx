@@ -5,6 +5,7 @@ import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 import { PROVIDER_CHECK_PATH, type AdminOverview, type AdminProviderSummary, type ProviderCheck,
   type SaveProvider, type WorkspaceProviderState } from '../workspace-contract';
 import { ProviderAvailability, ProviderMark } from './ModelPicker';
+import { AdminAnalytics } from './AdminAnalytics';
 
 const formatCount = new Intl.NumberFormat();
 const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
@@ -115,6 +116,7 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
         <div><dt><Users size={15} aria-hidden="true" /> Registered accounts</dt>
           <dd>{data.accounts.registered}</dd><dd className="admin-metric-detail">{data.accounts.approved} approved · {data.accounts.suspended} suspended</dd></div>
       </dl>
+      {data.activity && <AdminAnalytics rows={data.activity} checkedAt={data.checkedAt} providers={data.providers} />}
       <div className="admin-dashboard-toolbar admin-provider-heading">
         <div><h3>Providers</h3><p>Daily and monthly totals use UTC. {canCheckProviders && 'A connectivity check uses one AI request.'}</p></div>
         <button type="button" className="workspace-action" onClick={() => onSectionChange('usage')}>

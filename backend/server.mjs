@@ -6,7 +6,10 @@ import { pathToFileURL } from 'node:url';
 import { ACCOUNT_SECURITY, GOOGLE_CHALLENGE, GOOGLE_PENDING, GOOGLE_SESSION, IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract.ts';
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
-import { BODY_LIMIT, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT } from '../src/workspace-contract.ts';
+import {
+  ACCENT_COLORS, BODY_LIMIT, CHAT_TEXT_SIZES, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS,
+  SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT, THEME_MODES, WORKSPACE_LANGUAGES,
+} from '../src/workspace-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, searchConversations, transaction, WorkspaceError,
@@ -72,7 +75,11 @@ function message(value) {
 function preferences(value) {
   const result = {};
   for (const [key, setting] of Object.entries(value)) {
-    if (key === 'theme' && ['light', 'dark', 'system'].includes(setting)) result.theme = setting;
+    if (key === 'theme' && THEME_MODES.includes(setting)) result.theme = setting;
+    else if (key === 'accentColor' && ACCENT_COLORS.includes(setting)) result.accentColor = setting;
+    else if (key === 'language' && WORKSPACE_LANGUAGES.includes(setting)) result.language = setting;
+    else if (key === 'chatTextSize' && CHAT_TEXT_SIZES.includes(setting)) result.chatTextSize = setting;
+    else if ((key === 'reduceMotion' || key === 'highContrast') && typeof setting === 'boolean') result[key] = setting;
     else if (key === 'responseMode' && ['standard', 'playful'].includes(setting)) result.responseMode = setting;
     else if (key === 'provider') result.provider = provider(setting);
     else fail(400, 'invalid_preference');

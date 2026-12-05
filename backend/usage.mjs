@@ -4,6 +4,10 @@ import { count, transaction, WorkspaceError } from './storage.mjs';
 
 const GEMMA_DAILY_LIMIT = 100;
 
+export function providerDailyAllowance(provider) {
+  return provider === 'Gemma' ? GEMMA_DAILY_LIMIT : null;
+}
+
 export function periods() {
   const now = new Date();
   const iso = now.toISOString();
@@ -50,7 +54,7 @@ function recordDisabled(db, subject, provider) {
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider, globalDaily = provider === 'Gemma' ? GEMMA_DAILY_LIMIT : Infinity, owner = null) {
+export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);

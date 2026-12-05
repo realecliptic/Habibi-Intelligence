@@ -1,3 +1,4 @@
+import { useCopy } from '../workspace-language';
 import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { models, type Model, type ModelInfo } from '../design';
@@ -14,6 +15,7 @@ type ModelPickerProps = {
 };
 
 export function ModelPicker({ currentModel, selectedModel, available, paused, open, onToggle, onClose, onSelect }: ModelPickerProps) {
+  const t = useCopy();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -26,8 +28,8 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, op
 
   const online = models.filter(({ name }) => available.includes(name));
   const groups = [
-    { label: 'Available', items: online },
-    { label: 'Other providers', items: models.filter(({ name }) => !available.includes(name)) },
+    { label: t('Available'), items: online },
+    { label: t('Other providers'), items: models.filter(({ name }) => !available.includes(name)) },
   ];
 
   return (
@@ -36,12 +38,12 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, op
         aria-haspopup="menu" aria-controls={open ? menuId : undefined}>
         <ProviderMark model={currentModel} />
         <span className="model-name">{currentModel.label ?? selectedModel}</span>
-        {available.includes(currentModel.name) && <span className="model-online-dot" title="Available" />}
+        {available.includes(currentModel.name) && <span className="model-online-dot" title={t('Available')} />}
         <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open && <>
-        <button className="popup-dismiss" tabIndex={-1} aria-label="Close provider menu" onClick={onClose} />
-        <div className="model-menu" role="menu" aria-label="Choose a provider" id={menuId} ref={menu}
+        <button className="popup-dismiss" tabIndex={-1} aria-label={t('Close provider menu')} onClick={onClose} />
+        <div className="model-menu" role="menu" aria-label={t('Choose a provider')} id={menuId} ref={menu}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -79,8 +81,9 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, op
 }
 
 export function ProviderAvailability({ model, online, paused }: { model: ModelInfo; online: boolean; paused?: boolean }) {
+  const t = useCopy();
   return <span className={`availability provider-status${online ? ' online' : paused || model.name === 'Claude' ? ' soon' : ''}`}>
-    {online ? 'Available' : paused ? 'Paused' : model.status}
+    {t(online ? 'Available' : paused ? 'Paused' : model.status)}
   </span>;
 }
 

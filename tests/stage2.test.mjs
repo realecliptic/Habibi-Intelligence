@@ -133,7 +133,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const loginPage = await request('/login', 'GET');
   const helpPage = await request('/help', 'GET');
   assert.equal(helpPage.status, 200);
-  assert.match(await helpPage.text(), /Workspace help[\s\S]*Regenerate reply/u);
+  assert.match(await helpPage.text(), /Help centre[\s\S]*Regenerate reply/u);
   assert.match(await loginPage.text(), /Google Account/);
   const appPage = await request('/workspace', 'GET', memberSession);
   assert.equal(appPage.headers.get('Referrer-Policy'), 'same-origin');
@@ -327,6 +327,14 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.equal(gemmaSummary.selectedModel, alternateModel.id);
     assert.deepEqual([gemmaSummary.requestsToday, gemmaSummary.requestsThisMonth, gemmaSummary.errorsThisMonth,
       gemmaSummary.tokensThisMonth, gemmaSummary.lastResult.status], [3, 3, 1, 35, 'success']);
+    assert.equal(gemmaSummary.sharedDailyLimit, 100);
+    assert.ok(gemmaSummary.sharedMonthlyLimit >= gemmaSummary.sharedDailyLimit);
+    const gemmaActivity = dashboard.activity.filter(({ provider }) => provider === 'Gemma');
+    assert.equal(gemmaActivity.reduce((sum, row) => sum + row.succeeded, 0), 2);
+    assert.equal(gemmaActivity.reduce((sum, row) => sum + row.unsuccessful, 0), 1);
+    assert.equal(gemmaActivity.reduce((sum, row) => sum + (row.tokens ?? 0), 0), 35);
+    assert.equal(gemmaActivity.reduce((sum, row) => sum + row.metered, 0), 2);
+    assert.ok(gemmaActivity.every((row) => !Object.hasOwn(row, 'subject')));
     assert.doesNotMatch(JSON.stringify(dashboard), /Private workspace note|A streamed reply|member@gmail.com/u);
     const pause = (paused) => api('/admin/providers', 'PUT', adminSession, { provider: 'Gemma', paused });
     assert.deepEqual(await (await pause(true)).json(), { availableProviders: [], pausedProviders: ['Gemma'] });
@@ -342,6 +350,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     const pausedGemma = pausedDashboard.providers.find(({ provider }) => provider === 'Gemma');
     assert.equal(pausedGemma.state, 'paused');
     assert.equal(pausedGemma.requestsToday, 3);
+    assert.ok(pausedDashboard.activity.some(({ provider, unavailable }) => provider === 'Gemma' && unavailable > 0));
     assert.deepEqual((await (await api(gemmaPath, 'GET', memberSession)).json()).messages, [saved.messages[0], updatedReply]);
     assert.deepEqual(await (await pause(false)).json(), { availableProviders: ['Gemma'], pausedProviders: [] });
     db.prepare("UPDATE provider_limits SET daily = 3 WHERE provider = 'Gemma'").run();
