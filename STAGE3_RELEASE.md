@@ -17,6 +17,8 @@ Gemma 4 on Cloudflare Workers Free remains the only enabled AI model. The applic
 
 ## Live acceptance
 
+On 5 December 2026, the Pi and Worker rollout passed the public route, protected entry point and Google challenge checks. The signed live Gemma relay returned a complete response, and the owner confirmed the dashboard connection check on an iPhone. A post-release encrypted off-device backup was decrypted and restored as schema 7. Test fixtures covered permissions, account isolation, pause and resume, both model choices, connectivity failures and quota limits. The production dependency audit found no known advisories after updating the maths renderer dependency tree.
+
 1. On a desktop browser and an iPhone, sign in to the production site with an approved Google account. Verify that an unapproved account is denied and that the guest PIN opens a temporary workspace with no AI access.
 2. Send a test message to Gemma, refresh and reopen it via Search. Try Regenerate and Stop. Confirm the previous answer is retained when stopped. Confirm a second approved member can see only their own chats.
 3. As an administrator, open **Settings → Admin** and run **Check connection**. Check its outcome and the requests in **Settings → Usage**. Pause Gemma briefly and confirm the application no longer offers replies. Resume it after the check. Keep the provider settings and the five-person invite list unchanged otherwise.

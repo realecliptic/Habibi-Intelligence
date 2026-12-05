@@ -40,14 +40,15 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Gemini API | Deferred | The Gemini free tier has separate credentials and data-use terms. Gemma 4 remains the only enabled launch provider. |
 | OpenAI / ChatGPT integration | Deferred | No free API entitlement is configured for this workspace. OpenAI API billing is separate from ChatGPT. |
 | Chat and Settings polish | Completed | The owner confirmed scrolling, Stop, syntax colours, history after signing out and back in, private chats and refresh. The single-line provider label is live. |
-| Conversation search | In Progress | Owner-scoped title and message search opens the matching chat or message. Integration tests cover private results. The shortcut appears once the Raspberry Pi backend advertises search support. |
-| Regenerate reply | In Progress | The owner verified the local workflow. The original remains saved if generation stops or fails. A successful replacement is saved in the same position and uses the existing quota. Production rollout is pending. |
-| Administration dashboard | In Progress | The administrator can see workspace status, registered and approved accounts, usage totals, recent provider outcomes and error counts. Gemma can be paused and resumed. The dashboard links to existing access and quota controls and uses no chat data or AI requests. Production rollout is pending. |
-| Provider connectivity | In Progress | The owner verified the local admin check. It sends a fixed test prompt through the normal provider stream without using or creating a chat. Checks count toward existing quotas and are blocked while the provider is paused. Production verification is pending. |
-| Provider model management | In Progress | The admin can choose from configured adapter models. Generation, regeneration, connection checks and usage share the selection. Integration tests cover two fixture models. Gemma 4 is the only configured production model. |
+| Conversation search | Completed | Shipped on the Pi and Worker. Integration tests cover owner-scoped title and message matches. Production member acceptance is tracked separately. |
+| Regenerate reply | Completed | Shipped on the Pi and Worker. The owner verified locally that a replacement uses existing quota and preserves the previous answer on failure or Stop. Production member acceptance is tracked separately. |
+| Administration dashboard | Completed | Shipped on the Pi and Worker. It includes status, account totals, usage and provider pause and resume. The owner opened it on the live site. |
+| Provider connectivity | Completed | The owner confirmed Connected on iPhone in production. The check uses a fixed prompt and existing quota without using or creating a chat. |
+| Provider model management | Completed | Selection governs generation, regeneration, checks and usage. Integration and browser tests cover two fixture models. Gemma 4 is the sole configured production model. |
 | Claude | Deferred | Displayed as Coming Soon. Private launch has no Claude credentials or active integration. |
-| Help and outage pages | In Progress | Public workspace help is implemented and tested. The Worker serves an outage page when it cannot reach the Pi. |
-| Release verification | In Progress | See the [Stage 3 release and operations checklist](STAGE3_RELEASE.md). |
+| Help and outage pages | Completed | Public help is live. The Worker serves a 503 page with a retry link when the Pi is unreachable. |
+| Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
+| Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members and owner-confirmed privacy details are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
 
 See [Gemma 4 setup and testing](GEMMA_SETUP.md).
 
