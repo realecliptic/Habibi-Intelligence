@@ -4,6 +4,23 @@ import type { WorkspaceLanguageCode } from './workspace-contract';
 export const WorkspaceLanguage = createContext<WorkspaceLanguageCode>('en');
 
 const polish: Readonly<Record<string, string>> = {
+  'Read aloud': 'Czytaj na głos',
+  'Stop reading': 'Przerwij czytanie',
+  'Could not read this reply aloud. Check your sound and try again.': 'Nie udało się przeczytać odpowiedzi. Sprawdź dźwięk i spróbuj ponownie.',
+  'Dictate message': 'Podyktuj wiadomość',
+  'Stop dictation': 'Zakończ dyktowanie',
+  'Waiting for microphone…': 'Oczekiwanie na mikrofon…',
+  'Listening…': 'Słucham…',
+  'Finishing dictation…': 'Kończenie dyktowania…',
+  'Your draft has reached the message limit.': 'Szkic osiągnął limit długości wiadomości.',
+  'Microphone access was denied. Check your browser permissions or use keyboard dictation.': 'Odmówiono dostępu do mikrofonu. Sprawdź uprawnienia przeglądarki lub użyj dyktowania z klawiatury.',
+  'Voice dictation is unavailable. Check your device’s speech settings or use keyboard dictation.': 'Dyktowanie jest niedostępne. Sprawdź ustawienia mowy urządzenia lub użyj dyktowania z klawiatury.',
+  'No microphone is available. Check your audio input or use keyboard dictation.': 'Nie wykryto mikrofonu. Sprawdź wejście dźwięku lub użyj dyktowania z klawiatury.',
+  'No speech was detected. Try again.': 'Nie wykryto mowy. Spróbuj ponownie.',
+  'The browser’s speech service could not connect. Try again or use keyboard dictation.': 'Usługa rozpoznawania mowy nie mogła się połączyć. Spróbuj ponownie lub użyj dyktowania z klawiatury.',
+  'Your browser cannot dictate in this language. Try keyboard dictation.': 'Przeglądarka nie obsługuje dyktowania w tym języku. Spróbuj użyć dyktowania z klawiatury.',
+  'This browser does not support voice dictation. You can use your keyboard’s microphone instead.': 'Ta przeglądarka nie obsługuje dyktowania. Możesz użyć mikrofonu na klawiaturze.',
+  'Voice dictation could not start. Check microphone permissions or use keyboard dictation.': 'Nie udało się rozpocząć dyktowania. Sprawdź uprawnienia mikrofonu lub użyj dyktowania z klawiatury.',
   'Conversation summary': 'Podsumowanie rozmowy',
   'Close summary': 'Zamknij podsumowanie',
   'Loading summary…': 'Wczytywanie podsumowania…',

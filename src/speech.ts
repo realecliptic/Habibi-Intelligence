@@ -1,0 +1,59 @@
+import { useContext } from 'react';
+import { WorkspaceLanguage } from './workspace-language';
+
+export const speechActivity = new EventTarget();
+
+export function useSpeechLanguage() {
+  return useContext(WorkspaceLanguage) === 'pl' ? 'pl-PL' : 'en-GB';
+}
+
+interface RecognitionResult {
+  isFinal: boolean;
+  0?: { transcript: string };
+}
+
+export interface DictationRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<RecognitionResult> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+type RecognitionConstructor = new () => DictationRecognition;
+export function recognitionConstructor() {
+  const browser = window as Window & {
+    SpeechRecognition?: RecognitionConstructor;
+    webkitSpeechRecognition?: RecognitionConstructor;
+  };
+  return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+}
+
+const block = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, figcaption, tr, td, th, br';
+
+export function spokenText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if (!(node instanceof HTMLElement)) return '';
+  if (node.classList.contains('katex')) return node.querySelector('annotation')?.textContent ?? '';
+  if (node.hidden || node.getAttribute('aria-hidden') === 'true') return '';
+  const content = Array.from(node.childNodes, spokenText).join('');
+  return node.matches(block) ? content + '\n' : content;
+}
+
+export function speechParts(text: string, language: string): string[] {
+  const cleaned = text.replace(/\s+/gu, ' ').trim();
+  const sentences = typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(language, { granularity: 'sentence' }).segment(cleaned)
+    : [{ segment: cleaned }];
+  const parts: string[] = [];
+  for (const { segment } of sentences) {
+    // Short utterances avoid browsers stopping partway through long replies.
+    parts.push(...(segment.match(/.{1,220}(?:\s|$)|.{1,220}/gu) ?? []).map((part) => part.trim()).filter(Boolean));
+  }
+  return parts;
+}

@@ -1,6 +1,7 @@
 import { useCopy } from '../workspace-language';
-import { ArrowUp, Plus, Square } from 'lucide-react';
+import { ArrowUp, Mic, Plus, Square } from 'lucide-react';
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useDictation } from './useDictation';
 
 type ComposerProps = {
   input: string;
@@ -19,6 +20,9 @@ type ComposerProps = {
 
 export function Composer({ input, loading, onStop, onAttach, hasAttachment, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   const t = useCopy();
+  const dictation = useDictation(input, setInput, maxLength, loading || readOnly);
+  const recording = dictation.state !== 'idle';
+  const microphoneLabel = t(recording ? 'Stop dictation' : 'Dictate message');
   useLayoutEffect(() => {
     const element = inputRef.current;
     if (!element) return;
@@ -27,7 +31,10 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
   }, [input, inputRef]);
 
   return (
-    <form className="composer" onSubmit={submit}>
+    <form className="composer" onSubmit={(event) => {
+      if (recording) event.preventDefault();
+      else submit(event);
+    }}>
       <textarea
         ref={inputRef}
         rows={1}
@@ -35,21 +42,32 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
         maxLength={maxLength}
         value={input}
         onChange={(event) => setInput(event.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          if (recording && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) event.preventDefault();
+          else onKeyDown(event);
+        }}
         placeholder={t('Ask anything...')}
         aria-label={t('Message Habibi Intelligence')}
       />
+      {recording && <div className="speech-status" role="status">{t(dictation.state === 'starting' ? 'Waiting for microphone…'
+        : dictation.state === 'finishing' ? 'Finishing dictation…' : 'Listening…')}</div>}
+      {dictation.interim && <p className="speech-preview">{dictation.interim}</p>}
+      {dictation.error && <p className="speech-status" role="alert">{t(dictation.error)}</p>}
       <div className="composer-bottom">
         <button type="button" className="attach-button" disabled={loading} onClick={onAttach ??
           (() => window.dispatchEvent(new CustomEvent('hi-notice', { detail: t('Attachments will be available in a later stage.') })))}>
           <Plus size={16} /><span>{t('Attach')}</span>
         </button>
         <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
+        <button type="button" className="voice-button" aria-label={microphoneLabel} title={microphoneLabel}
+          aria-pressed={recording} disabled={loading || readOnly || dictation.state === 'finishing'} onClick={dictation.toggle}>
+          {recording ? <Square size={13} fill="currentColor" aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+        </button>
         <button
           className={`send-button${onStop ? ' is-stopping' : ''}`}
           type={onStop ? 'button' : 'submit'}
           onClick={onStop}
-          disabled={!onStop && (loading || (!input.trim() && !hasAttachment))}
+          disabled={!onStop && (loading || recording || (!input.trim() && !hasAttachment))}
           aria-label={onStop ? t('Stop reply') : loading ? t('Please wait') : actionLabel}
           title={onStop ? t('Stop reply') : actionLabel}
         >

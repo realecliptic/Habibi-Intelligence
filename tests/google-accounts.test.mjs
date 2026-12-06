@@ -123,6 +123,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       const page = await call(path);
       assert.equal(page.status, 200);
       assert.match(page.headers.get('Strict-Transport-Security'), /31536000/u);
+      assert.match(page.headers.get('Permissions-Policy'), /microphone=\(\)/u);
       assert.match(await page.text(), /Habibi Intelligence/u);
     }
     const loginPage = await call('/login');

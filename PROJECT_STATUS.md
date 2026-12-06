@@ -60,6 +60,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Next Lesson widget | In Progress | The signed-in toolbar shows the next room and opens the timetable details. The supplied four timetables are imported privately for the confirmed term. Future term rotation and production rollout are pending. |
 | Conversation summaries and memory | In Progress | Saved chats can generate and store a provider-metered recap. Opt-in account memory uses user-managed notes in regular chats. Schema v12 and rollout are pending. |
 | Conversation sharing | In Progress | Implemented and tested locally with Owner, Editor and Viewer access, revocable links, live updates, text attachments, and owner-metered editor replies. Schema v13 and production verification are pending. |
+| Read aloud and voice dictation | In Progress | Browser speech tools play completed replies and turn speech into an editable draft. Both support English and Polish, with availability depending on the browser and device. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
 
@@ -86,4 +87,4 @@ See the [Google account implementation and rollout report](GOOGLE_ACCOUNTS.md). 
 
 ## Future features
 
-**Deferred.** General image and document uploads, voice, web search, multiple-model collaboration and additional providers.
+**Deferred.** General image and document uploads, live voice conversations, web search, multiple-model collaboration and additional providers.

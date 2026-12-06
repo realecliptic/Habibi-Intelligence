@@ -1,8 +1,9 @@
 import { useCopy } from '../workspace-language';
-import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
+import { useReadAloud } from './useReadAloud';
 
 const ReplyMarkdown = lazy(() => import('./ReplyMarkdown'));
 
@@ -36,6 +37,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback,
 }: ConversationViewProps) {
   const t = useCopy();
+  const speech = useReadAloud();
   const scrollRef = useRef<HTMLDivElement>(null);
   const matchRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
@@ -111,9 +113,9 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
                   {message.role === 'assistant' ? (
-                    <Suspense fallback={<p>{message.text}</p>}>
+                    <div className="reply-content"><Suspense fallback={<p>{message.text}</p>}>
                       <ReplyMarkdown text={message.text} />
-                    </Suspense>
+                    </Suspense></div>
                   ) : editor && editor.id === message.id && onEdit ? <form className="message-editor" onSubmit={async (event) => {
                     event.preventDefault();
                     if (await onEdit(editor.id, editor.text.trim())) setEditor(undefined);
@@ -138,8 +140,17 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   {message.role === 'assistant' ? (
                     <div className="message-tools">
                       <button onClick={() => copyMessage(message.text)}><Copy size={14} />{t(copied ? 'Copied' : 'Copy')}</button>
+                      {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
+                        onClick={(event) => {
+                          const content = event.currentTarget.closest('.message-body')?.querySelector<HTMLElement>('.reply-content');
+                          if (content) speech.toggle(message.id ?? index, content);
+                        }}>
+                        {speech.reading === (message.id ?? index) ? <Square size={12} fill="currentColor" aria-hidden="true" />
+                          : <Volume2 size={15} aria-hidden="true" />}
+                        {t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}
+                      </button>}
                       {onRegenerate && index === messages.length - 1 &&
-                        <button type="button" onClick={onRegenerate}><RotateCcw size={14} />{t('Regenerate reply')}</button>}
+                        <button type="button" onClick={() => { speech.stop(); onRegenerate(); }}><RotateCcw size={14} />{t('Regenerate reply')}</button>}
                       {onBranch && message.id && <button type="button" disabled={busy} onClick={() => void onBranch(message.id!)}><GitBranch size={14} />{t('Branch from here')}</button>}
                       {onFeedback && message.id && <div className="reply-feedback" role="group" aria-label={t('Response feedback')}>
                         <button type="button" disabled={busy} aria-label={t('Helpful reply')} title={t('Helpful reply')} aria-pressed={message.feedback === 'up'}
@@ -174,6 +185,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
       <div className="conversation-composer-wrap">
         {showLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}><ArrowDown size={15} /> {t('Jump to latest')}</button>}
         {composer}
+        {speech.failed && <p className="speech-status" role="alert">{t('Could not read this reply aloud. Check your sound and try again.')}</p>}
         <div className="disclaimer">{workspaceStatus}</div>
       </div>
     </section>

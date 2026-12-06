@@ -23,7 +23,7 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
   '/shared-conversation.css', '/shared-conversation.js']);
 
-function documentHeaders(headers: Headers, login: boolean) {
+function documentHeaders(headers: Headers, login: boolean, workspace = false) {
   headers.set('Cache-Control', 'private, no-store');
   headers.set('Content-Security-Policy', [
     "default-src 'self'",
@@ -35,7 +35,8 @@ function documentHeaders(headers: Headers, login: boolean) {
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; '));
   headers.set('Cross-Origin-Opener-Policy', login ? 'same-origin-allow-popups' : 'same-origin');
-  headers.set('Permissions-Policy', login ? 'identity-credentials-get=(self "https://accounts.google.com")' : 'identity-credentials-get=()');
+  const identity = login ? 'identity-credentials-get=(self "https://accounts.google.com")' : 'identity-credentials-get=()';
+  headers.set('Permissions-Policy', identity + (workspace ? ', microphone=(self)' : ', microphone=()'));
   headers.set('Referrer-Policy', login ? 'strict-origin-when-cross-origin' : 'same-origin');
   headers.set('X-Content-Type-Options', 'nosniff');
 }
@@ -150,7 +151,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const headers = new Headers(asset.headers);
   if (headers.get('Content-Type')?.startsWith('text/html')) {
     if (!workspace && !guestPage) return new Response('Not found', { status: 404 });
-    documentHeaders(headers, false);
+    documentHeaders(headers, false, true);
   }
   else headers.set('Cache-Control', 'private, no-store');
   return new Response(asset.body, { status: asset.status, headers });

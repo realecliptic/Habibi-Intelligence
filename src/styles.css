@@ -562,6 +562,11 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .attach-button:hover { background: var(--surface-2); color: var(--text); }
 .attach-button svg { color: var(--accent); }
 .composer-hint { margin-left: auto; color: var(--muted); font-size: 11px; }
+.voice-button { display: grid; flex: 0 0 40px; height: 40px; place-items: center; border-radius: 8px; color: var(--muted); }
+.voice-button:not(:disabled):hover, .voice-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-wash); }
+.voice-button:disabled { opacity: .65; }
+.speech-status, .speech-preview { margin: 6px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.speech-preview { font-style: italic; }
 .send-button { display: grid; flex: 0 0 36px; width: 36px; height: 36px; place-items: center; border-radius: 8px; background: var(--accent-fill); color: #fff; transition: background-color .14s ease, transform .14s ease; }
 .send-button:not(:disabled):hover { transform: translateY(-1px); background: var(--accent-fill-hover); }
 .send-button.is-stopping { border: 1px solid var(--line-strong); color: var(--accent); background: var(--surface-2); }
@@ -593,6 +598,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .message-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 11px; }
 .message-tools button { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 0; color: var(--muted); font-size: 11px; }
 .message-tools button:hover { color: var(--accent); }
+.message-tools .read-aloud-button[aria-pressed="true"] { color: var(--accent); }
 .message-tools button:disabled { opacity: .65; }
 .user-message-tools { justify-content: flex-end; margin-top: 6px; }
 .reply-feedback { display: flex; gap: 4px; }
