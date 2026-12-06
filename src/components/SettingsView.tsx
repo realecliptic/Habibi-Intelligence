@@ -1,5 +1,5 @@
 import {
-  Accessibility, Activity, CircleHelp, CloudSun, ExternalLink, FolderOpen, KeyRound, Languages, LayoutDashboard,
+  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, FolderOpen, KeyRound, Languages, LayoutDashboard,
   ListChecks, ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -19,10 +19,12 @@ import { useCopy } from '../workspace-language';
 import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } from './PersonalizationSettings';
 import { CustomInstructions } from './CustomInstructions';
 import { ProviderIntegrations } from './ProviderIntegrations';
+import { MemorySettings } from './MemorySettings';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
   { id: 'instructions', label: 'Custom instructions', icon: ListChecks },
+  { id: 'memory', label: 'Memory', icon: Brain },
   { id: 'language', label: 'Language', icon: Languages },
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
   { id: 'weather', label: 'Weather', icon: CloudSun },
@@ -60,7 +62,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
     (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
-    (id !== 'integrations' || account?.personalIntegrations));
+    (id !== 'integrations' || account?.personalIntegrations) && (id !== 'memory' || account?.memorySupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
   function selectSection(section: string) {
     onSectionChange(section);
@@ -96,6 +98,12 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
             <div className="setting-title"><div><h2>{t('Custom instructions')}</h2>
               <p>{t('Tell your AI provider how you like replies written. Your instructions follow your account across devices.')}</p></div></div>
             {selected === 'instructions' && <CustomInstructions key={account.profile.id} />}
+          </section>}
+
+          {account?.memorySupported && <section className="settings-section" id="memory" hidden={selected !== 'memory'}>
+            <div className="setting-title"><div><h2>{t('Memory')}</h2>
+              <p>{t('Save details you want Habibi Intelligence to remember across chats.')}</p></div></div>
+            {selected === 'memory' && <MemorySettings key={account.profile.id} />}
           </section>}
 
           <section className="settings-section" id="language" hidden={selected !== 'language'}>

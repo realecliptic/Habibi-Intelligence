@@ -91,8 +91,8 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
     db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt) VALUES (?, ?, ?, ?, ?)')
       .run(owner, branchId, source.title.slice(0, 91) + ' (branch)', source.provider, new Date().toISOString());
     db.prepare(`
-      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason)
-      SELECT owner, ?, id, role, text, timestamp, finishReason FROM messages
+      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, attachments, author, authorRole)
+      SELECT owner, ?, id, role, text, timestamp, finishReason, attachments, author, authorRole FROM messages
       WHERE owner = ? AND conversation = ? AND sequence <= ? ORDER BY sequence
     `).run(branchId, owner, sourceId, through.sequence);
     db.prepare(`

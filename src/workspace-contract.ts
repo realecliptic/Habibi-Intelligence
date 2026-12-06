@@ -12,6 +12,31 @@ export const TEMPORARY_GENERATION_PATH = '/temporary/generate';
 export const TEMPORARY_BODY_LIMIT = 80 * 1024;
 export const CHAT_CONTEXT_MESSAGES = 16;
 export const CUSTOM_INSTRUCTIONS_LIMIT = 1500;
+export const MEMORY_NOTE_LIMIT = 200;
+export const MEMORY_CAPACITY = 8;
+export const MEMORY_PATH = '/memory';
+
+export type MemoryNote = { id: string; text: string; createdAt: string };
+export type MemoryState = { enabled: boolean; notes: MemoryNote[] };
+export type ChatSummaryState = { summary: { text: string; createdAt: string } | null; stale: boolean };
+export type ShareRole = 'owner' | 'editor' | 'viewer';
+export type ShareMode = 'off' | 'restricted' | 'anyone';
+export type SharedAttachment = { name: string; text: string };
+export type SharedAuthor = { name: string; picture: string | null; role: 'owner' | 'editor' };
+export type SharedTarget = { owner: string; id: string };
+export type IncomingShare = SharedTarget & { title: string; provider: SaveProvider; role: 'editor' | 'viewer' };
+export type SharedConversationState = {
+  id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string;
+  messages: (SavedMessage & { author?: SharedAuthor; mine?: boolean })[];
+};
+export type SharingState = {
+  owner: { name: string; picture: string | null };
+  provider: SaveProvider; mode: ShareMode; token: string | null; allowKey: boolean; shared: boolean;
+  collaborators: {
+    email: string; role: 'editor' | 'viewer'; requestLimit: number | null; requests: number;
+    name: string | null; picture: string | null; status: 'approved' | 'suspended';
+  }[];
+};
 export const FOLDER_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
 export const FOLDER_ICONS = ['folder', 'book', 'code', 'briefcase', 'star', 'heart'] as const;
 export type ReplyFeedback = 'up' | 'down';
@@ -54,6 +79,7 @@ export interface AppearancePreferences {
 
 export interface ConversationSummary {
   id: string;
+  shared?: 0 | 1;
   title: string;
   provider: SaveProvider;
   updatedAt: string;
@@ -79,6 +105,7 @@ export interface SavedMessage {
   timestamp: string;
   finishReason?: 'length' | null;
   feedback?: ReplyFeedback | null;
+  attachments?: SharedAttachment[];
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -104,6 +131,9 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   folders?: ChatFolder[];
   conversationTools?: true;
   customInstructionsSupported?: true;
+  memorySupported?: true;
+  summariesSupported?: true;
+  sharingSupported?: true;
   personalIntegrations?: true;
   conversationSearch?: true;
   regenerateReply?: true;

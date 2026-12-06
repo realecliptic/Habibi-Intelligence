@@ -8,7 +8,7 @@ import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
   ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
-  KEY_PROVIDERS, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
+  KEY_PROVIDERS, MEMORY_PATH, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
   TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS } from '../src/gemma-relay-contract.ts';
@@ -21,6 +21,12 @@ import { respondToConversation, respondToTemporaryChat, stopAccountGenerations, 
 import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
 import { LESSONS_PATH } from '../src/lesson-contract.ts';
 import { configuredLessonSchedule } from './lesson-schedule.mjs';
+import { changeMemory, memoryState } from './account-memory.mjs';
+import { deleteChatSummary, generateChatSummary, getChatSummary } from './chat-summaries.mjs';
+import {
+  accessToShare, changeShare, changeSharedMessage, linkConversation, removeCollaborator, sharedConversation,
+  sharedWithMe, sharingState, textAttachments, validateSharedText,
+} from './conversation-sharing.mjs';
 import {
   branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
 } from './conversation-tools.mjs';
@@ -147,6 +153,9 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       folders: listFolders(db, owner),
       conversationTools: true,
       customInstructionsSupported: true,
+      memorySupported: true,
+      summariesSupported: true,
+      sharingSupported: true,
       personalIntegrations: true,
       conversationSearch: true,
       regenerateReply: true,
@@ -290,6 +299,21 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const path = new URL(request.url, 'http://127.0.0.1').pathname;
       const token = request.headers['x-hi-session'];
       const subjectFor = (owner) => createHmac('sha256', usageKey).update(owner).digest('hex');
+      if (path === '/public-share' && method === 'GET') {
+        const link = request.headers['x-hi-share'];
+        const source = request.headers['x-hi-auth-source'];
+        if (typeof link !== 'string' || !/^[a-f0-9]{64}$/u.test(link) ||
+            typeof source !== 'string' || source.length > 128) fail(404, 'conversation_not_found');
+        enforceRequestLimit(db, 'link:' + subjectFor(source), 30);
+        let viewer;
+        if (token) {
+          try { viewer = readSession(db, token); } catch (error) {
+            if (!(error instanceof WorkspaceError) || error.status !== 401) throw error;
+          }
+        }
+        send(response, 200, linkConversation(db, link, viewer, request.headers['x-hi-revision']));
+        return;
+      }
       if (method === 'POST' && ['/auth/challenge', '/auth/google'].includes(path)) {
         const source = request.headers['x-hi-auth-source'];
         if (typeof source !== 'string' || !/^[a-f0-9:.]{1,45}$/iu.test(source)) fail(400, 'invalid_auth_source');
@@ -328,15 +352,76 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       if ((path !== '/' || method !== 'GET' || accountId !== undefined) && accountId !== owner) {
         fail(401, 'sign_in_required');
       }
-      const body = ['POST', 'PATCH', 'PUT'].includes(method)
+      const body = (['POST', 'PATCH', 'PUT'].includes(method) || (method === 'DELETE' && path.startsWith('/sharing/manage/')))
         ? await readJson(request, path === '/conversations/import' ? IMPORT_LIMIT
           : path === TEMPORARY_GENERATION_PATH ? TEMPORARY_BODY_LIMIT : BODY_LIMIT) : undefined;
       if (body) readSession(db, token);
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === '/sharing/incoming' && method === 'GET') {
+        const owned = db.prepare('SELECT conversation FROM conversation_shares WHERE owner = ?').all(owner).map((row) => row.conversation);
+        send(response, 200, { conversations: sharedWithMe(db, identity.email), owned });
+        return;
+      }
+      const manageShare = /^\/sharing\/manage\/([^/]+)$/u.exec(path);
+      if (manageShare) {
+        const id = identifier(manageShare[1]);
+        const state = method === 'GET' ? sharingState(db, owner, id, usageKey)
+          : changeShare(db, identity, id, usageKey, method, body);
+        send(response, 200, state);
+        return;
+      }
+      const sharedPath = /^\/sharing\/([^/]+)\/([^/]+)(?:\/(leave|messages|generate)(?:\/([^/]+))?)?$/u.exec(path);
+      if (sharedPath) {
+        const [, account, conversation, operation, target] = sharedPath;
+        const sharedOwner = identifier(account);
+        const id = identifier(conversation);
+        if (!operation && method === 'GET') {
+          const { role } = accessToShare(db, identity, sharedOwner, id);
+          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role, request.headers['x-hi-revision']));
+        } else if (operation === 'leave' && !target && method === 'DELETE') {
+          const { role } = accessToShare(db, identity, sharedOwner, id);
+          if (role === 'owner') fail(403, 'share_owner_cannot_leave');
+          removeCollaborator(db, sharedOwner, id, identity.email);
+          send(response, 200, { removed: true });
+        } else if (operation === 'messages' && method === 'POST' && !target) {
+          accessToShare(db, identity, sharedOwner, id, true);
+          const attachments = textAttachments(body.attachments);
+          appendMessage(db, sharedOwner, id, { id: identifier(body.id), text: validateSharedText(body.text, attachments), attachments, actor: owner });
+          const { role } = accessToShare(db, identity, sharedOwner, id);
+          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role));
+        } else if (operation === 'messages' && target && ['PATCH', 'DELETE'].includes(method)) {
+          accessToShare(db, identity, sharedOwner, id, true);
+          send(response, 200, changeSharedMessage(db, sharedOwner, id, owner, identifier(target), method, body?.text));
+        } else if (operation === 'generate' && !target && method === 'POST') {
+          const { role } = accessToShare(db, identity, sharedOwner, id, true);
+          const chat = db.prepare('SELECT provider FROM conversations WHERE owner = ? AND id = ?').get(sharedOwner, id);
+          const verify = () => {
+            const access = accessToShare(db, readSession(db, token), sharedOwner, id, true);
+            if (access.role === 'editor' && chat.provider !== 'Gemma' && access.share.allowKey !== 1) fail(403, 'share_key_consent');
+            return access;
+          };
+          verify();
+          await respondToConversation(db, response, {
+            owner: sharedOwner, subject: subjectFor(sharedOwner), id, prompt: identifier(body.promptId), tone: 'standard',
+            adapterFor: (provider) => personalAdapterFor(db, sharedOwner, provider, providerKey),
+            ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }),
+          });
+        } else fail(405, 'method_not_allowed');
+        return;
+      }
       if (path === LESSONS_PATH && method === 'GET') {
         send(response, 200, { timetable: lessonSchedule(owner, new Date(), identity.email) });
+        return;
+      }
+      if (path === MEMORY_PATH && method === 'GET') {
+        send(response, 200, memoryState(db, owner));
+        return;
+      }
+      if (path === MEMORY_PATH || path.startsWith(MEMORY_PATH + '/')) {
+        const id = path === MEMORY_PATH ? undefined : identifier(path.slice(MEMORY_PATH.length + 1));
+        send(response, 200, changeMemory(db, owner, method, id, body));
         return;
       }
       if (path === '/integrations' && method === 'GET') {
@@ -386,6 +471,19 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         return;
       }
       const adapterFor = (selected) => personalAdapterFor(db, owner, selected, providerKey);
+      const summaryPath = /^\/conversations\/([^/]+)\/summary$/u.exec(path);
+      if (summaryPath) {
+        const id = identifier(summaryPath[1]);
+        if (method === 'POST') {
+          send(response, 200, await generateChatSummary(db, response, { owner, id, subject, adapterFor, verify: () => readSession(db, token) }));
+        } else {
+          const chat = { ...getConversation(db, owner, id), owner };
+          if (method === 'GET') send(response, 200, getChatSummary(db, chat));
+          else if (method === 'DELETE') send(response, 200, deleteChatSummary(db, chat));
+          else fail(405, 'method_not_allowed');
+        }
+        return;
+      }
       if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
           tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId), adapterFor, knowledge });

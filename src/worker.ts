@@ -9,6 +9,7 @@ import { LEGAL_LINKS } from './legal-links';
 import { API_PATH } from './workspace-contract';
 import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
 import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
+import { sharedLinkPage } from '../functions/_sharing-page';
 
 interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
@@ -19,7 +20,8 @@ interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
 
 const PUBLIC_HOST = 'intelligence.habibiland.org';
 const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
-  '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css']);
+  '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
+  '/shared-conversation.css', '/shared-conversation.js']);
 
 function documentHeaders(headers: Headers, login: boolean) {
   headers.set('Cache-Control', 'private, no-store');
@@ -59,6 +61,14 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
   const pending = cookie(request, GOOGLE_PENDING);
+  if (path === '/api/public-share') {
+    if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
+    const share = request.headers.get('X-HI-Share') ?? '';
+    if (!/^[a-f0-9]{64}$/u.test(share)) return workspaceError(404, 'conversation_not_found');
+    return workspaceProxy(request, env, {
+      path: '/public-share', token, share, source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local,
+    });
+  }
   if (path === WEATHER_PATH || path === WEATHER_LOCATIONS_PATH) {
     if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
     if (!token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
@@ -97,6 +107,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   if (request.method !== 'GET' && request.method !== 'HEAD') return workspaceError(405, 'method_not_allowed');
   const head = request.method === 'HEAD';
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
+  if (path === '/share') {
+    const page = html(sharedLinkPage(), 200, false, head);
+    page.headers.set('Referrer-Policy', 'no-referrer');
+    return page;
+  }
   if (path === TWO_FACTOR_PAGE) {
     if (token) return redirect('/workspace');
     return pending ? html(twoFactorPage(), 200, false, head) : redirect('/login');

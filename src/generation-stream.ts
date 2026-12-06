@@ -19,7 +19,7 @@ export function streamTemporaryReply(
   return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, messages, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta);
 }
 
-async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {
+export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {
   const response = await fetch(API_PATH + path, {
     method: 'POST', signal, cache: 'no-store',
     headers: { ...headers, 'Content-Type': 'application/json' },

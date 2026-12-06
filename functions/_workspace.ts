@@ -24,10 +24,11 @@ interface WorkspaceForward {
   nonce?: string;
   source?: string;
   account?: string;
+  share?: string;
   local?: boolean;
 }
 
-export async function workspaceProxy(request: Request, env: WorkspaceEnvironment, { path, token, nonce, source, account, local }: WorkspaceForward) {
+export async function workspaceProxy(request: Request, env: WorkspaceEnvironment, { path, token, nonce, source, account, share, local }: WorkspaceForward) {
   const url = new URL(request.url);
   const limit = path === '/conversations/import' ? IMPORT_LIMIT : path === TEMPORARY_GENERATION_PATH ? TEMPORARY_BODY_LIMIT : BODY_LIMIT;
   const write = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method);
@@ -98,11 +99,16 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   if (nonce) headers.set('X-HI-Nonce', nonce);
   if (account) headers.set('X-HI-Account', account);
   if (source) headers.set('X-HI-Auth-Source', source);
+  if (share) headers.set('X-HI-Share', share);
+  const revision = request.headers.get('X-HI-Revision') ?? '';
+  if (/^[a-f0-9]{64}$/u.test(revision)) headers.set('X-HI-Revision', revision);
   if (body) headers.set('Content-Type', 'application/json');
 
   const streaming = request.method === 'POST' && (path === TEMPORARY_GENERATION_PATH ||
-    /^\/conversations\/[a-f0-9-]+\/(?:generate|regenerate)$/u.test(origin.pathname));
-  const timeout = streaming || path === '/account/export' ? 70_000
+    /^\/conversations\/[a-f0-9-]+\/(?:generate|regenerate)$/u.test(origin.pathname) ||
+    /^\/sharing\/[a-f0-9-]+\/[a-f0-9-]+\/generate$/u.test(origin.pathname));
+  const summarizes = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/summary$/u.test(path);
+  const timeout = streaming || summarizes || path === '/account/export' ? 70_000
     : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
     const upstream = await fetch(origin, {

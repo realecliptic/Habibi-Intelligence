@@ -54,7 +54,7 @@ function recordDisabled(db, subject, provider) {
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null) {
+export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null, collaboration) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
@@ -74,6 +74,16 @@ export function reserveUsage(db, subject, provider, globalDaily = providerDailyA
     if (used(day) >= Math.min(limits.daily, override?.daily ?? Infinity) ||
         used(month) >= Math.min(limits.monthly, override?.monthly ?? Infinity) || total >= limits.globalMonthly) {
       throw new WorkspaceError(429, 'provider_quota_reached');
+    }
+    if (collaboration) {
+      const { actor, conversation } = collaboration;
+      const { requestLimit } = collaboration.verify();
+      const counter = db.prepare('SELECT requests FROM collaborator_usage WHERE owner = ? AND conversation = ? AND actor = ?')
+        .get(owner, conversation, actor);
+      if (requestLimit !== null && (counter?.requests ?? 0) >= requestLimit) throw new WorkspaceError(429, 'collaborator_limit');
+      db.prepare(`INSERT INTO collaborator_usage (owner, conversation, actor, requests) VALUES (?, ?, ?, 1)
+        ON CONFLICT (owner, conversation, actor) DO UPDATE SET requests = requests + 1`)
+        .run(owner, conversation, actor);
     }
     const reservation = randomUUID();
     db.prepare("INSERT INTO usage(id, subject, provider, timestamp, status) VALUES (?, ?, ?, ?, 'reserved')")
@@ -96,8 +106,8 @@ export function providerError(adapter, error) {
   return new WorkspaceError(status, 'provider_' + kind);
 }
 
-export async function generate(db, subject, provider, input, owner = null) {
-  const adapter = providerAdapter(db, subject, provider);
+export async function generate(db, subject, provider, input, owner = null, personalAdapter) {
+  const adapter = providerAdapter(db, subject, provider, personalAdapter);
   const reservation = reserveUsage(db, subject, provider, undefined, owner);
   let result;
   try {

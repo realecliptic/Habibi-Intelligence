@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -558,6 +558,251 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     } finally { personalFetch = undefined; }
   });
 
+  await t.test('saved summaries and opt-in memory remain private to the account', async () => {
+    const own = { session: other };
+    const wrong = { session: member };
+    const memory = (method, path = '', body, account = own) => api('/memory' + path, { ...account, method, body });
+    const chat = randomUUID();
+    const path = '/conversations/' + chat;
+    const first = { id: randomUUID(), text: 'A private planning conversation' };
+    const noteText = 'I play the guitar.';
+    const summaryText = 'A short planning recap.';
+    const requests = [];
+    const perMinute = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get().perMinute;
+    db.prepare("UPDATE provider_limits SET perMinute = 30 WHERE provider = 'Gemma'").run();
+    adapters.set('Gemma', {
+      models: async () => [{ id: 'fixture-gemma', name: 'Gemma' }],
+      async *stream({ messages }) {
+        requests.push(messages);
+        yield { type: 'done', result: { text: summaryText, usage: { inputTokens: 4, outputTokens: 5 } } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    try {
+      await expect(api('/memory'), 401);
+      assert.deepEqual(await expect(memory('GET'), 200), { enabled: false, notes: [] });
+      const { notes: [note] } = await expect(memory('POST', '', { text: noteText }), 200);
+      await expect(memory('PATCH', '/' + note.id, { text: 'wrong owner' }, wrong), 404, 'memory_not_found');
+      assert.deepEqual((await expect(memory('GET', '', undefined, wrong), 200)).notes, []);
+      await expect(post('/conversations', { id: chat, title: 'Summary test', provider: 'Gemma', firstMessage: first }, own), 200);
+      await expect(post(path + '/summary', {}, wrong), 404, 'conversation_not_found');
+      const generate = (item) => post(path + '/generate', { promptId: item.id }, own);
+      const response = await generate(first);
+      assert.match(await response.text(), /planning recap/u);
+      assert.doesNotMatch(requests.at(-1)[0].text, /guitar/u);
+      await expect(memory('PATCH', '', { enabled: true }), 200);
+      const added = { id: randomUUID(), text: 'The second planning question' };
+      await expect(post(path + '/messages', added, own), 200);
+      assert.match(await (await generate(added)).text(), /planning recap/u);
+      assert.match(requests.at(-1)[0].text, /I play the guitar/u);
+      const temporary = { provider: 'Gemma', attemptId: randomUUID(), messages: [{ role: 'user', text: 'Private temporary prompt' }] };
+      assert.match(await (await post('/temporary/generate', temporary, own)).text(), /planning recap/u);
+      assert.doesNotMatch(requests.at(-1)[0].text, /guitar/u);
+      const summary = await expect(post(path + '/summary', {}, own), 200);
+      assert.equal(summary.summary.text, summaryText);
+      assert.match(requests.at(-1)[1].text, /private planning conversation[\s\S]+second planning question/u);
+      assert.doesNotMatch(requests.at(-1)[0].text, /guitar/u);
+      const used = requests.length;
+      assert.deepEqual(await expect(post(path + '/summary', {}, own), 200), summary);
+      assert.equal(requests.length, used);
+      const exported = await expect(api('/account/export', own), 200);
+      assert.equal(exported.memoryNotes[0].text, noteText);
+      assert.equal(exported.conversations.find(({ id }) => id === chat).summary.text, summaryText);
+      const last = { id: randomUUID(), text: 'An unsummarised update' };
+      await expect(post(path + '/messages', last, own), 200);
+      assert.deepEqual(await expect(api(path + '/summary', own), 200), { summary: null, stale: true });
+      assert.deepEqual(await expect(api(path + '/summary', { ...own, method: 'DELETE' }), 200), { summary: null, stale: false });
+      await expect(memory('PATCH', '/' + note.id, { text: 'I play the piano.' }), 200);
+      await expect(memory('PATCH', '', { enabled: false }), 200);
+      assert.match(await (await generate(last)).text(), /planning recap/u);
+      assert.doesNotMatch(requests.at(-1)[0].text, /piano/u);
+      assert.deepEqual(await expect(memory('DELETE'), 200), { enabled: false, notes: [] });
+    } finally {
+      db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(other.account, chat);
+      db.prepare('DELETE FROM memory_notes WHERE owner = ?').run(other.account);
+      db.prepare("UPDATE accounts SET preferences = json_remove(preferences, '$.memoryEnabled') WHERE id = ?").run(other.account);
+      db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
+      adapters.delete('Gemma');
+    }
+  });
+
+  await t.test('shared permissions, revocable links, private context and owner billing', async () => {
+    const own = { session: other };
+    const invited = { session: member };
+    const unauthorized = { session: admin };
+    const id = randomUUID();
+    const first = { id: randomUUID(), text: 'Owner planning message' };
+    const entry = { id: randomUUID(), text: 'Prepare a plan for Habibi Land', attachments: [{ name: 'scope.md', text: 'Shared event notes.' }] };
+    const chat = '/conversations/' + id;
+    const manage = '/sharing/manage/' + id;
+    const share = '/sharing/' + other.account + '/' + id;
+    const state = (method, body, account = own) => api(manage, { ...account, method, body });
+    const link = (token, account) => call('/api/public-share', { ...account, headers: { 'X-HI-Share': token } });
+    const make = (item, account = invited) => post(share + '/messages', item, account);
+    const generate = (item, account = invited) => post(share + '/generate', { promptId: item.id }, account);
+    const role = (next, requestLimit = 1) => state('PUT', { email: 'member@gmail.com', role: next, requestLimit, acknowledged: true });
+    const resetFixtureLimits = () => {
+      for (const session of [other, member, admin]) {
+        const subject = createHmac('sha256', usageKey).update(session.account).digest('hex');
+        db.prepare('DELETE FROM request_limits WHERE subject = ?').run(subject);
+      }
+    };
+    resetFixtureLimits();
+    const perMinute = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get().perMinute;
+    db.prepare("UPDATE provider_limits SET perMinute = 40 WHERE provider = 'Gemma'").run();
+    const requests = [];
+    let unblock;
+    let hold;
+    adapters.set('Gemma', {
+      models: async () => [{ id: 'fixture-gemma', name: 'Gemma' }],
+      async *stream({ messages }) {
+        requests.push(messages);
+        if (hold) await hold;
+        yield { type: 'done', result: { text: 'Shared fixture reply', usage: { inputTokens: 4, outputTokens: 5 } } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    try {
+      await expect(post('/conversations', { id, title: 'Collaborative plan', provider: 'Gemma', firstMessage: first }, own), 200);
+      assert.equal((await expect(state('GET'), 200)).mode, 'off');
+      await expect(state('PATCH', { mode: 'anyone' }), 400, 'share_confirmation_required');
+      await expect(role('viewer'), 200);
+      await expect(api(chat, invited), 404, 'conversation_not_found');
+      await expect(api(share, unauthorized), 404, 'conversation_not_found');
+      await expect(state('PATCH', { mode: 'anyone', acknowledged: true }, invited), 404, 'conversation_not_found');
+      await expect(make(entry), 403, 'share_view_only');
+      await expect(generate(first), 403, 'share_view_only');
+      const viewer = await expect(api(share, invited), 200);
+      assert.equal(viewer.role, 'viewer');
+      assert.equal(viewer.messages[0].author.role, 'owner');
+      assert.equal((await expect(api('/sharing/incoming', invited), 200)).conversations[0].id, id);
+
+      const restricted = await expect(state('PATCH', { mode: 'restricted' }), 200);
+      await expect(link(restricted.token), 401, 'sign_in_required');
+      await expect(link(restricted.token, unauthorized), 404, 'conversation_not_found');
+      assert.equal((await expect(link(restricted.token, invited), 200)).role, 'viewer');
+      const anyone = await expect(state('PATCH', { mode: 'anyone', rotate: true }), 200);
+      await expect(link(restricted.token, invited), 404, 'conversation_not_found');
+      assert.equal((await expect(link(anyone.token), 200)).role, 'viewer');
+      await expect(call('/api/public-share', { method: 'POST', headers: { 'X-HI-Share': anyone.token } }), 405);
+      assert.equal((await call('/share')).headers.get('Referrer-Policy'), 'no-referrer');
+
+      await expect(role('editor'), 200);
+      await expect(make({ ...entry, attachments: [{ name: 'image.svg', text: '<svg/>' }] }), 400, 'invalid_attachment');
+      await expect(api(share + '/messages/' + first.id, { ...invited, method: 'PATCH', body: { text: 'overwrite owner' } }), 404);
+      await expect(api('/preferences', { ...own, method: 'PATCH', body: { customInstructions: 'Owner-only instruction' } }), 200);
+      await expect(post('/memory', { text: 'Owner-only memory note' }, own), 200);
+      await expect(api('/memory', { ...own, method: 'PATCH', body: { enabled: true } }), 200);
+      const editorBefore = (await expect(api('/usage', invited), 200)).usage.find(row => row.provider === 'Gemma').daily;
+      const ownerBefore = (await expect(api('/usage', own), 200)).usage.find(row => row.provider === 'Gemma').daily;
+      const posted = await expect(make(entry), 200);
+      assert.equal(posted.messages.at(-1).author.role, 'editor');
+      assert.equal((await expect(link(anyone.token), 200)).messages.at(-1).attachments[0].text, entry.attachments[0].text);
+      assert.equal((await expect(make(entry), 200)).messages.length, 2);
+      assert.deepEqual(await expect(api(share, { ...invited, headers: { 'X-HI-Revision': posted.revision } }), 200), { unchanged: true });
+      hold = new Promise(resolve => { unblock = resolve; });
+      const ongoing = await generate(entry);
+      assert.equal(ongoing.status, 200);
+      assert.equal((await expect(api(share, own), 200)).generating, true);
+      await expect(generate(entry), 409, 'generation_in_progress');
+      unblock();
+      assert.match(await ongoing.text(), /Shared fixture reply/u);
+      hold = undefined;
+      assert.equal(requests.length, 1);
+      assert.doesNotMatch(requests[0][0].text, /Owner-only|Habibi Land reference data/u);
+      assert.match(requests[0][1].text + requests[0].at(-1).text, /Shared event notes/u);
+      const ownerUsage = (await expect(api('/usage', own), 200)).usage.find(row => row.provider === 'Gemma');
+      assert.equal(ownerUsage.daily, ownerBefore + 1);
+      assert.equal((await expect(api('/usage', invited), 200)).usage.find(row => row.provider === 'Gemma').daily, editorBefore);
+      assert.equal((await expect(state('GET'), 200)).collaborators[0].requests, 1);
+      const later = { id: randomUUID(), text: 'Another editor message' };
+      await expect(make(later), 200);
+      await expect(generate(later), 429, 'collaborator_limit');
+      await expect(api(share + '/messages/' + later.id, { ...invited, method: 'PATCH', body: { text: 'Revised editor message' } }), 200);
+      await expect(role('editor', 2), 200);
+      hold = new Promise(resolve => { unblock = resolve; });
+      const revokedStream = await generate(later);
+      assert.equal(revokedStream.status, 200);
+      await expect(role('viewer'), 200);
+      unblock();
+      assert.doesNotMatch(await revokedStream.text(), /Shared fixture reply/u);
+      hold = undefined;
+      await expect(api(share + '/messages/' + later.id, { ...invited, method: 'DELETE' }), 403);
+      await expect(role('editor'), 200);
+      await expect(api(share + '/messages/' + later.id, { ...invited, method: 'DELETE' }), 200);
+      await expect(role('viewer'), 200);
+      await expect(make(later), 403, 'share_view_only');
+      await expect(api(share + '/leave', { ...invited, method: 'DELETE' }), 200);
+      await expect(api(share, invited), 404, 'conversation_not_found');
+      await expect(role('editor'), 200);
+      await expect(state('PUT', { email: 'admin@gmail.com', role: 'editor' }), 200);
+      const simultaneous = ['First editor', 'Second editor'].map(text => ({ id: randomUUID(), text }));
+      const posts = await Promise.all([make(simultaneous[0]), make(simultaneous[1], unauthorized)]);
+      await Promise.all(posts.map(posted => expect(posted, 200)));
+      const orderedMessages = (await expect(api(share, own), 200)).messages;
+      assert.deepEqual(new Set(orderedMessages.slice(-2).map(message => message.id)), new Set(simultaneous.map(message => message.id)));
+      await expect(state('PATCH', { mode: 'off' }), 200);
+      await expect(link(anyone.token), 404, 'conversation_not_found');
+      const deletedLink = await expect(state('PATCH', { mode: 'anyone' }), 200);
+      await expect(api(chat, { ...own, method: 'DELETE' }), 200);
+      await expect(link(deletedLink.token), 404, 'conversation_not_found');
+    } finally {
+      unblock?.();
+      db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(other.account, id);
+      db.prepare('DELETE FROM memory_notes WHERE owner = ?').run(other.account);
+      db.prepare("UPDATE accounts SET preferences = json_remove(preferences, '$.memoryEnabled', '$.customInstructions') WHERE id = ?").run(other.account);
+      db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
+      adapters.delete('Gemma');
+      resetFixtureLimits();
+    }
+  });
+
+  await t.test('editor requests use the owner’s personal key only with explicit consent', async () => {
+    const own = { session: other };
+    const invited = { session: member };
+    const id = randomUUID();
+    const prompt = { id: randomUUID(), text: 'Gemini shared prompt' };
+    const share = '/sharing/' + other.account + '/' + id;
+    const manage = '/sharing/manage/' + id;
+    let generations = 0;
+    personalFetch = async (url, init) => {
+      assert.equal(url.hostname, 'generativelanguage.googleapis.com');
+      if (!init.method) return Response.json({ name: 'models/' + personalModels.Gemini.id });
+      assert.equal(init.headers['x-goog-api-key'], 'owner-fixture-key');
+      generations += 1;
+      return new Response('data: ' + JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'Shared Gemini reply' }] }, finishReason: 'STOP' }],
+      }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    const send = (path, method, body, account = own) => api(path, { ...account, method, body });
+    try {
+      for (const session of [other, member]) {
+        const subject = createHmac('sha256', usageKey).update(session.account).digest('hex');
+        db.prepare('DELETE FROM request_limits WHERE subject = ?').run('integration:' + subject);
+      }
+      await expect(send('/integrations/Gemini', 'PUT', { key: 'owner-fixture-key' }), 200);
+      await expect(send('/integrations/Gemini', 'PUT', { key: 'editor-fixture-key' }, invited), 200);
+      await expect(post('/conversations', { id, title: 'Personal key consent test', provider: 'Gemini' }, own), 200);
+      await expect(send(manage, 'PUT', { email: 'member@gmail.com', role: 'editor', acknowledged: true }), 200);
+      await expect(post(share + '/messages', prompt, invited), 200);
+      await expect(post(share + '/generate', { promptId: prompt.id }, invited), 403, 'share_key_consent');
+      assert.equal(generations, 0);
+      await expect(send(manage, 'PATCH', { allowKey: true }, invited), 404, 'conversation_not_found');
+      await expect(send(manage, 'PATCH', { allowKey: true }), 200);
+      const result = await post(share + '/generate', { promptId: prompt.id }, invited);
+      assert.equal(result.status, 200);
+      assert.match(await result.text(), /Shared Gemini reply/u);
+      assert.equal(generations, 1);
+      const visible = await expect(api(share, invited), 200);
+      assert.doesNotMatch(JSON.stringify(visible), /owner-fixture-key|editor-fixture-key/u);
+    } finally {
+      db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(other.account, id);
+      await send('/integrations/Gemini', 'DELETE', undefined);
+      await send('/integrations/Gemini', 'DELETE', undefined, invited);
+      personalFetch = undefined;
+    }
+  });
+
   await t.test('session expiry, account switching, revocation, suspension and deletion', async () => {
     const device = await login('member@gmail.com');
     const { sessions } = await expect(api('/account/sessions', { session: member }), 200);
@@ -580,8 +825,15 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(post('/admin/accounts', { action: 'approve', email: 'member2@gmail.com' }, { session: admin }), 200);
     other = await login('member2@gmail.com');
     assert.equal((await expect(api('', { session: other }), 200)).conversations.length, 1);
+    const { id: chatId } = db.prepare('SELECT id FROM conversations WHERE owner = ?').get(other.account);
+    const { token: shareToken } = await expect(api('/sharing/manage/' + chatId, {
+      method: 'PATCH', session: other, body: { mode: 'anyone', acknowledged: true },
+    }), 200);
+    const publicLink = () => call('/api/public-share', { headers: { 'X-HI-Share': shareToken } });
+    await expect(publicLink(), 200);
     await expect(api('/account', { method: 'DELETE', session: other }), 200);
     await expect(api('', { session: other }), 401);
+    await expect(publicLink(), 404, 'conversation_not_found');
     assert.equal(db.prepare('SELECT count(*) AS n FROM accounts WHERE id = ?').get(other.account).n, 0);
     await expect(open('member2@gmail.com'), 403, 'access_denied');
     const hosted = await challenge();

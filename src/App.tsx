@@ -17,9 +17,11 @@ import { ConversationActions } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
 import { WeatherWidget } from './components/WeatherWidget';
 import { LessonWidget } from './components/LessonWidget';
+import { SharedChat } from './components/SharedChat';
+import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
-import { getDraft, setDraft, useWorkspace } from './useWorkspace';
-import { MESSAGE_LIMIT, type AppearancePreferences, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
+import { getDraft, setDraft, useWorkspace, workspaceRequest } from './useWorkspace';
+import { MESSAGE_LIMIT, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, WorkspaceLanguage } from './workspace-language';
 
@@ -55,6 +57,11 @@ export default function App() {
   const [guestMessages, setGuestMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
+  const [incomingShares, setIncomingShares] = useState<IncomingShare[]>([]);
+  const [ownedShares, setOwnedShares] = useState<string[]>([]);
+  const [activeShare, setActiveShare] = useState<SharedTarget>();
+  const [manageShare, setManageShare] = useState<string>();
+  const shareTrigger = useRef<HTMLElement | null>(null);
   const workspace = useWorkspace(setNotice, guest);
   const { temporary } = workspace;
   const owner = workspace.account?.profile.id;
@@ -63,10 +70,36 @@ export default function App() {
   }, [owner]);
   const preferences = workspace.account?.preferences;
   const active = workspace.active;
+  const sharing = workspace.account?.sharingSupported === true;
+  const sharedTarget = activeShare ?? (sharing && active && owner && (active.shared || ownedShares.includes(active.id))
+    ? { owner, id: active.id } : undefined);
   const chatTools = workspace.account?.conversationTools === true;
   const folders = workspace.account?.folders ?? [];
   const available = workspace.account?.availableProviders ?? [];
   const paused = workspace.account?.pausedProviders ?? [];
+
+  useEffect(() => {
+    if (!owner || !sharing) return;
+    const controller = new AbortController();
+    let pending = false;
+    async function refresh() {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        const { conversations, owned } = await workspaceRequest<{ conversations: IncomingShare[]; owned: string[] }>('/sharing/incoming', 'GET', undefined, controller.signal);
+        if (!controller.signal.aborted) { setIncomingShares(conversations); setOwnedShares(owned); }
+      } catch { /* The next refresh can recover after an interruption. */ }
+      finally { pending = false; }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 6000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [owner, sharing]);
 
   useEffect(() => {
     if (!preferences) return;
@@ -156,6 +189,7 @@ export default function App() {
   function clearChat() {
     if (workspace.busy) return;
     workspace.resetActive();
+    setActiveShare(undefined);
     setGuestMessages([]);
     setHistoryScope('all');
     setView('chat');
@@ -170,6 +204,7 @@ export default function App() {
   function startTemporary() {
     if (workspace.busy) return;
     workspace.resetActive(true);
+    setActiveShare(undefined);
     setView('chat');
     setInput('');
     setMobileOpen(false);
@@ -181,6 +216,7 @@ export default function App() {
 
   async function openSaved(id: string, hit?: ConversationSearchHit) {
     if (!await workspace.open(id)) return false;
+    setActiveShare(undefined);
     if (temporary && owner) setInput(getDraft(owner));
     setSearchHit(hit);
     setView('chat');
@@ -286,6 +322,12 @@ export default function App() {
     />
   );
 
+  const ownedActions = active && !temporary && !activeShare ? <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
+    chat={active} folders={folders} organize={chatTools ? workspace.organize : undefined}
+    summary={workspace.account?.summariesSupported ? { canGenerate: available.includes(active.provider) } : undefined}
+    onShare={sharing ? () => { shareTrigger.current = document.activeElement as HTMLElement; setManageShare(active.id); } : undefined}
+    rename={workspace.rename} remove={workspace.remove} /> : undefined;
+
   if (workspace.mode === 'expired') return (
     <main className="session-expired"><h1>Your session has ended</h1>
       <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
@@ -309,6 +351,13 @@ export default function App() {
         onSearch={workspace.account?.conversationSearch ? () => setSearchOpen(true) : undefined}
         chatTools={chatTools} folders={folders} historyScope={historyScope} onHistoryScope={setHistoryScope}
         onNewTemporary={startTemporary} onFolders={() => { setMobileOpen(false); setFoldersOpen(true); }}
+        shared={sharing ? incomingShares : undefined} activeShare={activeShare}
+        onOpenShared={(chat) => {
+          if (workspace.busy) return;
+          workspace.resetActive();
+          setActiveShare({ owner: chat.owner, id: chat.id });
+          setView('chat'); setMobileOpen(false); setModelOpen(false); setModeOpen(false);
+        }}
       />
       {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
 
@@ -324,13 +373,13 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-actions">
-            <ResponseModePicker
+            {!sharedTarget && <ResponseModePicker
               mode={responseMode}
               open={modeOpen}
               onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
               onClose={() => setModeOpen(false)}
               onSelect={chooseResponseMode}
-            />
+            />}
             <div className={owner ? 'topbar-widgets has-lessons' : 'topbar-widgets'}>
               <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
                 <Clock3 size={14} aria-hidden="true" />
@@ -340,7 +389,7 @@ export default function App() {
               <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
                 preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
             </div>
-            {view === 'chat' && (
+            {view === 'chat' && !sharedTarget && (
               <ModelPicker
                 currentModel={currentModel}
                 selectedModel={displayedModel}
@@ -372,6 +421,11 @@ export default function App() {
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
+        ) : sharedTarget ? (
+          <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} actions={ownedActions} onLeave={() => {
+            setIncomingShares((current) => current.filter((chat) => chat.id !== sharedTarget.id || chat.owner !== sharedTarget.owner));
+            clearChat();
+          }} />
         ) : !temporary && !active && guestMessages.length === 0 ? (
           <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
@@ -383,9 +437,7 @@ export default function App() {
             saved={Boolean(active) && !temporary}
             temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy}
             workspaceStatus={status}
-            actions={active && !temporary ? <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
-              chat={active} folders={folders} organize={chatTools ? workspace.organize : undefined}
-              rename={workspace.rename} remove={workspace.remove} /> : undefined}
+            actions={ownedActions}
             onEdit={active && chatTools ? (id, text) => workspace.editMessage(id, text, responseMode) : undefined}
             onBranch={active && chatTools && !temporary ? async (id) => {
               if (!await workspace.branch(id)) return false;
@@ -411,6 +463,13 @@ export default function App() {
         )}
         {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
       </main>
+      {manageShare && <ShareConversation id={manageShare} key={manageShare}
+        onShared={() => workspace.markShared(manageShare)}
+        onClose={() => {
+          setManageShare(undefined);
+          if (shareTrigger.current?.isConnected) shareTrigger.current.focus();
+          else document.querySelector<HTMLButtonElement>('.share-header-button')?.focus();
+        }} />}
       {searchOpen && workspace.mode === 'ready' && <ConversationSearch
         recent={workspace.account?.conversations ?? []}
         onClose={() => setSearchOpen(false)}

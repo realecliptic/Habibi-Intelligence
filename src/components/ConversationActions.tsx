@@ -1,5 +1,7 @@
 import { useCopy } from '../workspace-language';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChatSummary } from './ChatSummary';
+import { Share2 } from 'lucide-react';
 import type { ChatFolder, ConversationOrganization, ConversationSummary } from '../workspace-contract';
 
 interface Props {
@@ -10,15 +12,18 @@ interface Props {
   chat: ConversationSummary;
   folders: ChatFolder[];
   organize?: (changes: ConversationOrganization) => Promise<boolean>;
+  summary?: { canGenerate: boolean };
+  onShare?: () => void;
 }
 
-export function ConversationActions({ title, busy, rename, remove, chat, folders, organize }: Props) {
+export function ConversationActions({ title, busy, rename, remove, chat, folders, organize, summary, onShare }: Props) {
   const t = useCopy();
-  const [mode, setMode] = useState<'closed' | 'actions' | 'rename' | 'delete'>('closed');
+  const [mode, setMode] = useState<'closed' | 'actions' | 'rename' | 'delete' | 'summary'>('closed');
+  const trigger = useRef<HTMLButtonElement>(null);
   const [nextTitle, setNextTitle] = useState(title);
 
   useEffect(() => {
-    if (mode === 'closed') return;
+    if (mode === 'closed' || mode === 'summary') return;
     function close(event: KeyboardEvent) {
       if (event.key === 'Escape') setMode('closed');
     }
@@ -28,10 +33,14 @@ export function ConversationActions({ title, busy, rename, remove, chat, folders
 
   return (
     <div className="saved-chat-actions">
-      <button className="workspace-action" type="button" disabled={busy} aria-expanded={mode !== 'closed'}
+      {onShare && <button className="workspace-action share-header-button" type="button" disabled={busy}
+        onClick={onShare}><Share2 size={15} aria-hidden="true" />{t('Share')}</button>}
+      <button className="workspace-action" ref={trigger} type="button" disabled={busy} aria-expanded={mode !== 'closed'}
         onClick={() => setMode(mode === 'closed' ? 'actions' : 'closed')}>{t('Manage')}</button>
       {mode === 'actions' && (
         <div className="saved-chat-panel">
+          {onShare && <button className="workspace-action" type="button" onClick={() => { setMode('closed'); onShare(); }}>{t('Share conversation')}</button>}
+          {summary && <button className="workspace-action" type="button" onClick={() => setMode('summary')}>{t('Conversation summary')}</button>}
           {organize && <>
             {!chat.archived && <button className="workspace-action" disabled={busy} onClick={async () => {
               if (await organize({ pinned: !chat.pinned })) setMode('closed');
@@ -49,6 +58,8 @@ export function ConversationActions({ title, busy, rename, remove, chat, folders
           <button className="workspace-action danger-action" onClick={() => setMode('delete')}>{t('Delete conversation')}</button>
         </div>
       )}
+      {mode === 'summary' && summary && <ChatSummary id={chat.id} canGenerate={summary.canGenerate && !busy}
+        onClose={() => { setMode('closed'); trigger.current?.focus(); }} />}
       {mode === 'rename' && (
         <form className="saved-chat-panel" onSubmit={async (event) => {
           event.preventDefault();

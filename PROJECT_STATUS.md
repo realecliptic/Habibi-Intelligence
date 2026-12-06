@@ -58,6 +58,8 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Personal provider API keys | In Progress | Gemini, OpenAI and Claude use account-specific encrypted keys and official streaming endpoints. API keys are excluded from exports and backups. Schema v11 and live provider verification are pending. |
 | Weather widget | In Progress | Open-Meteo supplies current conditions, forecasts, UV and CAMS air quality. Settings can change the default Grantham location and choose Celsius or Fahrenheit on the current device. Production rollout is pending. |
 | Next Lesson widget | In Progress | The signed-in toolbar shows the next room and opens the timetable details. The supplied four timetables are imported privately for the confirmed term. Future term rotation and production rollout are pending. |
+| Conversation summaries and memory | In Progress | Saved chats can generate and store a provider-metered recap. Opt-in account memory uses user-managed notes in regular chats. Schema v12 and rollout are pending. |
+| Conversation sharing | In Progress | Implemented and tested locally with Owner, Editor and Viewer access, revocable links, live updates, text attachments, and owner-metered editor replies. Schema v13 and production verification are pending. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
 
@@ -84,4 +86,4 @@ See the [Google account implementation and rollout report](GOOGLE_ACCOUNTS.md). 
 
 ## Future features
 
-**Deferred.** Image and document uploads, voice, web search, conversation sharing and summaries, multiple-model collaboration, Habibi Land knowledge, advanced analytics and additional providers.
+**Deferred.** General image and document uploads, voice, web search, multiple-model collaboration and additional providers.

@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
@@ -24,12 +24,16 @@ type ConversationViewProps = {
   archived?: boolean;
   busy?: boolean;
   onEdit?: (id: string, text: string) => Promise<boolean>;
+  canEditMessage?: (message: Message) => boolean;
+  preserveFollowingMessages?: boolean;
+  onDeleteMessage?: (id: string) => void;
   onBranch?: (id: string) => Promise<boolean>;
   onFeedback?: (id: string, feedback: ReplyFeedback | null) => Promise<boolean>;
 };
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
-  saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit, onBranch, onFeedback,
+  saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback,
 }: ConversationViewProps) {
   const t = useCopy();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -101,7 +105,9 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
                 <div className="message-body">
                   <div className="message-label">
-                    {message.role === 'user' ? t('You') : 'Habibi Intelligence'}
+                    {message.author?.picture && <img className="shared-message-avatar" src={message.author.picture} alt="" referrerPolicy="no-referrer" />}
+                    {message.author ? <>{message.author.name}<span className="shared-message-role">{t(message.author.role === 'owner' ? 'Owner' : 'Editor')}</span></>
+                      : message.role === 'user' ? t('You') : 'Habibi Intelligence'}
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
                   {message.role === 'assistant' ? (
@@ -112,14 +118,18 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     event.preventDefault();
                     if (await onEdit(editor.id, editor.text.trim())) setEditor(undefined);
                   }}>
-                    <textarea autoFocus aria-label={t('Edit message')} value={editor.text} maxLength={MESSAGE_LIMIT} required disabled={busy}
+                    <textarea autoFocus aria-label={t('Edit message')} value={editor.text} maxLength={MESSAGE_LIMIT} required={!message.attachments?.length} disabled={busy}
                       onChange={(event) => setEditor({ id: editor.id, text: event.currentTarget.value })} />
-                    {index < messages.length - 1 && <small>{t('Editing replaces the messages after this point.')}</small>}
+                    {!preserveFollowingMessages && index < messages.length - 1 && <small>{t('Editing replaces the messages after this point.')}</small>}
                     <div className="message-tools">
-                      <button type="submit" disabled={busy || !editor.text.trim() || editor.text.trim() === message.text}>{t('Save and resend')}</button>
+                      <button type="submit" disabled={busy || (!editor.text.trim() && !message.attachments?.length) || editor.text.trim() === message.text}>
+                        {t(preserveFollowingMessages ? 'Save changes' : 'Save and resend')}</button>
                       <button type="button" disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel')}</button>
                     </div>
                   </form> : <p>{message.text}</p>}
+                  {message.attachments?.map((file, index) => <details className="shared-attachment" key={file.name + index}>
+                    <summary>{file.name}</summary><pre>{file.text}</pre>
+                  </details>)}
                   {message.finishReason === 'length' && <div className="reply-limit">
                     <span>{t('The model reached the reply limit.')}</span>
                     {onContinue && index === messages.length - 1 &&
@@ -138,8 +148,10 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                           onClick={() => void onFeedback(message.id!, message.feedback === 'down' ? null : 'down')}><ThumbsDown size={15} /></button>
                       </div>}
                     </div>
-                  ) : message.id && (!editor || editor.id !== message.id) && (onEdit || onBranch) ? <div className="message-tools user-message-tools">
-                    {onEdit && <button type="button" disabled={busy} onClick={() => setEditor({ id: message.id!, text: message.text })}><Pencil size={14} />{t('Edit message')}</button>}
+                  ) : message.id && (!editor || editor.id !== message.id) && ((onEdit && (canEditMessage?.(message) ?? true)) || onBranch) ? <div className="message-tools user-message-tools">
+                    {onEdit && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy} onClick={() => setEditor({ id: message.id!, text: message.text })}><Pencil size={14} />{t('Edit message')}</button>}
+                    {onDeleteMessage && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy}
+                      onClick={() => onDeleteMessage(message.id!)}><Trash2 size={14} />{t('Delete message')}</button>}
                     {onBranch && <button type="button" disabled={busy} onClick={() => void onBranch(message.id!)}><GitBranch size={14} />{t('Branch from here')}</button>}
                   </div> : null}
                 </div>

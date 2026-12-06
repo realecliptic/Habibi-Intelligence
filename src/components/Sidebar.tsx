@@ -1,11 +1,11 @@
 import { useCopy } from '../workspace-language';
 import {
   Archive, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
-  ShieldCheck, X,
+  Share2, ShieldCheck, X,
 } from 'lucide-react';
 import { type RefObject } from 'react';
 import { AccountMenu } from './AccountSettings';
-import type { ChatFolder, ConversationSummary, GoogleProfile } from '../workspace-contract';
+import type { ChatFolder, ConversationSummary, GoogleProfile, IncomingShare, SharedTarget } from '../workspace-contract';
 import { workspace, type View } from '../design';
 import { FolderMark } from './ChatFolders';
 
@@ -30,12 +30,15 @@ type SidebarProps = {
   onHistoryScope: (scope: string) => void;
   onNewTemporary: () => void;
   onFolders: () => void;
+  shared?: IncomingShare[];
+  activeShare?: SharedTarget;
+  onOpenShared: (chat: IncomingShare) => void;
 };
 
 export function Sidebar({
   view, collapsed, onNewConversation, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch, chatTools, folders, historyScope,
-  onHistoryScope, onNewTemporary, onFolders,
+  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared,
 }: SidebarProps) {
   const t = useCopy();
   const archive = historyScope === 'archive';
@@ -106,6 +109,19 @@ export function Sidebar({
               {!history.length && <p className="saved-history-empty">{t(archive ? 'No archived chats' : selectedFolder ? 'No active chats in this folder' : 'No saved conversations yet')}</p>}
               {chatRows(recent)}
             </nav>
+            {shared && <>
+              <div className="history-heading"><span>{t('Shared with me')}</span></div>
+              <nav className="history-list saved-history" aria-label={t('Shared with me')}>
+                {!shared.length && <p className="saved-history-empty">{t('No shared conversations yet')}</p>}
+                {shared.map((chat) => {
+                  const current = activeShare?.id === chat.id && activeShare.owner === chat.owner;
+                  return <button type="button" className={`history-item${current ? ' active' : ''}`} key={chat.owner + '/' + chat.id}
+                    aria-current={current ? 'page' : undefined} title={chat.title} onClick={() => onOpenShared(chat)}>
+                    <Share2 size={15} aria-hidden="true" /><span>{chat.title}<small>{t(chat.role === 'viewer' ? 'Viewer' : 'Editor')}</small></span>
+                  </button>;
+                })}
+              </nav>
+            </>}
           </>
         )}
       </div>

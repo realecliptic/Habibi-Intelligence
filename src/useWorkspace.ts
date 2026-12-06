@@ -44,6 +44,18 @@ const messages: Record<string, string> = {
   conversation_changed: 'The conversation changed on another device. Reopen it before editing.',
   folder_name_taken: 'You already have a folder with that name.',
   folder_limit: 'You can create up to 30 folders.',
+  summary_in_progress: 'A summary is already being generated.',
+  summary_empty: 'Write a message before generating a summary.',
+  share_view_only: 'You have Viewer access to this conversation.',
+  share_confirmation_required: 'Confirm who can see the existing content before sharing.',
+  share_account_unavailable: 'Choose a different, approved Google account.',
+  share_key_consent: 'The owner has not enabled use of their personal API key for editors.',
+  collaborator_limit: 'You reached the owner’s AI request limit for this conversation.',
+  invalid_attachment: 'Choose up to two supported text files within the message limit.',
+  invalid_text: 'Enter a message within the character limit.',
+  invalid_memory_note: 'Enter a short memory note on one line.',
+  memory_limit: 'Your memory is full. Delete a note before adding another.',
+  memory_not_found: 'This memory note is no longer available.',
   folder_not_found: 'This folder is no longer available.',
   message_not_found: 'This message is no longer available. Reopen the conversation.',
   provider_output_limit: 'The model reached its output limit. Try again or send a shorter prompt.',
@@ -56,11 +68,11 @@ export class WorkspaceRequestError extends Error {
   }
 }
 
-export async function workspaceRequest<T>(path = '', method = 'GET', data?: object, signal?: AbortSignal): Promise<T> {
+export async function workspaceRequest<T>(path = '', method = 'GET', data?: object, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
   try {
     const response = await fetch(API_PATH + path, {
       method, signal, cache: 'no-store',
-      headers: { ...accountHeaders(), ...(data ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { ...accountHeaders(), ...headers, ...(data ? { 'Content-Type': 'application/json' } : {}) },
       body: data ? JSON.stringify(data) : undefined,
     });
     const result = await response.json();
@@ -462,6 +474,12 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   return {
     mode, account, active, temporary, busy, replyDraft, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
     organize, editMessage, branch, rateReply, changeFolder, savePreference, updateProviders,
+    markShared(id: string) {
+      setActive((chat) => chat?.id === id ? { ...chat, shared: 1 } : chat);
+      setAccount((latest) => latest && ({
+        ...latest, conversations: latest.conversations.map((chat) => chat.id === id ? { ...chat, shared: 1 } : chat),
+      }));
+    },
     retry: () => { setMode('loading'); setReload((current) => current + 1); },
   };
 }

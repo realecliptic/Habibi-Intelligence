@@ -6,6 +6,8 @@ import { importConversation } from './chat-import.mjs';
 import { listFolders } from './conversation-tools.mjs';
 import { getConversation, listConversations, transaction, WorkspaceError } from './storage.mjs';
 import { getUsage, modelUsage } from './usage.mjs';
+import { memoryNotes } from './account-memory.mjs';
+import { getChatSummary } from './chat-summaries.mjs';
 
 function fail(status, code) {
   throw new WorkspaceError(status, code);
@@ -114,6 +116,7 @@ export async function exportAccount(db, response, { identity, subject, token }) 
     account: { id: owner, email, googleSubject, displayName: identity.displayName, picture: identity.picture,
       createdAt: identity.createdAt, lastSignIn: identity.lastSignIn, role, status: 'approved' },
     preferences: JSON.parse(preferences),
+    memoryNotes: memoryNotes(db, owner),
     folders,
     usage: getUsage(db, subject, owner),
     models: modelUsage(db, subject),
@@ -136,7 +139,8 @@ export async function exportAccount(db, response, { identity, subject, token }) 
         if (error instanceof WorkspaceError && error.message === 'conversation_not_found') continue;
         throw error;
       }
-      yield separator + JSON.stringify({ ...chat, folder: foldersById.get(chat.folderId) });
+      const { summary } = getChatSummary(db, { ...chat, owner });
+      yield separator + JSON.stringify({ ...chat, folder: foldersById.get(chat.folderId), ...(summary && { summary }) });
       separator = ',';
     }
     yield ']}';
