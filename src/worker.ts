@@ -23,13 +23,13 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
   '/shared-conversation.css', '/shared-conversation.js']);
 
-function documentHeaders(headers: Headers, login: boolean, workspace = false) {
+function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
   headers.set('Cache-Control', 'private, no-store');
   headers.set('Content-Security-Policy', [
     "default-src 'self'",
     "script-src 'self'" + (login ? ' https://accounts.google.com/gsi/client' : ''),
     "style-src 'self' 'unsafe-inline'" + (login ? ' https://accounts.google.com/gsi/style' : ''),
-    "img-src 'self' https://lh3.googleusercontent.com",
+    "img-src 'self' https://lh3.googleusercontent.com" + (workspace ? " blob: data:" : shared ? " data:" : ""),
     "connect-src 'self'" + (login ? ' https://accounts.google.com/gsi/' : ''),
     "frame-src " + (login ? 'https://accounts.google.com/gsi/' : "'none'"),
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
@@ -110,6 +110,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
   if (path === '/share') {
     const page = html(sharedLinkPage(), 200, false, head);
+    documentHeaders(page.headers, false, false, true);
     page.headers.set('Referrer-Policy', 'no-referrer');
     return page;
   }

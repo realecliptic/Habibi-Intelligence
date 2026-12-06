@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { FOLDER_COLORS, FOLDER_ICONS, MESSAGE_LIMIT, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
-import { ensureConversationCapacity, transaction, WorkspaceError } from './storage.mjs';
+import { FOLDER_COLORS, FOLDER_ICONS, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
+import { validateAttachedText, validatedAttachments } from './attachments.mjs';
+import { checkAttachmentStorage, ensureConversationCapacity, transaction, WorkspaceError } from './storage.mjs';
 import { ensureFolderCapacity } from './conversation-tools.mjs';
 
 function invalid() {
@@ -42,10 +43,20 @@ export function importConversation(db, owner, source) {
   const updatedAt = timestamp(source.updatedAt);
   const messages = source.messages.map((message) => {
     if (!message || !['user', 'assistant'].includes(message.role)) invalid();
-    const text = string(message.text, message.role === 'assistant' ? 24_000 : MESSAGE_LIMIT);
+    let attachments = [];
+    let text;
+    try {
+      if (message.role === 'user') {
+        attachments = validatedAttachments(message.attachments);
+        text = validateAttachedText(message.text, attachments);
+      } else text = string(message.text, 24_000);
+    } catch (error) {
+      if (error instanceof WorkspaceError) invalid();
+      throw error;
+    }
     return [owner, id, randomUUID(), message.role, text, timestamp(message.timestamp),
       message.role === 'assistant' && message.finishReason === 'length' ? 'length' : null,
-      message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null];
+      message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null, JSON.stringify(attachments)];
   });
 
   return transaction(db, () => {
@@ -58,9 +69,10 @@ export function importConversation(db, owner, source) {
     db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt, pinned, archived) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(owner, id, title, source.provider, updatedAt, Number(pinned), Number(archived));
     const insert = db.prepare(`
-      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, feedback) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, feedback, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of messages) insert.run(...entry);
+    checkAttachmentStorage(db, owner, id);
     if (source.folder != null) {
       if (typeof source.folder !== 'object' || Array.isArray(source.folder)) invalid();
       const folder = importFolder(db, owner, source.folder);

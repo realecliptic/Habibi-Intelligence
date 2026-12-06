@@ -1,3 +1,4 @@
+import type { ImageAttachment } from './attachment-contract';
 import { API_PATH, GENERATION_CONTENT_TYPE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
 
 export class GenerationError extends Error {
@@ -13,10 +14,10 @@ export async function streamReply(
 }
 
 export function streamTemporaryReply(
-  provider: SaveProvider, messages: Pick<SavedMessage, 'role' | 'text'>[], tone: string,
+  provider: SaveProvider, context: { messages: Pick<SavedMessage, 'role' | 'text'>[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
   signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
 ) {
-  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, messages, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta);
+  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta);
 }
 
 export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {

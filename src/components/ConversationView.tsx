@@ -1,3 +1,5 @@
+import { attachmentTextCost } from '../attachment-contract';
+import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
 import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -120,7 +122,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     event.preventDefault();
                     if (await onEdit(editor.id, editor.text.trim())) setEditor(undefined);
                   }}>
-                    <textarea autoFocus aria-label={t('Edit message')} value={editor.text} maxLength={MESSAGE_LIMIT} required={!message.attachments?.length} disabled={busy}
+                    <textarea autoFocus aria-label={t('Edit message')} value={editor.text} maxLength={Math.max(0, MESSAGE_LIMIT - attachmentTextCost(message.attachments ?? []))} required={!message.attachments?.length} disabled={busy}
                       onChange={(event) => setEditor({ id: editor.id, text: event.currentTarget.value })} />
                     {!preserveFollowingMessages && index < messages.length - 1 && <small>{t('Editing replaces the messages after this point.')}</small>}
                     <div className="message-tools">
@@ -128,10 +130,8 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                         {t(preserveFollowingMessages ? 'Save changes' : 'Save and resend')}</button>
                       <button type="button" disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel')}</button>
                     </div>
-                  </form> : <p>{message.text}</p>}
-                  {message.attachments?.map((file, index) => <details className="shared-attachment" key={file.name + index}>
-                    <summary>{file.name}</summary><pre>{file.text}</pre>
-                  </details>)}
+                  </form> : message.text && <p>{message.text}</p>}
+                  {message.attachments?.map((file, index) => <MessageAttachment key={file.name + index} file={file} />)}
                   {message.finishReason === 'length' && <div className="reply-limit">
                     <span>{t('The model reached the reply limit.')}</span>
                     {onContinue && index === messages.length - 1 &&

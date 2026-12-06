@@ -1306,3 +1306,26 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   .share-invite > label:first-child { grid-column: 1 / -1; }
   .conversation-title > .shared-role { order: 3; }
 }
+
+.attachment-control { position: relative; }
+.attachment-control summary { list-style: none; cursor: pointer; }
+.attachment-control summary::-webkit-details-marker { display: none; }
+.attachment-control summary[aria-disabled="true"] { opacity: .55; cursor: default; }
+.attachment-options {
+  position: absolute; z-index: 4; inset-inline-start: 0; bottom: calc(100% + 6px); min-width: 172px;
+  display: grid; gap: 3px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.attachment-option {
+  position: relative;
+  display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 5px 9px;
+  border-radius: 6px; color: var(--text); font-size: 13px; white-space: nowrap;
+}
+.attachment-option:hover, .attachment-option:focus-within { background: var(--accent-wash); }
+.attachment-option:focus-within { outline: 2px solid var(--accent); }
+.attachment-option input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.attachment-options svg { color: var(--accent); flex: none; }
+.shared-file-list li { min-width: 0; max-width: 100%; }
+.shared-file-list img { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; }
+.shared-file-list small { display: block; color: var(--muted); }
+.shared-attachment img { display: block; max-width: 100%; max-height: 360px; margin-top: 8px; object-fit: contain; border-radius: 6px; }

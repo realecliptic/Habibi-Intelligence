@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -755,6 +756,58 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
       adapters.delete('Gemma');
       resetFixtureLimits();
+    }
+  });
+
+  await t.test('uploads persist privately, reach the model, and stay out of temporary history', async () => {
+    const id = randomUUID();
+    const own = { session: other };
+    const image = { kind: 'image', name: 'Photo.jpg', data: readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)).toString('base64') };
+    const document = { name: 'Notes.pdf', text: 'The signed note contains fixture text.', truncated: true };
+    const message = { id: randomUUID(), text: '', attachments: [image, document] };
+    const chatPath = '/conversations/' + id;
+    const supplied = [];
+    const { perMinute } = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get();
+    db.prepare("UPDATE provider_limits SET perMinute = 40 WHERE provider = 'Gemma'").run();
+    adapters.set('Gemma', {
+      models: async () => [{ id: 'fixture-gemma', name: 'Gemma' }],
+      async *stream(input) {
+        supplied.push(input);
+        yield { type: 'done', result: { text: 'Received attachment context.' } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    try {
+      const start = { id, title: 'Upload check', provider: 'Gemma', firstMessage: message };
+      await expect(post('/conversations', { ...start, firstMessage: { ...message, attachments: [{ ...image, data: 'VEVTVA==' }] } }, own), 400, 'invalid_attachment');
+      await expect(post('/conversations', start), 401);
+      const result = await expect(post('/conversations', start, own), 200);
+      assert.deepEqual(result.messages[0].attachments, [image, document]);
+      assert.deepEqual((await expect(api(chatPath, own), 200)).messages[0].attachments, [image, document]);
+      await expect(api(chatPath, { session: admin }), 404, 'conversation_not_found');
+      assert.match(await (await post(chatPath + '/generate', { promptId: message.id }, own)).text(), /Received attachment context\./u);
+      assert.equal(supplied[0].image.data, image.data);
+      assert.equal(supplied[0].image.mimeType, 'image/jpeg');
+      assert.match(supplied[0].messages.at(-1).text, /fixture text/u);
+      assert.doesNotMatch(supplied[0].messages.at(-1).text, /undefined/u);
+      const temporary = await post('/temporary/generate', {
+        provider: 'Gemma', attemptId: randomUUID(), messages: [{ role: 'user', text: 'Read this image' }], image,
+      }, own);
+      assert.match(await temporary.text(), /Received attachment context\./u);
+      assert.equal(supplied[1].image.data, image.data);
+      const stored = db.prepare('SELECT count(*) AS n FROM messages WHERE owner = ? AND instr(attachments, ?) > 0').get(other.account, image.data);
+      assert.equal(stored.n, 1);
+      const share = await expect(api('/sharing/manage/' + id, { ...own, method: 'PATCH', body: { mode: 'anyone', acknowledged: true } }), 200);
+      const viewed = await expect(call('/api/public-share', { headers: { 'X-HI-Share': share.token } }), 200);
+      assert.deepEqual(viewed.messages[0].attachments, [image, document]);
+      const imported = await expect(post('/conversations/import', { conversation: result }, { session: admin }), 200);
+      assert.equal(imported.imported, true);
+      const exportResponse = await api('/account/export', { session: admin });
+      assert.ok((await exportResponse.json()).conversations.some(chat => chat.title === start.title && chat.messages[0].attachments?.[0].data === image.data));
+    } finally {
+      db.prepare('DELETE FROM conversations WHERE title = ? AND owner IN (?, ?)').run('Upload check', other.account, admin.account);
+      db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
+      adapters.delete('Gemma');
     }
   });
 

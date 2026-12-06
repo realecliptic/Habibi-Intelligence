@@ -1,3 +1,4 @@
+import { messageBodyLimit } from '../src/attachment-contract.ts';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createServer as createVite } from 'vite';
-import { BODY_LIMIT, PROVIDER_CHECK_PATH } from '../src/workspace-contract.ts';
+import { PROVIDER_CHECK_PATH } from '../src/workspace-contract.ts';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { getUsage, generate, reserveUsage } from '../backend/usage.mjs';
@@ -153,7 +154,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await realFetch(localBackend + '/', { headers: { 'X-HI-Identity': owner } })).status, 401);
   assert.equal((await api('/conversations', 'POST', memberSession, start, 'https://elsewhere.invalid')).status, 403);
   assert.equal((await api('/conversations', 'POST', memberSession, { ...start, provider: 'Unknown' })).status, 400);
-  assert.equal((await api('/conversations', 'POST', memberSession, { ...start, title: 'X'.repeat(BODY_LIMIT) })).status, 413);
+  assert.equal((await api('/conversations', 'POST', memberSession, { ...start, title: 'X'.repeat(messageBodyLimit('/conversations', 'POST')) })).status, 413);
   assert.equal((await api('/preferences', 'PATCH', memberSession, { administrator: true })).status, 400);
 
   for (let retry = 0; retry < 2; retry += 1) {

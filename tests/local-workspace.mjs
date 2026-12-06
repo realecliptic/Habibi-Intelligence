@@ -66,7 +66,7 @@ const vite = await createVite({ configFile: false, server: { middlewareMode: tru
 const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
 const dist = resolve('dist');
 const types = {
-  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2',
 };
 const env = {

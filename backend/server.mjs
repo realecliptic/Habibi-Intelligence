@@ -9,8 +9,10 @@ import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, read
 import {
   ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
   KEY_PROVIDERS, MEMORY_PATH, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
-  TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
+  TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
+import { messageBodyLimit } from '../src/attachment-contract.ts';
+import { validateAttachedText, validatedAttachments, validatedImage } from './attachments.mjs';
 import { GEMMA_CONTEXT_CHARS } from '../src/gemma-relay-contract.ts';
 import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
@@ -25,7 +27,7 @@ import { changeMemory, memoryState } from './account-memory.mjs';
 import { deleteChatSummary, generateChatSummary, getChatSummary } from './chat-summaries.mjs';
 import {
   accessToShare, changeShare, changeSharedMessage, linkConversation, removeCollaborator, sharedConversation,
-  sharedWithMe, sharingState, textAttachments, validateSharedText,
+  sharedWithMe, sharingState,
 } from './conversation-sharing.mjs';
 import {
   branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
@@ -87,7 +89,8 @@ async function readJson(request, limit = BODY_LIMIT) {
 
 function message(value) {
   const body = object(value);
-  return { id: identifier(body.id), text: text(body.text, MESSAGE_LIMIT) };
+  const attachments = validatedAttachments(body.attachments);
+  return { id: identifier(body.id), text: validateAttachedText(body.text, attachments), attachments };
 }
 
 function temporaryContext(value) {
@@ -95,7 +98,7 @@ function temporaryContext(value) {
   const messages = value.map((entry) => {
     const { role, text: content } = object(entry);
     if (role !== 'user' && role !== 'assistant') fail(400, 'invalid_chat_context');
-    return { role, text: text(content, role === 'user' ? MESSAGE_LIMIT : GEMMA_CONTEXT_CHARS) };
+    return { role, text: text(content, GEMMA_CONTEXT_CHARS) };
   });
   if (messages[0].role !== 'user' || messages.at(-1).role !== 'user' ||
       messages.reduce((total, item) => total + item.text.length, 0) > GEMMA_CONTEXT_CHARS) fail(400, 'invalid_chat_context');
@@ -156,6 +159,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       memorySupported: true,
       summariesSupported: true,
       sharingSupported: true,
+      uploadsSupported: true,
       personalIntegrations: true,
       conversationSearch: true,
       regenerateReply: true,
@@ -218,7 +222,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       return setReplyFeedback(db, owner, id, identifier(rawMessage), body.feedback);
     }
     if (rawMessage && !feedbackPath && method === 'PATCH') {
-      return editConversationMessage(db, owner, id, identifier(rawMessage), text(body.text, MESSAGE_LIMIT),
+      return editConversationMessage(db, owner, id, identifier(rawMessage), body.text,
         text(body.updatedAt, 35), identifier(body.tailId));
     }
     return fail(405, 'method_not_allowed');
@@ -354,7 +358,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       const body = (['POST', 'PATCH', 'PUT'].includes(method) || (method === 'DELETE' && path.startsWith('/sharing/manage/')))
         ? await readJson(request, path === '/conversations/import' ? IMPORT_LIMIT
-          : path === TEMPORARY_GENERATION_PATH ? TEMPORARY_BODY_LIMIT : BODY_LIMIT) : undefined;
+          : messageBodyLimit(path, method)) : undefined;
       if (body) readSession(db, token);
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
@@ -387,8 +391,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           send(response, 200, { removed: true });
         } else if (operation === 'messages' && method === 'POST' && !target) {
           accessToShare(db, identity, sharedOwner, id, true);
-          const attachments = textAttachments(body.attachments);
-          appendMessage(db, sharedOwner, id, { id: identifier(body.id), text: validateSharedText(body.text, attachments), attachments, actor: owner });
+          const attachments = validatedAttachments(body.attachments);
+          appendMessage(db, sharedOwner, id, { id: identifier(body.id), text: validateAttachedText(body.text, attachments), attachments, actor: owner });
           const { role } = accessToShare(db, identity, sharedOwner, id);
           send(response, 200, sharedConversation(db, sharedOwner, id, identity, role));
         } else if (operation === 'messages' && target && ['PATCH', 'DELETE'].includes(method)) {
@@ -486,7 +490,9 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
-          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId), adapterFor, knowledge });
+          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages),
+          image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
+          attemptId: identifier(body.attemptId), adapterFor, knowledge });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);

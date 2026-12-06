@@ -1,3 +1,4 @@
+import { messageWithAttachments, type ChatAttachment } from './attachment-contract';
 import { useEffect, useRef, useState } from 'react';
 import {
   API_PATH, CHAT_CONTEXT_MESSAGES, type ChatFolder, type ConversationOrganization, type ModelUsage, type ReplyFeedback,
@@ -51,7 +52,8 @@ const messages: Record<string, string> = {
   share_account_unavailable: 'Choose a different, approved Google account.',
   share_key_consent: 'The owner has not enabled use of their personal API key for editors.',
   collaborator_limit: 'You reached the owner’s AI request limit for this conversation.',
-  invalid_attachment: 'Choose up to two supported text files within the message limit.',
+  invalid_attachment: 'Choose supported images or documents within the attachment limits.',
+  attachment_capacity: 'This workspace or chat is out of attachment storage. Delete an old chat or start a new one.',
   invalid_text: 'Enter a message within the character limit.',
   invalid_memory_note: 'Enter a short memory note on one line.',
   memory_limit: 'Your memory is full. Delete a note before adding another.',
@@ -122,7 +124,13 @@ export function notifySessionChange() {
 }
 
 function temporaryContext(messages: SavedConversation['messages']) {
-  return recentGemmaContext(messages.slice(-CHAT_CONTEXT_MESSAGES)).map(({ role, text }) => ({ role, text }));
+  const context = recentGemmaContext(messages.slice(-CHAT_CONTEXT_MESSAGES).map((message) => ({
+    ...message, text: messageWithAttachments(message.text, message.attachments),
+  })));
+  const files = context.flatMap((message) => message.attachments ?? []);
+  return { messages: context.map(({ role, text }) => ({ role, text })), hasAttachments: files.length > 0,
+    image: files.reverse().find((file) => file.kind === 'image') };
+
 }
 
 export function useWorkspace(report: (message: string) => void, guest: boolean) {
@@ -339,16 +347,16 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     current.controller.abort();
   }
 
-  function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void) {
+  function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void, attachments: ChatAttachment[] = []) {
     return run(async (current) => {
+      const title = (text || attachments[0]?.name || 'New conversation').replace(/\s+/gu, ' ').slice(0, 60);
       if (temporary) {
         if ((active?.messages.length ?? 0) >= 299) throw new WorkspaceRequestError('message_limit');
         const id = crypto.randomUUID();
         const timestamp = new Date().toISOString();
-        const title = text.replace(/\s+/gu, ' ').slice(0, 60);
         const chat: SavedConversation = {
           id: active?.id ?? crypto.randomUUID(), title: active?.title ?? title, provider, updatedAt: timestamp,
-          messages: [...(active?.messages ?? []), { id, role: 'user', text, timestamp }],
+          messages: [...(active?.messages ?? []), { id, role: 'user', text, timestamp, attachments }],
         };
         setActive(chat);
         onSaved();
@@ -356,16 +364,16 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         return;
       }
       const existingId = active?.id;
-      const key = JSON.stringify([existingId, provider, text]);
+      const key = JSON.stringify([existingId, provider, text, attachments]);
       if (pendingSave.current?.key !== key) {
         pendingSave.current = { key, chatId: existingId ?? crypto.randomUUID(), messageId: crypto.randomUUID() };
       }
       const { chatId, messageId } = pendingSave.current;
-      const message = { id: messageId, text };
+      const message = { id: messageId, text, ...(attachments.length && { attachments }) };
       const chat = existingId
         ? await workspaceRequest<SavedConversation>(`/conversations/${chatId}/messages`, 'POST', message)
         : await workspaceRequest<SavedConversation>('/conversations', 'POST', {
-          id: chatId, provider, title: text.replace(/\s+/gu, ' ').slice(0, 60), firstMessage: message,
+          id: chatId, provider, title, firstMessage: message,
         });
       pendingSave.current = null;
       updateConversation(chat, current === version.current);

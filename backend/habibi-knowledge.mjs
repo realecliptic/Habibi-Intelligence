@@ -338,7 +338,7 @@ export function createHabibiKnowledge(readDrive, onDriveFailure = () => {}) {
   const sheets = sourceCache('sheets', 12_000);
   const motors = sourceCache('motors', 12_000);
 
-  return async (messages, budget, signal) => {
+  return async (messages, budget, signal, { includeImage = true } = {}) => {
     const last = messages.at(-1)?.text ?? '';
     const currentCodes = referenceCodes(last);
     const clarifiesProject = /^(?:in\s+|for\s+|from\s+)?(?:habibi\s*land(?:\s*motors)?|hlm)[.!?]*$/iu.test(last.trim());
@@ -366,7 +366,7 @@ export function createHabibiKnowledge(readDrive, onDriveFailure = () => {}) {
       selected = excerpts(available, query, codes, motorModels);
     }
     let image;
-    if (visual) {
+    if (visual && includeImage) {
       const queryWords = new Set(terms(last));
       const matches = available.filter(({ loadImage }) => loadImage).map((source) => ({
         source,

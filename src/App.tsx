@@ -17,11 +17,12 @@ import { ConversationActions } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
 import { WeatherWidget } from './components/WeatherWidget';
 import { LessonWidget } from './components/LessonWidget';
+import { useAttachmentDraft } from './components/Attachments';
 import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace, workspaceRequest } from './useWorkspace';
-import { MESSAGE_LIMIT, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SharedTarget } from './workspace-contract';
+import { type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, WorkspaceLanguage } from './workspace-language';
 
@@ -73,6 +74,7 @@ export default function App() {
   const sharing = workspace.account?.sharingSupported === true;
   const sharedTarget = activeShare ?? (sharing && active && owner && (active.shared || ownedShares.includes(active.id))
     ? { owner, id: active.id } : undefined);
+  const attachments = useAttachmentDraft(input, JSON.stringify([owner, workspace.mode, view, temporary, active?.id, sharedTarget]));
   const chatTools = workspace.account?.conversationTools === true;
   const folders = workspace.account?.folders ?? [];
   const available = workspace.account?.availableProviders ?? [];
@@ -188,6 +190,7 @@ export default function App() {
 
   function clearChat() {
     if (workspace.busy) return;
+    attachments.clear();
     workspace.resetActive();
     setActiveShare(undefined);
     setGuestMessages([]);
@@ -203,6 +206,7 @@ export default function App() {
 
   function startTemporary() {
     if (workspace.busy) return;
+    attachments.clear();
     workspace.resetActive(true);
     setActiveShare(undefined);
     setView('chat');
@@ -228,13 +232,13 @@ export default function App() {
     event?.preventDefault();
     if (workspace.busy) return;
     const text = input.trim();
-    if (!text) return;
+    if (attachments.loading || text.length > attachments.remaining || (!text && !attachments.files.length)) return;
     if (workspace.mode !== 'guest') {
       if (workspace.mode !== 'ready') {
         setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
         return;
       }
-      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, () => updateDraft(''));
+      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, () => { updateDraft(''); attachments.clear(); }, attachments.files);
       return;
     }
     setGuestMessages((current) => [...current, { role: 'user', text }]);
@@ -317,7 +321,8 @@ export default function App() {
       loading={workspace.busy}
       onStop={workspace.replyDraft !== null ? workspace.stopReply : undefined}
       readOnly={workspace.busy}
-      maxLength={MESSAGE_LIMIT}
+      maxLength={attachments.remaining}
+      attachments={workspace.account?.uploadsSupported && workspace.mode === 'ready' ? attachments : undefined}
       actionLabel={t(workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
     />
   );

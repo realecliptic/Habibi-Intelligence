@@ -1,9 +1,11 @@
-import { LogOut, Paperclip, Share2, X } from 'lucide-react';
+import { LogOut, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 import { GenerationError, streamGeneration } from '../generation-stream';
-import { MESSAGE_LIMIT, type SharedAttachment, type SharedConversationState, type SharedTarget } from '../workspace-contract';
+import { type SharedConversationState, type SharedTarget } from '../workspace-contract';
 import { ConversationView } from './ConversationView';
+import type { ChatAttachment } from '../attachment-contract';
+import { useAttachmentDraft } from './Attachments';
 import { Composer } from './Composer';
 import { useCopy } from '../workspace-language';
 
@@ -15,15 +17,14 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const [input, setInput] = useState('');
-  const [files, setFiles] = useState<SharedAttachment[]>([]);
+  const draftFiles = useAttachmentDraft(input, chat?.role === 'viewer' || denied ? 'locked' : path);
+  const { files, remaining, clear } = draftFiles;
   const [working, setWorking] = useState(false);
   const [partial, setPartial] = useState<string | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const operation = useRef<AbortController | null>(null);
   const revision = useRef('');
-  const retryDraft = useRef<{ id: string; text: string; attachments: SharedAttachment[] } | undefined>(undefined);
-  const remaining = MESSAGE_LIMIT - files.reduce((sum, file) => sum + file.text.length + file.name.length + 32, 0);
+  const retryDraft = useRef<{ id: string; text: string; attachments: ChatAttachment[] } | undefined>(undefined);
 
   function report(failure: unknown) {
     const code = failure instanceof WorkspaceRequestError || failure instanceof GenerationError ? failure.code : '';
@@ -53,7 +54,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
       if (next.role === 'viewer') {
         operation.current?.abort();
         setPartial(null);
-        setFiles([]);
+        clear();
         setInput('');
       }
       setDenied(false);
@@ -118,7 +119,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const text = input.trim();
-    if (!chat || working || chat.generating || chat.role === 'viewer' || (!text && !files.length) || text.length > remaining) return;
+    if (!chat || working || offline || draftFiles.loading || chat.generating || chat.role === 'viewer' || (!text && !files.length) || text.length > remaining) return;
     let draft = retryDraft.current;
     if (!draft || draft.text !== text || draft.attachments !== files) {
       draft = { id: crypto.randomUUID(), text, attachments: files };
@@ -131,7 +132,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
       revision.current = next.revision;
       setChat(next);
       setInput('');
-      setFiles([]);
+      clear();
       if (next.keyAllowed) await generate(draft.id, controller);
     });
   }
@@ -145,29 +146,9 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const tail = chat.messages.at(-1);
   const locked = working || chat.generating || offline;
   const composer = readOnly ? null : <div className="shared-composer">
-    <input type="file" hidden ref={picker} multiple accept=".txt,.md,.csv,.json" onChange={async (event) => {
-      const selected = Array.from(event.target.files ?? []);
-      event.target.value = '';
-      if (!selected.length) return;
-      if (selected.length + files.length > 2 || selected.some((file) => file.size > MESSAGE_LIMIT || !/\.(txt|md|csv|json)$/iu.test(file.name))) {
-        setError('Choose up to two supported text files within the message limit.');
-        return;
-      }
-      try {
-        const attachments = [...files, ...await Promise.all(selected.map(async (file) => ({ name: file.name, text: await file.text() })))];
-        if (input.trim().length + attachments.reduce((sum, file) => sum + file.text.length + file.name.length + 32, 0) > MESSAGE_LIMIT) {
-          setError('Choose up to two supported text files within the message limit.');
-        } else { setFiles(attachments); setError(''); }
-      } catch { setError('The attachment could not be read.'); }
-    }} />
-    {files.length > 0 && <ul className="shared-file-list">{files.map((file, index) => <li key={file.name + index}>
-      <Paperclip size={14} aria-hidden="true" />{file.name}
-      <button type="button" className="icon-button" disabled={locked} aria-label={`${t('Remove attachment')} ${file.name}`}
-        onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><X size={14} /></button>
-    </li>)}</ul>}
     <Composer input={input} setInput={setInput} loading={locked} readOnly={locked} maxLength={Math.max(0, remaining)}
-      actionLabel={t(chat.keyAllowed ? 'Send message' : 'Save message')} inputRef={textarea} hasAttachment={files.length > 0}
-      onAttach={() => picker.current?.click()} submit={(event) => { void submit(event); }}
+      actionLabel={t(chat.keyAllowed ? 'Send message' : 'Save message')} inputRef={textarea}
+      attachments={chat.uploadsSupported ? draftFiles : undefined} submit={(event) => { void submit(event); }}
       onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
         void submit();

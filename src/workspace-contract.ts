@@ -1,3 +1,5 @@
+import type { ChatAttachment } from './attachment-contract.ts';
+
 export const API_PATH = '/api/workspace';
 export const BODY_LIMIT = 32 * 1024;
 export const MESSAGE_LIMIT = 8000;
@@ -21,12 +23,11 @@ export type MemoryState = { enabled: boolean; notes: MemoryNote[] };
 export type ChatSummaryState = { summary: { text: string; createdAt: string } | null; stale: boolean };
 export type ShareRole = 'owner' | 'editor' | 'viewer';
 export type ShareMode = 'off' | 'restricted' | 'anyone';
-export type SharedAttachment = { name: string; text: string };
 export type SharedAuthor = { name: string; picture: string | null; role: 'owner' | 'editor' };
 export type SharedTarget = { owner: string; id: string };
 export type IncomingShare = SharedTarget & { title: string; provider: SaveProvider; role: 'editor' | 'viewer' };
 export type SharedConversationState = {
-  id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string;
+  id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string; uploadsSupported?: true;
   messages: (SavedMessage & { author?: SharedAuthor; mine?: boolean })[];
 };
 export type SharingState = {
@@ -105,7 +106,7 @@ export interface SavedMessage {
   timestamp: string;
   finishReason?: 'length' | null;
   feedback?: ReplyFeedback | null;
-  attachments?: SharedAttachment[];
+  attachments?: ChatAttachment[];
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -134,6 +135,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   memorySupported?: true;
   summariesSupported?: true;
   sharingSupported?: true;
+  uploadsSupported?: true;
   personalIntegrations?: true;
   conversationSearch?: true;
   regenerateReply?: true;

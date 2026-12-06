@@ -1,5 +1,6 @@
+import { validateAttachedText } from './attachments.mjs';
 import {
-  ensureConversationCapacity, ensureConversationIdle, getConversation, transaction, WorkspaceError,
+  checkAttachmentStorage, ensureConversationCapacity, ensureConversationIdle, getConversation, transaction, WorkspaceError,
 } from './storage.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
@@ -64,9 +65,10 @@ export function editConversationMessage(db, owner, id, messageId, text, expected
     const tail = db.prepare('SELECT id FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence DESC LIMIT 1').get(owner, id);
     if (chat.updatedAt !== expectedUpdatedAt || tail?.id !== expectedTail) fail(409, 'conversation_changed');
     ensureConversationIdle(db, owner, id);
-    const original = db.prepare("SELECT sequence, text FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user'")
+    const original = db.prepare("SELECT sequence, text, attachments FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user'")
       .get(owner, id, messageId);
     if (!original) fail(404, 'message_not_found');
+    text = validateAttachedText(text, JSON.parse(original.attachments));
     if (original.text === text) return getConversation(db, owner, id);
 
     db.prepare('DELETE FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?').run(owner, id, messageId);
@@ -95,6 +97,7 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
       SELECT owner, ?, id, role, text, timestamp, finishReason, attachments, author, authorRole FROM messages
       WHERE owner = ? AND conversation = ? AND sequence <= ? ORDER BY sequence
     `).run(branchId, owner, sourceId, through.sequence);
+    checkAttachmentStorage(db, owner, branchId);
     db.prepare(`
       INSERT INTO chat_folder_membership(owner, conversation, folder)
       SELECT owner, ?, folder FROM chat_folder_membership WHERE owner = ? AND conversation = ?

@@ -1,14 +1,14 @@
 import { useCopy } from '../workspace-language';
-import { ArrowUp, Mic, Plus, Square } from 'lucide-react';
+import { ArrowUp, Mic, Square } from 'lucide-react';
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { AttachmentDraftPreview, AttachmentMenu, type AttachmentDraft } from './Attachments';
 import { useDictation } from './useDictation';
 
 type ComposerProps = {
   input: string;
   loading: boolean;
   onStop?: () => void;
-  onAttach?: () => void;
-  hasAttachment?: boolean;
+  attachments?: AttachmentDraft;
   readOnly: boolean;
   maxLength: number;
   actionLabel: string;
@@ -18,10 +18,12 @@ type ComposerProps = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, loading, onStop, onAttach, hasAttachment, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
+export function Composer({ input, loading, onStop, attachments, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   const t = useCopy();
   const dictation = useDictation(input, setInput, maxLength, loading || readOnly);
   const recording = dictation.state !== 'idle';
+  const uploadPending = attachments?.loading === true;
+  const cannotSend = recording || uploadPending || input.trim().length > maxLength;
   const microphoneLabel = t(recording ? 'Stop dictation' : 'Dictate message');
   useLayoutEffect(() => {
     const element = inputRef.current;
@@ -32,9 +34,10 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
 
   return (
     <form className="composer" onSubmit={(event) => {
-      if (recording) event.preventDefault();
+      if (cannotSend) event.preventDefault();
       else submit(event);
     }}>
+      {attachments && <AttachmentDraftPreview draft={attachments} disabled={loading || readOnly} />}
       <textarea
         ref={inputRef}
         rows={1}
@@ -43,7 +46,7 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
         value={input}
         onChange={(event) => setInput(event.target.value)}
         onKeyDown={(event) => {
-          if (recording && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) event.preventDefault();
+          if (cannotSend && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) event.preventDefault();
           else onKeyDown(event);
         }}
         placeholder={t('Ask anything...')}
@@ -54,10 +57,7 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
       {dictation.interim && <p className="speech-preview">{dictation.interim}</p>}
       {dictation.error && <p className="speech-status" role="alert">{t(dictation.error)}</p>}
       <div className="composer-bottom">
-        <button type="button" className="attach-button" disabled={loading} onClick={onAttach ??
-          (() => window.dispatchEvent(new CustomEvent('hi-notice', { detail: t('Attachments will be available in a later stage.') })))}>
-          <Plus size={16} /><span>{t('Attach')}</span>
-        </button>
+        {attachments && <AttachmentMenu draft={attachments} disabled={loading || readOnly} />}
         <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
         <button type="button" className="voice-button" aria-label={microphoneLabel} title={microphoneLabel}
           aria-pressed={recording} disabled={loading || readOnly || dictation.state === 'finishing'} onClick={dictation.toggle}>
@@ -67,7 +67,7 @@ export function Composer({ input, loading, onStop, onAttach, hasAttachment, read
           className={`send-button${onStop ? ' is-stopping' : ''}`}
           type={onStop ? 'button' : 'submit'}
           onClick={onStop}
-          disabled={!onStop && (loading || recording || (!input.trim() && !hasAttachment))}
+          disabled={!onStop && (loading || cannotSend || (!input.trim() && !attachments?.files.length))}
           aria-label={onStop ? t('Stop reply') : loading ? t('Please wait') : actionLabel}
           title={onStop ? t('Stop reply') : actionLabel}
         >

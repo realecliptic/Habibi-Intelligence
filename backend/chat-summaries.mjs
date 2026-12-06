@@ -1,3 +1,4 @@
+import { messageWithAttachments } from '../src/attachment-contract.ts';
 import { createHash } from 'node:crypto';
 import { GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
 import { getConversation, ensureConversationIdle, WorkspaceError } from './storage.mjs';
@@ -19,7 +20,7 @@ function transcript(messages) {
   const excerptLimit = Math.floor(available / messages.length);
   let remaining = available;
   return messages.map(({ text, attachments }, index) => {
-    const content = text + (attachments ?? []).map((file) => '\nFile: ' + file.name + '\n' + file.text).join('');
+    const content = messageWithAttachments(text, attachments);
     const count = messages.length - index;
     const allowed = Math.max(excerptLimit, Math.floor(remaining / count));
     const excerpt = content.length <= allowed ? content : content.slice(0, allowed - 1).toWellFormed() + '…';

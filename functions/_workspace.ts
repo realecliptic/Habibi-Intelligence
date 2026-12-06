@@ -1,6 +1,7 @@
+import { messageBodyLimit } from '../src/attachment-contract';
 import { IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract';
 import {
-  BODY_LIMIT, GENERATION_CONTENT_TYPE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT, TEMPORARY_BODY_LIMIT, TEMPORARY_GENERATION_PATH,
+  GENERATION_CONTENT_TYPE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT, TEMPORARY_GENERATION_PATH,
 } from '../src/workspace-contract';
 
 export interface WorkspaceEnvironment {
@@ -30,7 +31,7 @@ interface WorkspaceForward {
 
 export async function workspaceProxy(request: Request, env: WorkspaceEnvironment, { path, token, nonce, source, account, share, local }: WorkspaceForward) {
   const url = new URL(request.url);
-  const limit = path === '/conversations/import' ? IMPORT_LIMIT : path === TEMPORARY_GENERATION_PATH ? TEMPORARY_BODY_LIMIT : BODY_LIMIT;
+  const limit = path === '/conversations/import' ? IMPORT_LIMIT : messageBodyLimit(path, request.method);
   const write = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method);
   if (!write && request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
   if (write && (request.headers.get('Origin') !== url.origin || request.headers.get('X-HI-CSRF') !== '1')) return workspaceError(403, 'invalid_origin');

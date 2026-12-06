@@ -134,6 +134,14 @@ export function ensureConversationCapacity(db, owner) {
   }
 }
 
+export function checkAttachmentStorage(db, owner, conversation, extra = 0) {
+  const bytes = (where, ...params) => db.prepare(`SELECT coalesce(sum(length(CAST(attachments AS BLOB)) - 2), 0) AS total
+    FROM messages WHERE owner = ? AND attachments != '[]' ${where}`).get(owner, ...params).total;
+  if (bytes('AND conversation = ?', conversation) + extra > 4 * 1024 * 1024 || bytes('') + extra > 32 * 1024 * 1024) {
+    throw new WorkspaceError(409, 'attachment_capacity');
+  }
+}
+
 function insertMessage(db, owner, conversation, { id, text, attachments = [], actor = null }, now) {
   const files = JSON.stringify(attachments);
   const existing = db.prepare('SELECT text, role, author, attachments FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
@@ -148,6 +156,7 @@ function insertMessage(db, owner, conversation, { id, text, attachments = [], ac
   if (count(db, 'SELECT count(*) total FROM messages WHERE owner = ? AND conversation = ?', owner, conversation) >= 300) {
     throw new WorkspaceError(409, 'message_limit');
   }
+  if (attachments.length) checkAttachmentStorage(db, owner, conversation, Buffer.byteLength(files) - 2);
   db.prepare(`INSERT INTO messages(owner, conversation, id, role, text, timestamp, author, authorRole, attachments)
     VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?)`)
     .run(owner, conversation, id, text, now, actor, actor && actor !== owner ? 'editor' : 'owner', files);

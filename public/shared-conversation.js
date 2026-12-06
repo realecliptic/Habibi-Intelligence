@@ -36,9 +36,18 @@ function render(chat) {
       const details = document.createElement('details');
       const name = document.createElement('summary');
       name.textContent = file.name;
-      const content = document.createElement('pre');
-      content.textContent = file.text;
-      details.append(name, content);
+      if (file.kind === 'image') {
+        const picture = document.createElement('img');
+        picture.src = 'data:image/jpeg;base64,' + file.data;
+        picture.alt = file.name;
+        picture.loading = 'lazy';
+        details.append(name, picture);
+      } else {
+        const content = document.createElement('pre');
+        content.textContent = file.text;
+        if (file.truncated) name.textContent += ' · Excerpt';
+        details.append(name, content);
+      }
       entry.append(details);
     }
     return entry;

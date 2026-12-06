@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { GENERATION_LEASE_AGE, MESSAGE_LIMIT } from '../src/workspace-contract.ts';
+import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { ensureConversationIdle, transaction, WorkspaceError } from './storage.mjs';
 import { normalizeEmail } from './google-auth.mjs';
+import { validateAttachedText } from './attachments.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
 const hash = (token) => createHash('sha256').update(token).digest('hex');
@@ -133,7 +134,7 @@ export function sharedConversation(db, owner, id, identity, role, previousRevisi
         mine: Boolean(identity && sender === identity.owner),
       }),
     }));
-  return { ...chat, role, messages, generating, keyAllowed, revision };
+  return { ...chat, role, messages, generating, keyAllowed, revision, uploadsSupported: true };
 }
 
 export function linkConversation(db, token, identity, revision) {
@@ -147,25 +148,6 @@ export function linkConversation(db, token, identity, revision) {
   return sharedConversation(db, settings.owner, settings.conversation, null, 'viewer', revision);
 }
 
-export function textAttachments(value) {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 2) fail(400, 'invalid_attachment');
-  return value.map((item) => {
-    if (typeof item?.name !== 'string' || item.name.length > 100 || !/\.(?:txt|md|csv|json)$/iu.test(item.name) ||
-        /[\p{Cc}/\\]/u.test(item.name) || typeof item.text !== 'string' || !item.text.trim() || !item.text.isWellFormed() ||
-        /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(item.text)) fail(400, 'invalid_attachment');
-    return { name: item.name, text: item.text };
-  });
-}
-
-export function validateSharedText(text, attachments) {
-  if (typeof text !== 'string' || !text.isWellFormed() || (!text.trim() && !attachments.length) ||
-      text.trim().length + attachments.reduce((total, file) => total + file.text.length + file.name.length + 32, 0) > MESSAGE_LIMIT) {
-    fail(400, 'invalid_text');
-  }
-  return text.trim();
-}
-
 export function changeSharedMessage(db, owner, id, actor, messageId, method, text) {
   return transaction(db, () => {
     ensureConversationIdle(db, owner, id);
@@ -175,7 +157,7 @@ export function changeSharedMessage(db, owner, id, actor, messageId, method, tex
     db.prepare('DELETE FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?').run(owner, id, messageId);
     if (method === 'DELETE') db.prepare('DELETE FROM messages WHERE owner = ? AND conversation = ? AND id = ?').run(owner, id, messageId);
     else db.prepare('UPDATE messages SET text = ? WHERE owner = ? AND conversation = ? AND id = ?')
-      .run(validateSharedText(text, JSON.parse(entry.attachments)), owner, id, messageId);
+      .run(validateAttachedText(text, JSON.parse(entry.attachments)), owner, id, messageId);
     const { updatedAt } = db.prepare('SELECT updatedAt FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
     db.prepare('UPDATE conversations SET updatedAt = ? WHERE owner = ? AND id = ?')
       .run(new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString(), owner, id);
