@@ -165,14 +165,38 @@ test('aircraft registration lookups use the matching Google Sheets row and its h
 
 test('an exact record lookup reads Sheets before loading the whole source library', async () => {
   const scopes = [];
-  const knowledge = createHabibiKnowledge(async (_signal, sheetsOnly) => {
-    scopes.push(sheetsOnly);
-    return sheetsOnly ? [{ title: 'Fixture sheet', url: 'https://example.invalid/sheet', rows: [
+  const knowledge = createHabibiKnowledge(async (_signal, scope) => {
+    scopes.push(scope);
+    return scope === 'sheets' ? [{ title: 'Fixture sheet', url: 'https://example.invalid/sheet', rows: [
       ['Registration', 'Next Service'], ['HA-ADA', 'Fixture service date'],
     ] }] : [];
   });
   assert.match((await knowledge(message('When is the next service for HA-ADA?'), 2200)).text, /Fixture service date/u);
-  assert.deepEqual(scopes, [true]);
+  assert.deepEqual(scopes, ['sheets']);
+});
+
+test('HLM model questions use the full model range and retain the question after a project clarification', async () => {
+  const scopes = [];
+  const knowledge = createHabibiKnowledge(async (_signal, scope) => {
+    scopes.push(scope);
+    return [
+      { title: 'HLM Short summary', url: 'https://example.invalid/hlm', text: [
+        'General brand summary ' + 'Background. '.repeat(80), 'MODEL RANGE', 'Sedans', 'S3', 'S5', 'S7', 'S9',
+        'SUVs', 'H3', 'H5', 'H7', 'H9', 'TRIMS', 'Other unrelated details',
+      ].join('\n') },
+    ];
+  });
+  const prompts = [
+    message('What are the car models in HLM?'),
+    [...message('What are the car models?'), { role: 'assistant', text: 'Which project?' }, ...message('In Habibi Land')],
+  ];
+  for (const messages of prompts) {
+    const { text } = await knowledge(messages, 2200);
+    const [source] = JSON.parse(text.slice(text.indexOf('[{"title"')));
+    assert.equal(source.url, 'https://example.invalid/hlm');
+    assert.equal(source.excerpt, 'MODEL RANGE\nSedans\nS3\nS5\nS7\nS9\nSUVs\nH3\nH5\nH7\nH9');
+  }
+  assert.deepEqual(scopes, ['motors']);
 });
 
 test('Drive knowledge reads nested Docs tabs, later Sheets tabs, Slides speaker notes and a selected image', async () => {
