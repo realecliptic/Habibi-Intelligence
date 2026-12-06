@@ -5,6 +5,7 @@ import {
 } from '../attachment-contract';
 import { MESSAGE_LIMIT } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
+import { useToolbarPopover } from './useToolbarPopover';
 
 export function useAttachmentDraft(input: string, scope: string) {
   const [files, setFiles] = useState<ChatAttachment[]>([]);
@@ -80,41 +81,32 @@ export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>;
 
 export function AttachmentMenu({ draft, disabled }: { draft: AttachmentDraft; disabled: boolean }) {
   const t = useCopy();
-  const menu = useRef<HTMLDetailsElement>(null);
+  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
   const blocked = disabled || draft.loading;
   function change(event: ChangeEvent<HTMLInputElement>, kind: 'image' | 'document') {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
     if (!blocked && files.length) {
-      if (menu.current) menu.current.open = false;
-      menu.current?.querySelector('summary')?.focus();
+      close();
       void draft.add(files, kind);
     }
   }
-  return <div className="attachment-control">
-    <details ref={menu} onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-    }} onKeyDown={(event) => {
-      if (event.key === 'Escape' && menu.current?.open) {
-        menu.current.open = false;
-        menu.current.querySelector('summary')?.focus();
-      }
-    }}>
-      <summary className="attach-button" aria-disabled={blocked} onClick={(event) => { if (blocked) event.preventDefault(); }}>
-        <Plus size={16} aria-hidden="true" /><span>{t('Attach')}</span>
-      </summary>
-      <div className="attachment-options">
-        <label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
-          <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
-        </label>
-        <label className="attachment-option"><ImagePlus size={16} aria-hidden="true" />{t('Choose images')}
-          <input type="file" accept={IMAGE_ACCEPT} disabled={blocked} onChange={(event) => change(event, 'image')} />
-        </label>
-        <label className="attachment-option"><FileText size={16} aria-hidden="true" />{t('Choose files')}
-          <input type="file" multiple accept={DOCUMENT_ACCEPT} disabled={blocked} onChange={(event) => change(event, 'document')} />
-        </label>
-      </div>
-    </details>
+  return <div className="attachment-control" ref={root} onBlur={onBlur}>
+    <button ref={trigger} type="button" className="attach-button" disabled={blocked} aria-expanded={open}
+      aria-controls={open ? panelId : undefined} onClick={toggle}>
+      <Plus size={16} aria-hidden="true" /><span>{t('Attach')}</span>
+    </button>
+    {open && <div id={panelId} className="attachment-options">
+      <label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
+        <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
+      </label>
+      <label className="attachment-option"><ImagePlus size={16} aria-hidden="true" />{t('Choose images')}
+        <input type="file" accept={IMAGE_ACCEPT} disabled={blocked} onChange={(event) => change(event, 'image')} />
+      </label>
+      <label className="attachment-option"><FileText size={16} aria-hidden="true" />{t('Choose files')}
+        <input type="file" multiple accept={DOCUMENT_ACCEPT} disabled={blocked} onChange={(event) => change(event, 'document')} />
+      </label>
+    </div>}
   </div>;
 }
 

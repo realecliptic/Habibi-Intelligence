@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 
-export function useToolbarPopover(onOpen: () => void) {
+export function useToolbarPopover(onOpen?: () => void) {
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -34,7 +34,7 @@ export function useToolbarPopover(onOpen: () => void) {
   return {
     panelId, root, trigger, open, close,
     toggle() {
-      if (!open) onOpen();
+      if (!open) onOpen?.();
       setOpen(!open);
     },
     onBlur(event: FocusEvent<HTMLDivElement>) {
