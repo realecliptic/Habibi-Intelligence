@@ -18,6 +18,7 @@ import {
 } from './storage.mjs';
 import { pruneUsage } from './usage.mjs';
 import { respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
+import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
 import {
   branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
 } from './conversation-tools.mjs';
@@ -268,7 +269,7 @@ function authCookie(name, value, maxAge) {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
-export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId) }) {
+export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId), knowledge = createHabibiKnowledge() }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -380,7 +381,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const adapterFor = (selected) => personalAdapterFor(db, owner, selected, providerKey);
       if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
-          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId), adapterFor });
+          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages), attemptId: identifier(body.attemptId), adapterFor, knowledge });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
@@ -395,7 +396,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = body.tone === 'playful' ? 'playful' : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor });
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge });
         return;
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });
@@ -441,6 +442,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   retention.unref();
   const server = createWorkspaceServer({
     db, key: process.env.HI_BACKEND_KEY, usageKey: process.env.HI_USAGE_KEY, clientId: process.env.GOOGLE_CLIENT_ID, verifyGoogle,
+    knowledge: configuredHabibiKnowledge(process.env),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));

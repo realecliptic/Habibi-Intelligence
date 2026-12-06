@@ -289,7 +289,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   await t.test('conversation tools preserve ownership and temporary replies leave no chat records', async () => {
     const id = randomUUID();
     const folder = { id: randomUUID(), name: 'Learning', color: 'teal', icon: 'book' };
-    const first = { id: randomUUID(), text: 'First saved prompt' };
+    const first = { id: randomUUID(), text: 'What is Habibi Land?' };
     const second = { id: randomUUID(), text: 'A later prompt' };
     const path = '/conversations/' + id;
     const asOther = { session: other };
@@ -392,6 +392,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       assert.equal(after.usage.find(({ provider }) => provider === 'Gemma').daily, 5);
       assert.deepEqual(requests.map((messages) => messages.at(-1).text), [first.text, edit.text, edit.text, lastPrompt, lastPrompt]);
       for (const index of [0, 1, 3]) assert.ok(requests[index][0].text.includes(JSON.stringify(instructions)));
+      assert.match(requests[0][0].text, /Habibi Land is a fictional nation for country roleplay/u);
+      assert.doesNotMatch(requests[1][0].text, /Habibi Land reference data/u);
       assert.ok(requests[2][0].text.includes(revisedInstructions));
       for (const index of [2, 3]) assert.match(requests[index][0].text, /Playful tone is on.*make multiple mango callbacks.*What is a mango\?/u);
       for (const index of [0, 1, 4]) assert.doesNotMatch(requests[index][0].text, /Playful tone is on/u);

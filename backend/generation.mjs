@@ -123,7 +123,7 @@ function openStream(response) {
   response.flushHeaders();
 }
 
-export async function respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor }) {
+export async function respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge }) {
   const chat = db.prepare('SELECT provider FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
   const adapter = providerAdapter(db, subject, chat.provider, adapterFor?.(chat.provider));
@@ -135,24 +135,24 @@ export async function respondToConversation(db, response, { owner, subject, id, 
     return;
   }
   return streamGeneration(db, response, {
-    owner, subject, provider: chat.provider, adapter, tone, messages: job.messages,
+    owner, subject, provider: chat.provider, adapter, tone, messages: job.messages, knowledge,
     activeKey: `${owner}/${id}/${prompt}`, attemptId,
     complete: (text, finishReason) => commitReply(db, owner, id, job.reply, replace, text, finishReason),
     discard: () => release(db, owner, id, job.reply, replace),
   });
 }
 
-export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, attemptId, adapterFor }) {
+export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, attemptId, adapterFor, knowledge }) {
   const activeKey = `${owner}/temporary/${attemptId}`;
   if (active.has(activeKey)) throw new WorkspaceError(409, 'generation_in_progress');
   const adapter = providerAdapter(db, subject, provider, adapterFor?.(provider));
   return streamGeneration(db, response, {
-    owner, subject, provider, adapter, tone, messages, activeKey, attemptId,
+    owner, subject, provider, adapter, tone, messages, activeKey, attemptId, knowledge,
     complete: (text, finishReason) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null }),
   });
 }
 
-async function streamGeneration(db, response, { owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard }) {
+async function streamGeneration(db, response, { owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge }) {
   if (tone === 'playful' && JOHNS_QUESTION.test(messages.at(-1)?.text.trim() ?? '')) {
     let message;
     try {
@@ -204,10 +204,14 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     if (!account) throw new WorkspaceError(401, 'sign_in_required');
     const { customInstructions } = JSON.parse(account.preferences);
-    const system = typeof customInstructions === 'string' && customInstructions
+    const instructions = typeof customInstructions === 'string' && customInstructions
       ? base + playful + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
         '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
       : base + playful;
+    const referenceBudget = Math.min(2200, GEMMA_REQUEST_CHARS - instructions.length - messages.at(-1).text.length);
+    const reference = await knowledge(messages, referenceBudget);
+    signal.throwIfAborted();
+    const system = instructions + reference;
     const context = recentGemmaContext(messages, Math.min(GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS - system.length));
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
