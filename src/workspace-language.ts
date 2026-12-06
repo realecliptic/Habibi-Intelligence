@@ -5,6 +5,10 @@ export const WorkspaceLanguage = createContext<WorkspaceLanguageCode>('en');
 
 const polish: Readonly<Record<string, string>> = {
   'Next lesson': 'Następna lekcja',
+  'Lesson schedule': 'Plan lekcji',
+  'Next school day': 'Następny dzień szkolny',
+  'No class': 'Brak lekcji',
+  'No lessons today.': 'Dziś nie ma lekcji.',
   'Close lessons': 'Zamknij plan lekcji',
   'School holiday': 'Przerwa szkolna',
   'Teacher': 'Nauczyciel',

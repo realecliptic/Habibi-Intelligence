@@ -28,6 +28,14 @@ test('lesson windows follow school time and skip holidays when finding the next 
   assert.deepEqual(model.remaining.map(({ subject }) => subject), ['History']);
   assert.equal(lessonMinutes(model.next.end) - lessonMinutes(model.next.start), 50);
   assert.equal(upcomingLessons(window, new Date('2026-07-17T12:00:00Z')).next.subject, 'English');
+  const afterSchool = new Date('2026-07-17T15:00:00Z');
+  assert.equal(upcomingLessons(timetable(id, afterSchool), afterSchool).hasLessonsToday, true);
+  assert.equal(upcomingLessons(timetable(id, afterSchool), afterSchool).hasUpcomingToday, false);
+  const sunday = new Date('2026-07-19T12:00:00Z');
+  const weekend = upcomingLessons(timetable(id, sunday), sunday);
+  assert.equal(weekend.hasLessonsToday, false);
+  assert.equal(weekend.hasUpcomingToday, false);
+  assert.equal(weekend.next.date, '2026-07-22');
   const onHoliday = new Date('2026-07-21T07:30:00Z');
   assert.equal(timetable(id, onHoliday).holiday, 'School closure');
   assert.deepEqual(timetable(id, onHoliday).today.lessons, []);

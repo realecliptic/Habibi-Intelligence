@@ -294,6 +294,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .lesson-current strong { color: var(--text); font-size: 16px; }
 .lesson-current > div { min-width: 0; overflow-wrap: anywhere; }
 .lesson-holiday { margin: 0 0 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.lesson-next-day { margin: 12px 0 6px; font-size: 12px; }
 .lesson-status { margin: 8px 0; color: var(--muted); font-size: 13px; }
 .lesson-status p { margin: 0 0 8px; }
 .lesson-agenda { margin-top: 14px; }

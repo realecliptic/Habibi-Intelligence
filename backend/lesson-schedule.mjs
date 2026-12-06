@@ -76,12 +76,14 @@ export function createLessonSchedule(data) {
     if (!days) return null;
     const { date, time } = schoolClock(now, timeZone);
     const holiday = holidayOn(date);
+    const lessonsToday = holiday ? [] : days.find((day) => day.date === date)?.lessons ?? [];
     const nextDay = days.find((day) => day.date > date && !holidayOn(day.date)) ?? null;
     return {
       timeZone,
       today: {
         date,
-        lessons: holiday ? [] : (days.find((day) => day.date === date)?.lessons ?? []).filter((lesson) => lesson.end > time),
+        hasLessons: lessonsToday.length > 0,
+        lessons: lessonsToday.filter((lesson) => lesson.end > time),
       },
       nextDay,
       holiday,

@@ -12,6 +12,7 @@ export interface Lesson {
 export interface LessonDay {
   date: string;
   lessons: Lesson[];
+  hasLessons?: boolean;
 }
 
 export interface LessonWindow {
@@ -42,6 +43,8 @@ export function upcomingLessons(window: LessonWindow, now: Date) {
   const future = [window.today, window.nextDay].find((day) => day && day.date > date && day.lessons.length);
   return {
     date,
+    hasLessonsToday: today?.hasLessons ?? Boolean(today?.lessons.length),
+    hasUpcomingToday: remaining.length > 0,
     next: remaining.length ? { ...remaining[0], date } : future ? { ...future.lessons[0], date: future.date } : null,
     remaining: remaining.slice(1),
     holiday: date === window.today.date ? window.holiday : null,

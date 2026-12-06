@@ -287,7 +287,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       const response = await api('/lessons', { session: member });
       assert.match(response.headers.get('Cache-Control'), /\bno-store\b/u);
       const { timetable } = await expect(response, 200);
-      assert.deepEqual(timetable.today, { date: lesson.date, lessons: [{
+      assert.deepEqual(timetable.today, { date: lesson.date, hasLessons: true, lessons: [{
         subject: lesson.subject, room: lesson.room, teacher: lesson.teacher, start: lesson.start, end: lesson.end,
       }] });
       await expect(api('/lessons', { session: other, headers: { 'X-HI-Account': member.account } }), 401, 'sign_in_required');

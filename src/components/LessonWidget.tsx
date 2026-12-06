@@ -53,9 +53,14 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
 
   const schedule = timetable && upcomingLessons(timetable, now);
   const lesson = schedule?.next;
+  const laterDay = Boolean(lesson && lesson.date !== schedule?.date);
+  const todayMessage = schedule?.hasUpcomingToday ? null : schedule?.hasLessonsToday
+    ? t('No more lessons today.') : t('No lessons today.');
+  const heading = t(laterDay ? 'Lesson schedule' : 'Next lesson');
   const roomLabel = t(lesson?.roomKind === 'changing' ? 'Changing room' : 'Room');
   const room = lesson ? lesson.room ?? t('TBC') : '—';
-  const label = lesson ? `${t('Next lesson')}: ${lesson.subject}, ${roomLabel} ${room}` : t('Next lesson');
+  const status = schedule && todayMessage;
+  const label = status ? `${heading}: ${status}` : lesson ? `${heading}: ${lesson.subject}, ${roomLabel} ${room}` : heading;
   const date = lesson && schedule && (lesson.date === schedule.date ? t('Today')
     : new Intl.DateTimeFormat(language === 'pl' ? 'pl-PL' : 'en-GB', {
       weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
@@ -64,18 +69,19 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
   return <div className="weather-wrap lesson-wrap" ref={root} onBlur={onBlur}>
     <button className="live-clock weather-trigger lesson-trigger" type="button" ref={trigger} aria-expanded={open}
       aria-controls={open ? panelId : undefined} aria-label={label} title={label} onClick={toggle}>
-      <BookOpen size={14} aria-hidden="true" /><span>{room}</span>
+      <BookOpen size={14} aria-hidden="true" /><span>{status ? t('No class') : room}</span>
     </button>
     {open && <section className="weather-panel lesson-panel" id={panelId} aria-labelledby={`${panelId}-heading`}>
       <header className="weather-heading">
-        <div><h2 id={`${panelId}-heading`}>{t('Next lesson')}</h2></div>
+        <div><h2 id={`${panelId}-heading`}>{heading}</h2></div>
         <button className="weather-close" type="button" aria-label={t('Close lessons')} onClick={close}><X size={17} aria-hidden="true" /></button>
       </header>
       {schedule ? <>
-        {schedule.holiday && <p className="lesson-holiday"><strong>{t('School holiday')}</strong>
-          {schedule.holiday !== 'School holiday' && <> · {schedule.holiday}</>}
+        {status && <p className="lesson-holiday"><strong>{status}</strong>
+          {schedule.holiday && <> · {schedule.holiday === 'School holiday' ? t('School holiday') : schedule.holiday}</>}
         </p>}
         {lesson ? <>
+          {laterDay && <h3 className="lesson-next-day">{t('Next school day')}</h3>}
           <div className="weather-current lesson-current">
             <BookOpen className="weather-current-icon" size={24} aria-hidden="true" />
             <div><strong>{lesson.subject}</strong><p>{date}</p></div>
@@ -89,7 +95,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
         </> : <p className="lesson-status">{t(schedule.rotationUnconfirmed
           ? 'The next school week’s A/B rotation has not been confirmed.'
           : 'No upcoming lessons are scheduled.')}</p>}
-        <section className="lesson-agenda">
+        {schedule.hasUpcomingToday && <section className="lesson-agenda">
           <h3>{t('Remaining today')}</h3>
           {schedule.remaining.length ? <ol>{schedule.remaining.map((entry, index) =>
             <li key={`${entry.start}-${entry.subject}-${index}`}>
@@ -98,7 +104,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
               <span className="lesson-room">{entry.room ?? t('TBC')}</span>
             </li>,
           )}</ol> : <p>{t('No more lessons today.')}</p>}
-        </section>
+        </section>}
       </> : <div className="lesson-status" role="status">
         <p>{t(failed ? 'The timetable could not be loaded.' : timetable === null ? 'Your timetable has not been added yet.' : 'Loading timetable…')}</p>
         {failed && <button type="button" className="workspace-action" onClick={() => {
