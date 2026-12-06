@@ -153,7 +153,26 @@ test('aircraft registration lookups use the matching Google Sheets row and its h
   assert.match(source.excerpt, /Notes: Checked wing, tail and "cabin"\nSecond line/u);
   assert.equal(source.url, 'https://drive.google.com/open?id=service-sheet');
   assert.doesNotMatch(result, /HA-ADG|10\/12\/2026/u);
+  const followUp = [
+    ...message('When is the next service for HA-ADH?'),
+    { role: 'assistant', text: 'I could not verify that.' },
+    ...message("It's in Habibi Land's G Drive."),
+  ];
+  assert.match((await knowledge(followUp, 2200)).text, /Next Service: 12\/12\/2026/u);
+  assert.match((await knowledge([...followUp, ...message('Check HA-ADG instead.')], 2200)).text, /Next Service: 10\/12\/2026/u);
   assert.equal((await knowledge(message('When is service for HA-XYZ?'), 2200)).text, '');
+});
+
+test('an exact record lookup reads Sheets before loading the whole source library', async () => {
+  const scopes = [];
+  const knowledge = createHabibiKnowledge(async (_signal, sheetsOnly) => {
+    scopes.push(sheetsOnly);
+    return sheetsOnly ? [{ title: 'Fixture sheet', url: 'https://example.invalid/sheet', rows: [
+      ['Registration', 'Next Service'], ['HA-ADA', 'Fixture service date'],
+    ] }] : [];
+  });
+  assert.match((await knowledge(message('When is the next service for HA-ADA?'), 2200)).text, /Fixture service date/u);
+  assert.deepEqual(scopes, [true]);
 });
 
 test('Drive knowledge reads nested Docs tabs, later Sheets tabs, Slides speaker notes and a selected image', async () => {
