@@ -209,13 +209,14 @@ async function streamGeneration(db, response, { owner, subject, provider, adapte
         '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
       : base + playful;
     const referenceBudget = Math.min(2200, GEMMA_REQUEST_CHARS - instructions.length - messages.at(-1).text.length);
-    const reference = await knowledge(messages, referenceBudget);
+    const reference = await knowledge(messages, referenceBudget, signal);
     signal.throwIfAborted();
-    const system = instructions + reference;
+    const system = instructions + reference.text;
     const context = recentGemmaContext(messages, Math.min(GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS - system.length));
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system }, ...context],
+      ...(reference.image && { image: reference.image }),
     };
     let result;
     if (adapter.stream) {

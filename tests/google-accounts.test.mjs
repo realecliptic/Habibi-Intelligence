@@ -14,6 +14,7 @@ import { adapters } from '../backend/provider-contract.ts';
 import { CUSTOM_INSTRUCTIONS_LIMIT, MESSAGE_LIMIT } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
 import { personalModels } from '../backend/personal-providers.mjs';
+import { createHabibiKnowledge } from '../backend/habibi-knowledge.mjs';
 import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
 
 const origin = 'https://intelligence.habibiland.org';
@@ -29,7 +30,10 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   const db = openWorkspace(file);
   const transportKey = key();
   const usageKey = key();
-  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId });
+  const regularKnowledge = createHabibiKnowledge();
+  const visionFixture = { mimeType: 'image/png', data: 'AQID' };
+  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId, knowledge: (messages, budget, signal) =>
+    messages.at(-1)?.text === 'A test prompt' ? { text: '', image: visionFixture } : regularKnowledge(messages, budget, signal) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
   t.after(async () => {
@@ -462,13 +466,22 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       if (provider === 'Gemini') {
         assert.match(url.pathname, /:streamGenerateContent$/u);
         assert.equal(url.searchParams.get('alt'), 'sse');
-        assert.equal(request.contents.at(-1).parts[0].text, 'A test prompt');
+        assert.deepEqual(request.contents.at(-1).parts, [{ text: 'A test prompt' }, { inlineData: visionFixture }]);
       } else {
         assert.equal(url.pathname, provider === 'Claude' ? '/v1/messages' : '/v1/responses');
         assert.equal(request.model, personalModels[provider].id);
         assert.equal(request.stream, true);
-        assert.equal((request.input ?? request.messages).at(-1).content, 'A test prompt');
-        if (provider === 'ChatGPT') assert.equal(request.store, false);
+        const content = (request.input ?? request.messages).at(-1).content;
+        if (provider === 'ChatGPT') {
+          assert.equal(request.store, false);
+          assert.deepEqual(content, [
+            { type: 'input_text', text: 'A test prompt' },
+            { type: 'input_image', image_url: 'data:image/png;base64,AQID', detail: 'auto' },
+          ]);
+        } else assert.deepEqual(content, [
+          { type: 'text', text: 'A test prompt' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } },
+        ]);
       }
       used.push(provider);
       return new Response(streams[provider].map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''),

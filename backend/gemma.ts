@@ -38,6 +38,7 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
     const body = JSON.stringify({
       messages: input.messages.map(({ role, text }) => ({ role, content: text })),
       max_tokens: input.maxOutputTokens,
+      ...(input.image && { image: input.image }),
       stream,
     });
     const timestamp = String(Math.floor(Date.now() / 1000));

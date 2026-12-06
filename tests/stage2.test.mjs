@@ -61,7 +61,12 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
           usage: { prompt_tokens: 11, completion_tokens: 1 } };
         return new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`).body;
       }
-      assert.equal(input.messages.at(-1).content, 'Worker authentication fixture');
+      const content = input.messages.at(-1).content;
+      if (Array.isArray(content)) assert.deepEqual(content, [
+        { type: 'text', text: 'Worker authentication fixture' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } },
+      ]);
+      else assert.equal(content, 'Worker authentication fixture');
       return { response: 'Fixture response' };
     } },
     ASSETS: { fetch: async () => new Response('Workspace app', { headers: { 'Content-Type': 'text/html' } }) },
@@ -127,6 +132,11 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await relay(relayBody, '')).status, 404);
   assert.equal((await relay(relayBody + ' ', relaySig)).status, 404);
   assert.deepEqual(await (await relay(relayBody, relaySig)).json(), { response: 'Fixture response' });
+  const visionBody = JSON.stringify({ ...JSON.parse(relayBody), image: { mimeType: 'image/png', data: 'AQID' } });
+  assert.equal((await relay(visionBody, relaySig)).status, 404);
+  assert.deepEqual(await (await relay(visionBody, await signGemmaRequest(backendKey, relayTime, visionBody))).json(), { response: 'Fixture response' });
+  const badMedia = visionBody.replace('image/png', 'text/html');
+  assert.equal((await relay(badMedia, await signGemmaRequest(backendKey, relayTime, badMedia))).status, 400);
 
   assert.equal((await api('', 'GET')).status, 401);
   assert.equal((await request('/workspace', 'GET')).headers.get('Location'), '/login');

@@ -1,10 +1,10 @@
 # Habibi Land knowledge
 
-Signed-in chats use public Habibi Land and HabibiCraft references. Include “Habibi Land” or “HabibiCraft” in your question. With Drive configured, the Pi also selects relevant excerpts and supplies their source links to the selected AI provider. This applies to saved and temporary chats. Open source links using your own Drive permissions.
+Signed-in chats use public Habibi Land and HabibiCraft references for questions that mention those projects. With Drive configured, an exact reference such as an aircraft registration can also trigger a lookup. Ask about an approved image by its Drive file name to include it in a visual question. The Pi supplies matching excerpts or one selected image, with source links, to the selected AI provider. This applies to saved and temporary chats. Open source links using your own Drive permissions.
 
 ## 1. Create the Google service account
 
-1. In the Google Cloud project used for Habibi Intelligence, open the [Google Drive API page](https://console.cloud.google.com/apis/library/drive.googleapis.com) and select **Enable**.
+1. In the Google Cloud project belonging to the Drive service account, enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com), [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com), [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com) and [Google Slides API](https://console.cloud.google.com/apis/library/slides.googleapis.com). Existing installations can use the same key and Viewer access. The new APIs use the existing Drive read-only scope.
 2. Open [IAM & Admin → Service Accounts](https://console.cloud.google.com/iam-admin/serviceaccounts). Select **Create service account**, name it `habibi-intelligence-drive-reader`, and create it with the project roles and user access steps left blank. Keep domain-wide delegation disabled.
 3. Open the new account and copy its email. Under **Keys → Add key → Create new key**, choose **JSON** and download it. Rename the file locally to `habibi-drive-reader.json`. Keep the JSON out of chat, Git and Cloudflare. [Google key creation instructions](https://docs.cloud.google.com/iam/docs/keys-create-delete)
 
@@ -63,6 +63,11 @@ The event `habibi_knowledge_drive_unavailable` means the Drive permission check 
 
 ## Source coverage
 
-- The reader walks up to 160 approved folders including the root, checks up to four Drive listing pages per folder, and reads up to 60 of the most recently modified eligible documents per refresh. Google Docs, plain text and Markdown are supported. PDFs, spreadsheets, slides, and shortcuts are skipped.
-- The Pi caches the fetched text in memory for up to five minutes and sends up to two relevant excerpts to the selected AI provider. Put only content approved for all workspace members and their selected providers inside the permitted branches. Saved replies can retain previously quoted excerpts.
+- **Google Docs:** body text, tables and footnotes across tabs and nested tabs.
+- **Google Sheets:** displayed cell values and column headers across readable tabs, with tab-specific citations. Each tab is searched within its first 1,000 rows and 52 columns.
+- **Google Slides:** slide text, tables, available descriptions and speaker notes, with slide-specific citations.
+- **Images:** matching JPEG, PNG and WebP files up to 2 MiB. The Pi checks that the file is still in an approved branch before downloading it. It sends one selected image directly to the active model for visual analysis.
+- Plain text and Markdown are also supported. PDFs, Office files, shortcuts and embedded media are outside this reader’s scope. If a Workspace API is unavailable, the Pi falls back to Drive’s supported text or first-tab CSV export.
+- The reader walks up to 160 approved folders including the root, checks up to four Drive listing pages per folder, and considers up to 60 recently modified files per refresh. The Pi caches text and image metadata in memory for up to five minutes. It sends up to two relevant text excerpts and a matching image for visual questions. Put only content approved for all workspace members and their selected providers inside the permitted branches. Saved replies can retain previously quoted excerpts.
+- Deploy the Cloudflare Worker before the updated Pi backend so the Gemma relay can accept visual requests.
 - To disable Drive, remove both settings and restart the Pi service. Public references continue to work. No database migration or Cloudflare secret is required.

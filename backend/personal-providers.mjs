@@ -47,23 +47,36 @@ export async function validatePersonalKey(provider, key, signal) {
   }
 }
 
-function requestFor(provider, { model, messages, maxOutputTokens }) {
+function requestFor(provider, { model, messages, maxOutputTokens, image }) {
   const [system, ...conversation] = messages;
   const chat = conversation.map(({ role, text }) => ({ role, content: text }));
+  const last = chat.at(-1);
   if (provider === 'Gemini') return {
     url: google + '/models/' + model + ':streamGenerateContent?alt=sse',
     body: {
       systemInstruction: { parts: [{ text: system.text }] },
-      contents: chat.map(({ role, content }) => ({
-        role: role === 'assistant' ? 'model' : 'user', parts: [{ text: content }],
+      contents: chat.map((message) => ({
+        role: message.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: message.content }, ...(image && message === last
+          ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : [])],
       })),
       generationConfig: { maxOutputTokens },
     },
   };
-  if (provider === 'ChatGPT') return {
-    url: openai + '/responses',
-    body: { model, instructions: system.text, input: chat, max_output_tokens: maxOutputTokens, stream: true, store: false },
-  };
+  if (provider === 'ChatGPT') {
+    if (image) last.content = [
+      { type: 'input_text', text: last.content },
+      { type: 'input_image', image_url: `data:${image.mimeType};base64,${image.data}`, detail: 'auto' },
+    ];
+    return {
+      url: openai + '/responses',
+      body: { model, instructions: system.text, input: chat, max_output_tokens: maxOutputTokens, stream: true, store: false },
+    };
+  }
+  if (image) last.content = [
+    { type: 'text', text: last.content },
+    { type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } },
+  ];
   return {
     url: anthropic + '/messages',
     body: { model, system: system.text, messages: chat, max_tokens: maxOutputTokens, stream: true },

@@ -1,4 +1,5 @@
 import type { SaveProvider, SavedMessage } from '../src/workspace-contract.ts';
+import type { KnowledgeImage } from '../src/gemma-relay-contract.ts';
 
 export interface ModelOption {
   id: string;
@@ -10,6 +11,7 @@ export interface GenerateInput {
   messages: { role: SavedMessage['role'] | 'system'; text: string }[];
   signal: AbortSignal;
   maxOutputTokens: number;
+  image?: KnowledgeImage;
 }
 
 export interface GenerateResult {
