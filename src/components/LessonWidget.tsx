@@ -1,0 +1,111 @@
+import { BookOpen, Clock3, DoorOpen, Timer, UserRound, X } from 'lucide-react';
+import { useContext, useEffect, useState } from 'react';
+import { LESSONS_PATH, lessonMinutes, upcomingLessons, type LessonWindow } from '../lesson-contract';
+import { WorkspaceLanguage, useCopy } from '../workspace-language';
+import { workspaceRequest } from '../useWorkspace';
+import { useToolbarPopover } from './useToolbarPopover';
+
+interface LessonWidgetProps {
+  now: Date;
+  onOpen: () => void;
+}
+
+const REFRESH_MS = 60_000;
+
+export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
+  const t = useCopy();
+  const language = useContext(WorkspaceLanguage);
+  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
+  const [timetable, setTimetable] = useState<LessonWindow | null>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let pending = false;
+    async function refresh() {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        const result = await workspaceRequest<{ timetable: LessonWindow | null }>(LESSONS_PATH, 'GET', undefined, controller.signal);
+        if (!controller.signal.aborted) {
+          setTimetable(result.timetable);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setTimetable(undefined);
+          setFailed(true);
+        }
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [retry]);
+
+  const schedule = timetable && upcomingLessons(timetable, now);
+  const lesson = schedule?.next;
+  const roomLabel = t(lesson?.roomKind === 'changing' ? 'Changing room' : 'Room');
+  const room = lesson ? lesson.room ?? t('TBC') : '—';
+  const label = lesson ? `${t('Next lesson')}: ${lesson.subject}, ${roomLabel} ${room}` : t('Next lesson');
+  const date = lesson && schedule && (lesson.date === schedule.date ? t('Today')
+    : new Intl.DateTimeFormat(language === 'pl' ? 'pl-PL' : 'en-GB', {
+      weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
+    }).format(new Date(lesson.date)));
+
+  return <div className="weather-wrap lesson-wrap" ref={root} onBlur={onBlur}>
+    <button className="live-clock weather-trigger lesson-trigger" type="button" ref={trigger} aria-expanded={open}
+      aria-controls={open ? panelId : undefined} aria-label={label} title={label} onClick={toggle}>
+      <BookOpen size={14} aria-hidden="true" /><span>{room}</span>
+    </button>
+    {open && <section className="weather-panel lesson-panel" id={panelId} aria-labelledby={`${panelId}-heading`}>
+      <header className="weather-heading">
+        <div><h2 id={`${panelId}-heading`}>{t('Next lesson')}</h2></div>
+        <button className="weather-close" type="button" aria-label={t('Close lessons')} onClick={close}><X size={17} aria-hidden="true" /></button>
+      </header>
+      {schedule ? <>
+        {schedule.holiday && <p className="lesson-holiday"><strong>{t('School holiday')}</strong>
+          {schedule.holiday !== 'School holiday' && <> · {schedule.holiday}</>}
+        </p>}
+        {lesson ? <>
+          <div className="weather-current lesson-current">
+            <BookOpen className="weather-current-icon" size={24} aria-hidden="true" />
+            <div><strong>{lesson.subject}</strong><p>{date}</p></div>
+          </div>
+          <dl className="weather-details lesson-details">
+            <div><dt><UserRound size={14} aria-hidden="true" />{t('Teacher')}</dt><dd>{lesson.teacher}</dd></div>
+            <div><dt><DoorOpen size={14} aria-hidden="true" />{roomLabel}</dt><dd>{room}</dd></div>
+            <div><dt><Clock3 size={14} aria-hidden="true" />{t('Time')}</dt><dd>{lesson.start}–{lesson.end}</dd></div>
+            <div><dt><Timer size={14} aria-hidden="true" />{t('Duration')}</dt><dd>{lessonMinutes(lesson.end) - lessonMinutes(lesson.start)} {t('min')}</dd></div>
+          </dl>
+        </> : <p className="lesson-status">{t(schedule.rotationUnconfirmed
+          ? 'The next school week’s A/B rotation has not been confirmed.'
+          : 'No upcoming lessons are scheduled.')}</p>}
+        <section className="lesson-agenda">
+          <h3>{t('Remaining today')}</h3>
+          {schedule.remaining.length ? <ol>{schedule.remaining.map((entry, index) =>
+            <li key={`${entry.start}-${entry.subject}-${index}`}>
+              <time dateTime={entry.start}>{entry.start}</time>
+              <span><strong>{entry.subject}</strong><small>{entry.teacher}</small></span>
+              <span className="lesson-room">{entry.room ?? t('TBC')}</span>
+            </li>,
+          )}</ol> : <p>{t('No more lessons today.')}</p>}
+        </section>
+      </> : <div className="lesson-status" role="status">
+        <p>{t(failed ? 'The timetable could not be loaded.' : timetable === null ? 'Your timetable has not been added yet.' : 'Loading timetable…')}</p>
+        {failed && <button type="button" className="workspace-action" onClick={() => {
+          setFailed(false);
+          setRetry((value) => value + 1);
+        }}>{t('Retry')}</button>}
+      </div>}
+    </section>}
+  </div>;
+}

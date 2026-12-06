@@ -57,6 +57,7 @@ Stage 2 acceptance is met in the local Worker and backend fixture for conversati
 | Expanded Drive file support | In Progress | Native Docs tabs, Sheets tabs and Slides notes plus matching JPEG, PNG and WebP image context. Fixture tests cover format handling and provider input. The Workspace APIs and production rollout still need live verification. |
 | Personal provider API keys | In Progress | Gemini, OpenAI and Claude use account-specific encrypted keys and official streaming endpoints. API keys are excluded from exports and backups. Schema v11 and live provider verification are pending. |
 | Weather widget | In Progress | Open-Meteo supplies current conditions, forecasts, UV and CAMS air quality. Settings can change the default Grantham location and choose Celsius or Fahrenheit on the current device. Production rollout is pending. |
+| Next Lesson widget | In Progress | The signed-in toolbar shows the next room and opens the timetable details. The supplied four timetables are imported privately for the confirmed term. Future term rotation and production rollout are pending. |
 | Private production rollout | Completed | Worker and Pi updates deployed. The Pi database was rehearsed and upgraded to schema 7. An encrypted off-device backup was decrypted and restored successfully. |
 | Member acceptance and brand review | In Progress | The administrator’s live iPhone check passed. First sign-in for the other four approved members, privacy policy publication and brand review are still open. See the [Stage 3 release checklist](STAGE3_RELEASE.md). |
 

@@ -2,7 +2,8 @@ import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun,
   Droplets, Moon, Sun, Sunrise, Sunset, Wind, X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useToolbarPopover } from './useToolbarPopover';
 import { GRANTHAM, WEATHER_PATH, WEATHER_REFRESH_MS, type WeatherPreferences, type WeatherReport } from '../weather-contract';
 
 function conditions(code: number | null, isDay = true) {
@@ -79,10 +80,7 @@ function AirAndUv({ uv, uvMax, air }: { uv: number | null; uvMax: number | null;
 export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPreferences; onOpen: () => void }) {
   const { location, unit } = preferences;
   const { latitude, longitude } = location;
-  const panelId = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
   const [report, setReport] = useState<WeatherReport>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -119,31 +117,6 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
     };
   }, [latitude, longitude, retry]);
 
-  useEffect(() => {
-    if (!open) return;
-    const dismissOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
-    };
-    const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.preventDefault();
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', dismissOutside);
-    document.addEventListener('keydown', dismissOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', dismissOutside);
-      document.removeEventListener('keydown', dismissOnEscape);
-    };
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    trigger.current?.focus();
-  }
-
   const current = report?.current;
   const today = report?.days.find(({ date }) => date === current?.time.slice(0, 10));
   const { label, Icon } = conditions(current?.code ?? null, current?.isDay);
@@ -161,14 +134,10 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
     { label: 'Sunset', value: today?.sunset?.slice(11) ?? '—', Icon: Sunset },
   ];
 
-  return <div className="weather-wrap" ref={root}
-    onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+  return <div className="weather-wrap" ref={root} onBlur={onBlur}>
     <button className="live-clock weather-trigger" type="button" ref={trigger} aria-expanded={open}
       aria-controls={open ? panelId : undefined} aria-label={current ? `${location.name} weather, ${temperature}, ${label}` : `${location.name} weather`}
-      title={current ? `${location.name} · ${label} · ${temperature}` : `${location.name} weather`} onClick={() => {
-        if (!open) onOpen();
-        setOpen(!open);
-      }}>
+      title={current ? `${location.name} · ${label} · ${temperature}` : `${location.name} weather`} onClick={toggle}>
       <Icon size={14} aria-hidden="true" /><span>{temperature}</span>
     </button>
     {open && <section className="weather-panel" id={panelId} aria-labelledby={`${panelId}-heading`}>

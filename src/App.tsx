@@ -16,6 +16,7 @@ import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
 import { WeatherWidget } from './components/WeatherWidget';
+import { LessonWidget } from './components/LessonWidget';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace } from './useWorkspace';
 import { MESSAGE_LIMIT, type AppearancePreferences, type ConversationSearchHit, type SaveProvider } from './workspace-contract';
@@ -39,7 +40,8 @@ export default function App() {
   const [modelOpen, setModelOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('standard');
-  const [currentTime, setCurrentTime] = useState(() => formatTime(new Date()));
+  const [now, setNow] = useState(() => new Date());
+  const currentTime = formatTime(now);
   const [weatherPreferences, setWeatherPreferences] = useState(getWeatherPreferences);
   useEffect(() => { saveWeatherPreferences(weatherPreferences); }, [weatherPreferences]);
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
@@ -111,7 +113,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(formatTime(new Date())), 1000);
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -329,12 +331,15 @@ export default function App() {
               onClose={() => setModeOpen(false)}
               onSelect={chooseResponseMode}
             />
-            <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
-              <Clock3 size={14} aria-hidden="true" />
-              <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
-            </time>
-            <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
-              preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
+            <div className={owner ? 'topbar-widgets has-lessons' : 'topbar-widgets'}>
+              <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
+                <Clock3 size={14} aria-hidden="true" />
+                <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
+              </time>
+              {owner && <LessonWidget key={owner} now={now} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
+              <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
+                preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
+            </div>
             {view === 'chat' && (
               <ModelPicker
                 currentModel={currentModel}

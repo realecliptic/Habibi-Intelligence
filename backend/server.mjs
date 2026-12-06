@@ -19,6 +19,8 @@ import {
 import { pruneUsage } from './usage.mjs';
 import { respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
 import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
+import { LESSONS_PATH } from '../src/lesson-contract.ts';
+import { configuredLessonSchedule } from './lesson-schedule.mjs';
 import {
   branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
 } from './conversation-tools.mjs';
@@ -269,7 +271,8 @@ function authCookie(name, value, maxAge) {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
-export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId), knowledge = createHabibiKnowledge() }) {
+export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
+  knowledge = createHabibiKnowledge(), lessonSchedule = () => null }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -332,6 +335,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === LESSONS_PATH && method === 'GET') {
+        send(response, 200, { timetable: lessonSchedule(owner, new Date(), identity.email) });
+        return;
+      }
       if (path === '/integrations' && method === 'GET') {
         send(response, 200, { connections: listConnections(db, owner), ...providerState(db, owner) });
         return;
@@ -443,6 +450,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const server = createWorkspaceServer({
     db, key: process.env.HI_BACKEND_KEY, usageKey: process.env.HI_USAGE_KEY, clientId: process.env.GOOGLE_CLIENT_ID, verifyGoogle,
     knowledge: configuredHabibiKnowledge(process.env),
+    lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));

@@ -15,6 +15,7 @@ import { CUSTOM_INSTRUCTIONS_LIMIT, MESSAGE_LIMIT } from '../src/workspace-contr
 import { GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
 import { personalModels } from '../backend/personal-providers.mjs';
 import { createHabibiKnowledge } from '../backend/habibi-knowledge.mjs';
+import { createLessonSchedule } from '../backend/lesson-schedule.mjs';
 import { clientId, fixtureToken, stubCertificates } from './google-fixture.mjs';
 
 const origin = 'https://intelligence.habibiland.org';
@@ -32,7 +33,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   const usageKey = key();
   const regularKnowledge = createHabibiKnowledge();
   const visionFixture = { mimeType: 'image/png', data: 'AQID' };
-  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId, knowledge: (messages, budget, signal) =>
+  let lessonSchedule = () => null;
+  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId, lessonSchedule: (...args) => lessonSchedule(...args), knowledge: (messages, budget, signal) =>
     messages.at(-1)?.text === 'A test prompt' ? { text: '', image: visionFixture } : regularKnowledge(messages, budget, signal) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
@@ -272,6 +274,26 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     const summary = await expect(api('/admin/accounts', { session: admin }), 200);
     assert.ok(summary.accounts.find((account) => account.email === 'member@gmail.com').usage.length);
     assert.ok(!JSON.stringify(summary).includes('Private sample'));
+  });
+
+  await t.test('lesson schedules are private to the signed-in account', async () => {
+    const lesson = { date: '2026-12-07', subject: 'Mathematics', room: 'M12', teacher: 'Fixture Teacher', start: '09:00', end: '09:50' };
+    const getSchedule = createLessonSchedule({ accounts: { 'member@gmail.com': [lesson] } });
+    lessonSchedule = (owner, _now, email) => getSchedule(owner, new Date('2026-12-07T08:00:00Z'), email);
+    try {
+      await expect(api('/lessons'), 401, 'sign_in_required');
+      assert.deepEqual((await expect(api('/lessons', { session: other }), 200)).timetable, null);
+      assert.deepEqual((await expect(api('/lessons', { session: admin }), 200)).timetable, null);
+      const response = await api('/lessons', { session: member });
+      assert.match(response.headers.get('Cache-Control'), /\bno-store\b/u);
+      const { timetable } = await expect(response, 200);
+      assert.deepEqual(timetable.today, { date: lesson.date, lessons: [{
+        subject: lesson.subject, room: lesson.room, teacher: lesson.teacher, start: lesson.start, end: lesson.end,
+      }] });
+      await expect(api('/lessons', { session: other, headers: { 'X-HI-Account': member.account } }), 401, 'sign_in_required');
+    } finally {
+      lessonSchedule = () => null;
+    }
   });
 
   await t.test('custom instructions validate input and stay scoped to the account', async () => {

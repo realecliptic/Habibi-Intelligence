@@ -268,6 +268,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .breadcrumbs strong { overflow: hidden; color: var(--text); font-weight: 570; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-slash { color: var(--line-strong); }
 .topbar-actions { flex-shrink: 0; gap: 11px; }
+.topbar-widgets { display: flex; align-items: center; gap: clamp(3px, 1vw, 11px); }
 .topbar-divider { width: 1px; height: 20px; margin: 0 3px; background: var(--line); }
 .live-clock { display: inline-flex; align-items: center; gap: 6px; padding: 0 3px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: .025em; white-space: nowrap; }
 .live-clock svg { color: var(--faint); }
@@ -289,11 +290,27 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .weather-current-icon { flex-shrink: 0; color: var(--accent); }
 .weather-temperature { font-size: 32px; font-weight: 650; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
 .weather-current strong { color: var(--text-2); font-size: 12px; }
+.lesson-trigger > span { max-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
+.lesson-current strong { color: var(--text); font-size: 16px; }
+.lesson-current > div { min-width: 0; overflow-wrap: anywhere; }
+.lesson-holiday { margin: 0 0 9px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.lesson-status { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.lesson-status p { margin: 0 0 8px; }
+.lesson-agenda { margin-top: 14px; }
+.lesson-agenda h3 { margin: 0 0 6px; font-size: 12px; }
+.lesson-agenda p { margin: 0; color: var(--muted); font-size: 12px; }
+.lesson-agenda ol { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.lesson-agenda li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 8px; border-radius: 7px; background: var(--surface-2); font-size: 12px; }
+.lesson-agenda li > span { min-width: 0; overflow-wrap: anywhere; }
+.lesson-agenda small { display: block; margin-top: 2px; color: var(--muted); }
+.lesson-agenda time, .lesson-room { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.lesson-room { max-width: 9ch; text-align: right; }
 .weather-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; margin: 8px 0 0; }
 .weather-details > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; border-bottom: 1px solid var(--line-soft); }
 .weather-details dt { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
 .weather-details dt svg { flex-shrink: 0; color: var(--accent); }
 .weather-details dd { margin: 0; color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lesson-details dd { text-align: right; white-space: normal; overflow-wrap: anywhere; }
 .weather-environment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
 .weather-environment-card { padding: 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-2); }
 .weather-environment-card h3 { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; color: var(--muted); font-size: 11px; }
@@ -878,6 +895,14 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   .mode-trigger { justify-content: center; width: 38px; padding: 0; }
   .live-clock { padding-right: 3px; padding-left: 3px; }
   .model-trigger { gap: 4px; padding-right: 4px; padding-left: 4px; }
+}
+
+@media (max-width: 420px) {
+  .topbar:has(.has-lessons) { flex-basis: 88px; height: 88px; }
+  .topbar-actions:has(.has-lessons) { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
+  .topbar-widgets.has-lessons { order: 1; flex-basis: 100%; justify-content: flex-end; }
+  .has-lessons .weather-trigger { min-height: 36px; }
+  .has-lessons .weather-panel { top: 95px; }
 }
 
 @media (max-width: 370px) {
