@@ -308,7 +308,7 @@ async function streamGeneration(db, response, {
     }
     const answer = result.text.trim();
     let cited = web?.sources ? citeWebSources(answer, web.sources) : answer;
-    if (web?.sources && cited === answer) {
+    if (web?.sources && !/\[Source [1-4]\]\(<https?:\/\//u.test(cited)) {
       const links = web.sources.map((_, index) => citeWebSources(`[[S${index + 1}]]`, web.sources));
       cited += '\n\nRelated search results: ' + links.join(' · ');
     }

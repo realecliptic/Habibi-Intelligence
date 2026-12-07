@@ -56,6 +56,12 @@ test('inline citations only resolve supplied numbers and stream correctly across
   const write = webCitationStream([source]);
   assert.equal(['A public fact [', '[S1]', ']. Fake [[S', '9]].'].map(write).join(''), expected);
   assert.equal(citeWebSources('Invalid [[S1]].', [{ ...source, url: 'javascript:alert(1)' }]), 'Invalid .');
+  assert.equal(citeWebSources('Found it [[3](https://example.org/news)].', [source]),
+    'Found it [Source 1](<https://example.org/news>).');
+  assert.equal(citeWebSources('Invented [[1](https://elsewhere.example/news)].', [source]), 'Invented .');
+  const writeLinked = webCitationStream([source]);
+  assert.equal(['A claim [[3](', 'https://example.org/', 'news)', '].'].map(writeLinked).join(''),
+    'A claim [Source 1](<https://example.org/news>).');
 });
 
 test('the Pi signs a bounded Worker relay and Exa only receives the search query', async (t) => {
