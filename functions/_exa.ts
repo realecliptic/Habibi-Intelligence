@@ -41,7 +41,10 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
       body: JSON.stringify({ query, type: 'auto', numResults: WEB_RESULT_LIMIT, contents: { highlights: true } }),
     });
     if ([402, 429].includes(result.status)) return workspaceError(429, 'web_search_limit');
-    if (!result.ok) return workspaceError(503, 'web_search_unavailable');
+    if (!result.ok) {
+      console.warn(JSON.stringify({ event: 'exa_search_upstream_failed', status: result.status }));
+      return workspaceError(503, 'web_search_unavailable');
+    }
     const raw = await readBounded(result.body, 128 * 1024);
     const { results } = JSON.parse(raw ?? '{}');
     if (!Array.isArray(results)) return workspaceError(502, 'web_search_unavailable');
@@ -56,6 +59,9 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
     }
     return Response.json({ sources: [...sources.values()] }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   } catch (error) {
-    return error instanceof SyntaxError ? workspaceError(400, 'invalid_body') : workspaceError(503, 'web_search_unavailable');
+    if (error instanceof SyntaxError) return workspaceError(400, 'invalid_body');
+    console.warn(JSON.stringify({ event: 'exa_search_request_failed',
+      timeout: error instanceof DOMException && error.name === 'TimeoutError' }));
+    return workspaceError(503, 'web_search_unavailable');
   }
 }
