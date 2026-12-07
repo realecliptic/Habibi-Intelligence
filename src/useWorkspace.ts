@@ -153,7 +153,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; recovering?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; recovering?: boolean; searching?: boolean } | null>(null);
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
@@ -304,14 +304,15 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     setReplyDraft({ text: '', replace, ...(wantsImage && { image: true }) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
+      const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
       const message = wantsImage ? await workspaceRequest<SavedConversation['messages'][number]>(
         temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`, 'POST',
         { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: crypto.randomUUID() }, controller.signal)
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
-          tone, controller.signal, accountHeaders(), onDelta)
+          tone, controller.signal, accountHeaders(), onDelta, onSearch)
         : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
-          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }));
+          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), onSearch);
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };
       if (temporary) {

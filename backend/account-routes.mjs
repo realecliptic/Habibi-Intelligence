@@ -16,6 +16,7 @@ function fail(status, code) {
 
 function detachUsage(db, subject) {
   db.prepare('DELETE FROM request_limits WHERE subject IN (?, ?)').run(subject, 'import:' + subject);
+  db.prepare('DELETE FROM web_search_limits WHERE bucket = ?').run('account:' + subject);
   db.prepare("DELETE FROM usage WHERE subject = ? AND status = 'disabled'").run(subject);
   db.prepare("UPDATE usage SET subject = 'deleted', tokens = 0, tokens_known = 0 WHERE subject = ?").run(subject);
 }

@@ -126,6 +126,7 @@ export interface Preferences extends AppearancePreferences {
 
 export interface WorkspaceProviderState {
   imageGeneration?: boolean;
+  webSearch?: boolean;
   availableProviders?: SaveProvider[];
   pausedProviders?: SaveProvider[];
 }
@@ -209,6 +210,7 @@ export interface UsageRow {
 
 export type GenerationEvent =
   | { type: 'progress' }
+  | { type: 'search'; active: boolean }
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }
   | { type: 'error'; code: string };

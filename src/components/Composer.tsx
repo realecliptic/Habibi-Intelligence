@@ -10,6 +10,7 @@ type ComposerProps = {
   onStop?: () => void;
   attachments?: AttachmentDraft;
   imageTool?: { active: boolean; toggle: (active: boolean) => void };
+  onWebSearch?: () => void;
   readOnly: boolean;
   maxLength: number;
   actionLabel: string;
@@ -19,7 +20,7 @@ type ComposerProps = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, loading, onStop, attachments, imageTool, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
+export function Composer({ input, loading, onStop, attachments, imageTool, onWebSearch, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   const t = useCopy();
   const dictation = useDictation(input, setInput, maxLength, loading || readOnly);
   const recording = dictation.state !== 'idle';
@@ -64,7 +65,7 @@ export function Composer({ input, loading, onStop, attachments, imageTool, readO
       {dictation.interim && <p className="speech-preview">{dictation.interim}</p>}
       {dictation.error && <p className="speech-status" role="alert">{t(dictation.error)}</p>}
       <div className="composer-bottom">
-        {(attachments || imageTool) && <AttachmentMenu draft={attachments} disabled={loading || readOnly}
+        {(attachments || imageTool || onWebSearch) && <AttachmentMenu draft={attachments} disabled={loading || readOnly} onWebSearch={onWebSearch}
           onCreateImage={imageTool ? () => imageTool.toggle(true) : undefined} />}
         <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
         <button type="button" className="voice-button" aria-label={microphoneLabel} title={microphoneLabel}

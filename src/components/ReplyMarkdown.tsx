@@ -5,6 +5,7 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Nodes, Root } from 'mdast';
+import { safeSourceUrl } from '../web-search-contract';
 import 'katex/dist/katex.min.css';
 
 function displayStandaloneMath() {
@@ -33,6 +34,12 @@ const languageLabels: Record<string, string> = {
 };
 
 const components: Components = {
+  a({ node, children, href, ...props }) {
+    const url = typeof children === 'string' && /^Source [1-4]$/u.test(children) && safeSourceUrl(href);
+    return url
+      ? <a href={url} className="source-citation" target="_blank" rel="noopener noreferrer" title={new URL(url).hostname}>{children}</a>
+      : <a href={href} {...props}>{children}</a>;
+  },
   pre({ node, children }) {
     const code = node?.children.find((child) => child.type === 'element' && child.tagName === 'code');
     const classes = code?.type === 'element' ? code.properties.className : undefined;

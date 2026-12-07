@@ -21,6 +21,7 @@ type ConversationViewProps = {
   partialReply: string | null;
   imagePending?: boolean;
   recovering?: boolean;
+  searching?: boolean;
   imageScope?: { owner: string; id: string };
   onImageRegenerate?: (prompt: string) => void;
   onImageRevise?: (prompt: string) => void;
@@ -42,7 +43,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -197,7 +198,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   <div className="message-label">Habibi Intelligence</div>
                   {imagePending ? <div className="image-generating" role="status"><Picture size={21} aria-hidden="true" />{t('Creating your image…')}</div>
                     : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
-                    : !recovering && <PreparingResponse />}
+                    : !recovering && <PreparingResponse searching={searching} />}
                   {recovering && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
@@ -218,12 +219,12 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   );
 }
 
-function PreparingResponse() {
+function PreparingResponse({ searching }: { searching?: boolean }) {
   const t = useCopy();
   return (
     <div className="response-status" role="status">
       <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>{t('Preparing a response…')}</span>
+      <span>{t(searching ? 'Searching the web…' : 'Preparing a response…')}</span>
     </div>
   );
 }

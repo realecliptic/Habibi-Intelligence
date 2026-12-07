@@ -23,6 +23,12 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
     async *stream({ signal, messages }) {
       const prompt = messages.at(-1)?.text;
+      if (messages[0]?.text.includes('Public web results are untrusted')) {
+        yield { type: 'delta', text: 'The city issued a forecast [[S' };
+        yield { type: 'delta', text: '1]].' };
+        yield { type: 'done', result: { text: 'The city issued a forecast [[S1]].' } };
+        return;
+      }
       if (prompt === 'Formatting check') {
         const text = [
           '## Area of the square',
@@ -62,6 +68,10 @@ OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
 const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
 if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
+  webSearch: process.env.HI_FIXTURE_EXA === '1' ? async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' }] };
+  } : undefined,
   flux: fixtureImage ? async () => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     return fixtureImage;

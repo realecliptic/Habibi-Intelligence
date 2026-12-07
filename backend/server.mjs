@@ -36,6 +36,7 @@ import {
 } from './conversation-tools.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
+import { createExaSearch } from './web-search.mjs';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
 import { selectProviderModel } from './provider-models.mjs';
@@ -151,7 +152,7 @@ function providerState(db, owner) {
     pausedProviders: configured.filter((provider) => paused.has(provider)) };
 }
 
-async function route(db, { method, path, owner, admin, subject, body, flux }) {
+async function route(db, { method, path, owner, admin, subject, body, flux, webSearch }) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     return {
@@ -166,6 +167,7 @@ async function route(db, { method, path, owner, admin, subject, body, flux }) {
       sharingSupported: true,
       uploadsSupported: true,
       imageGeneration: Boolean(flux) && imageSettings(db, true).personal,
+      webSearch: Boolean(webSearch),
       personalIntegrations: true,
       conversationSearch: true,
       regenerateReply: true,
@@ -292,7 +294,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  knowledge = createHabibiKnowledge(), flux, lessonSchedule = () => null }) {
+  knowledge = createHabibiKnowledge(), flux, webSearch, lessonSchedule = () => null }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -544,7 +546,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
           tone: RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard', messages: temporaryContext(body.messages),
           image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
-          attemptId: identifier(body.attemptId), adapterFor, knowledge });
+          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
@@ -559,11 +561,11 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge,
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch,
           keepOnDisconnect: true, verify: () => readSession(db, token) });
         return;
       }
-      const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body, flux });
+      const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body, flux, webSearch });
       if (path === '/') {
         const { owner: accountId, email, displayName, picture, createdAt, lastSignIn } = identity;
         const profile = { email, displayName, picture, createdAt, lastSignIn };
@@ -609,6 +611,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     knowledge: configuredHabibiKnowledge(process.env),
     flux: process.env.HI_WORKERS_FREE_VERIFIED === 'true' && process.env.HI_FLUX_ENABLED === 'true'
       ? fluxAdapter(process.env.HI_BACKEND_KEY) : undefined,
+    webSearch: process.env.HI_WEB_SEARCH_ENABLED === 'true' ? createExaSearch(process.env.HI_BACKEND_KEY) : undefined,
     lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {

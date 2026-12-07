@@ -159,6 +159,9 @@ export function pruneUsage(db) {
   earliest.setUTCMonth(earliest.getUTCMonth() - 1);
   db.prepare('DELETE FROM usage WHERE timestamp < ?').run(earliest.toISOString().slice(0, 10));
   db.prepare('DELETE FROM request_limits WHERE minute < ?').run(Math.floor(Date.now() / 60_000) - 60);
+  const { day, month } = periods();
+  db.prepare(`DELETE FROM web_search_limits WHERE period < CASE bucket
+    WHEN 'workspace:month' THEN substr(?, 1, 7) ELSE substr(?, 1, 10) END`).run(month, day);
 }
 
 export function modelUsage(db, subject = null) {

@@ -43,7 +43,21 @@ function render(chat, token) {
     }
     label.append(message.author ? message.author.name + ' · ' + message.author.role : 'Habibi Intelligence');
     const body = document.createElement('p');
-    body.textContent = message.text;
+    if (message.role === 'assistant') {
+      let offset = 0;
+      for (const match of message.text.matchAll(/\[Source ([1-4])\]\(<(https?:\/\/[^<>\s]+)>\)/gu)) {
+        const url = URL.canParse(match[2]) ? new URL(match[2]) : null;
+        if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || /[\\]/u.test(match[2])) continue;
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Source ' + match[1];
+        body.append(message.text.slice(offset, match.index), link);
+        offset = match.index + match[0].length;
+      }
+      body.append(message.text.slice(offset));
+    } else body.textContent = message.text;
     entry.append(label, body);
     if (message.generatedImage) entry.append(renderImage(message, token));
     for (const file of message.attachments ?? []) {

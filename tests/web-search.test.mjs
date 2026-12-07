@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { test } from 'node:test';
+import { createServer as createVite } from 'vite';
+import { openWorkspace } from '../backend/storage.mjs';
+import { citeWebSources, createExaSearch, searchForReply, webCitationStream } from '../backend/web-search.mjs';
+import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
+import { EXA_RELAY_PATH, webSearchIntent } from '../src/web-search-contract.ts';
+
+const source = { url: 'https://example.org/news', title: 'News', excerpt: 'A public fact.' };
+
+test('web search detects current questions and explicit commands while protecting ordinary and private prompts', () => {
+  const question = 'What are the latest news headlines in the UK?';
+  assert.deepEqual(webSearchIntent(question), { query: question, explicit: false });
+  assert.deepEqual(webSearchIntent('Search the web for:   free public weather feeds'), { query: 'free public weather feeds', explicit: true });
+  assert.deepEqual(webSearchIntent('Wyszukaj w internecie: prognoza pogody'), { query: 'prognoza pogody', explicit: true });
+  assert.equal(webSearchIntent('Explain photosynthesis'), undefined);
+  assert.equal(webSearchIntent('Write a story about today’s latest news'), undefined);
+  assert.equal(webSearchIntent(question + ' without searching'), undefined);
+  assert.equal(webSearchIntent(question, true), undefined);
+  assert.equal(webSearchIntent('Look up the latest updates in our Google Drive'), undefined);
+  assert.deepEqual(webSearchIntent('Search the web for: who owns private@example.org'), { explicit: true });
+  assert.deepEqual(webSearchIntent('Search the web for: ' + 'long prompt '.repeat(60)), { explicit: true });
+});
+
+test('search budgeting is persistent across attempts and failed lookups cannot create citations', async (t) => {
+  const db = openWorkspace(':memory:');
+  t.after(() => db.close());
+  const abort = new AbortController();
+  let requests = 0;
+  const search = async (query) => {
+    requests++;
+    assert.equal(query, 'latest news headlines in the UK');
+    return { sources: [source] };
+  };
+  const context = { text: 'Search the web for: latest news headlines in the UK', hasAttachments: false,
+    subject: 'member', search, signal: abort.signal, budget: 2200 };
+  const replies = await Promise.all(Array.from({ length: 6 }, () => searchForReply(db, context)));
+  assert.equal(requests, 5);
+  assert.match(replies[0].context, /untrusted reference data.*\[\[S1\]\]/su);
+  assert.match(replies[5].notice, /limit/);
+  assert.equal(db.prepare("SELECT requests FROM web_search_limits WHERE bucket = 'workspace:day'").get().requests, 5);
+  assert.match((await searchForReply(db, { ...context, hasAttachments: true })).notice, /attachments/);
+  assert.equal(requests, 5);
+  const failed = await searchForReply(db, { ...context, subject: 'other', search: () => { throw Error('private upstream error'); } });
+  assert.deepEqual(failed, { notice: 'Web search was temporarily unavailable.' });
+  db.prepare("UPDATE web_search_limits SET requests = 300 WHERE bucket = 'workspace:month'").run();
+  assert.match((await searchForReply(db, { ...context, subject: 'another' })).notice, /limit/);
+  assert.equal(requests, 5);
+});
+
+test('inline citations only resolve supplied numbers and stream correctly across split markers', () => {
+  const answer = 'A public fact [[S1]]. Fake [[S9]].';
+  const expected = 'A public fact [Source 1](<https://example.org/news>). Fake .';
+  assert.equal(citeWebSources(answer, [source]), expected);
+  const write = webCitationStream([source]);
+  assert.equal(['A public fact [', '[S1]', ']. Fake [[S', '9]].'].map(write).join(''), expected);
+  assert.equal(citeWebSources('Invalid [[S1]].', [{ ...source, url: 'javascript:alert(1)' }]), 'Invalid .');
+});
+
+test('the Pi signs a bounded Worker relay and Exa only receives the search query', async (t) => {
+  const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  t.after(() => vite.close());
+  const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
+  const key = randomBytes(32).toString('hex');
+  const origin = 'https://intelligence.habibiland.org';
+  const url = origin + EXA_RELAY_PATH;
+  const env = { EXA_API_KEY: 'worker-test-secret', HI_BACKEND_KEY: key };
+  let calls = 0;
+  let responseStatus = 200;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    if (input === url) return worker.fetch(new Request(url, init), env);
+    assert.equal(input, 'https://api.exa.ai/search');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.headers['x-api-key'], env.EXA_API_KEY);
+    assert.deepEqual(JSON.parse(init.body), { query: 'current weather in London', type: 'auto', numResults: 4, contents: { highlights: true } });
+    calls++;
+    return Response.json({ results: [
+      { title: source.title, url: source.url, highlights: [source.excerpt], favicon: 'https://example.org/icon' },
+      { url: source.url, highlights: ['Duplicate'] },
+      { url: 'javascript:alert(1)', highlights: ['Invalid'] },
+      { url: 'http://127.0.0.1', highlights: ['Local'] },
+      { url: 'https://public.example/ignored', highlights: [] },
+    ] }, { status: responseStatus });
+  });
+  const time = String(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify({ query: 'current weather in London' });
+  const send = (signature, payload = body) => worker.fetch(new Request(url, { method: 'POST', body: payload,
+    headers: { 'Content-Type': 'application/json', 'X-HI-Search-Time': time, 'X-HI-Search-Signature': signature } }), env);
+  assert.equal((await send('')).status, 404);
+  const signature = await signGemmaRequest(key, time, 'exa:' + body);
+  assert.equal((await send(signature, body + ' ')).status, 404);
+  assert.equal((await send(signature, 'x'.repeat(2049))).status, 413);
+  assert.equal(calls, 0);
+  const search = createExaSearch(key);
+  assert.deepEqual(await search('current weather in London', new AbortController().signal), { sources: [source] });
+  responseStatus = 429;
+  assert.deepEqual(await search('current weather in London', new AbortController().signal), { limited: true });
+  assert.equal(calls, 2);
+});

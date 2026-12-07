@@ -1082,6 +1082,19 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .markdown-content :where(ol, ul) { padding-inline-start: 1.6em; }
 .markdown-content blockquote { padding-inline-start: 0.9em; border-inline-start: 3px solid var(--line-strong); }
 .markdown-content a { color: var(--accent); text-decoration: underline; }
+.markdown-content a.source-citation {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-size: 0.83em;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.markdown-content a.source-citation:hover { text-decoration: underline; }
 .markdown-content pre,
 .markdown-content table,
 .markdown-content .katex-display {

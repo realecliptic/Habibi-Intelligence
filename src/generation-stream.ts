@@ -10,11 +10,11 @@ export class GenerationError extends Error {
 
 export async function streamReply(
   id: string, promptId: string, tone: string, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
-  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void,
+  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void, onSearch?: (active: boolean) => void,
 ): Promise<SavedMessage> {
   const action = replacement ? 'regenerate' : 'generate';
   try {
-    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta);
+    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta, onSearch);
   } catch (error) {
     if (signal.aborted || !(error instanceof GenerationError) || !['generation_connection_lost', 'generation_in_progress', 'storage_unavailable'].includes(error.code)) throw error;
     onRecover?.();
@@ -52,12 +52,14 @@ export async function streamReply(
 
 export function streamTemporaryReply(
   provider: SaveProvider, context: { messages: Pick<SavedMessage, 'role' | 'text'>[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
-  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
+  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, onSearch?: (active: boolean) => void,
 ) {
-  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta);
+  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, onSearch);
 }
 
-export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {
+export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>,
+  onDelta: (text: string) => void, onSearch?: (active: boolean) => void,
+) {
   const idle = new AbortController();
   let timeout: ReturnType<typeof setTimeout>;
   const keepAlive = () => { clearTimeout(timeout); timeout = setTimeout(() => idle.abort(), STREAM_IDLE_MS); };
@@ -86,6 +88,7 @@ export async function streamGeneration(path: string, body: object, signal: Abort
         pending = pending.slice(end + 1);
         if (!line) continue;
         const event = JSON.parse(line) as GenerationEvent;
+        if (event.type === 'search') onSearch?.(event.active);
         if (event.type === 'delta') onDelta(event.text);
         if (event.type === 'error') throw new GenerationError(event.code);
         if (event.type === 'done') return event.message;

@@ -1,4 +1,5 @@
 import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
+import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
 import {
@@ -289,6 +290,10 @@ export default function App() {
     event?.preventDefault();
     if (workspace.busy || guestImageBusy.current || attachments.loading) return;
     const text = input.trim();
+    if (workspace.account?.webSearch && text === t(WEB_SEARCH_PREFIX)) {
+      setNotice(t('Enter a public search query.'));
+      return;
+    }
     if (imageIntent(text) === 'edit') {
       setNotice(new WorkspaceRequestError('image_edit_unsupported').message);
       return;
@@ -390,6 +395,11 @@ export default function App() {
       readOnly={workspace.busy || guestGenerating}
       maxLength={imageSelected ? FLUX_PROMPT_LIMIT : attachments.remaining}
       imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
+      onWebSearch={workspace.account?.webSearch && canGenerate && !active?.shared && !attachments.files.length ? () => {
+        setImageMode('text');
+        if (!webSearchIntent(input)?.explicit) updateDraft(`${t(WEB_SEARCH_PREFIX)} ${input.trimStart()}`);
+        inputRef.current?.focus();
+      } : undefined}
       attachments={workspace.account?.uploadsSupported && workspace.mode === 'ready' ? attachments : undefined}
       actionLabel={t(imageSelected ? 'Create image' : workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
     />
@@ -522,6 +532,7 @@ export default function App() {
             } : undefined}
             onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
+            searching={workspace.replyDraft?.searching}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
             imagePending={guestGenerating || workspace.replyDraft?.image}

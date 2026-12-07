@@ -12,12 +12,15 @@ import { API_PATH } from './workspace-contract';
 import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
 import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
 import { sharedLinkPage } from '../functions/_sharing-page';
+import { relayExa } from '../functions/_exa';
+import { EXA_RELAY_PATH } from './web-search-contract';
 
 interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
   HI_LOCAL_DEVELOPMENT?: string;
   AI?: GemmaBinding & FluxBinding;
   HI_WORKERS_FREE_VERIFIED?: string;
+  EXA_API_KEY?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
@@ -62,6 +65,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const path = url.pathname;
   if (path === FLUX_RELAY_PATH) return relayFlux(request, env.HI_BACKEND_KEY, env.AI, env.HI_WORKERS_FREE_VERIFIED === 'true');
   if (path === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
+  if (path === EXA_RELAY_PATH) return relayExa(request, env.HI_BACKEND_KEY, env.EXA_API_KEY);
 
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
