@@ -1,4 +1,5 @@
 import { checkImageStorage, imagePrompt } from './flux.mjs';
+import { checkGeneratedStorage } from './generated-files.mjs';
 import { validateAttachedText } from './attachments.mjs';
 import {
   checkAttachmentStorage, ensureConversationCapacity, ensureConversationIdle, getConversation, transaction, WorkspaceError,
@@ -104,6 +105,11 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
       JOIN messages m ON m.owner = i.owner AND m.conversation = i.conversation AND m.id = i.message
       WHERE i.owner = ? AND i.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
     checkImageStorage(db, owner, branchId);
+    db.prepare(`INSERT INTO generated_files(owner, conversation, message, id, name, format, recipe, bytes)
+      SELECT f.owner, ?, f.message, f.id, f.name, f.format, f.recipe, f.bytes FROM generated_files f
+      JOIN messages m ON m.owner = f.owner AND m.conversation = f.conversation AND m.id = f.message
+      WHERE f.owner = ? AND f.conversation = ? AND m.sequence <= ? ORDER BY f.rowid`).run(branchId, owner, sourceId, through.sequence);
+    checkGeneratedStorage(db, owner, branchId);
 
     db.prepare(`
       INSERT INTO chat_folder_membership(owner, conversation, folder)

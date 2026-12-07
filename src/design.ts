@@ -1,5 +1,6 @@
 import type { GeneratedImage } from './flux-contract';
 import type { ChatAttachment } from './attachment-contract';
+import type { GeneratedFile } from './generated-file-contract';
 import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
 
 export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.jpg' };
@@ -10,7 +11,7 @@ export type Model = SaveProvider;
 export type { ResponseMode } from './workspace-contract';
 export type View = 'chat' | 'settings';
 export type Message = { id?: string; role: 'user' | 'assistant'; text: string; timestamp?: string; finishReason?: 'length' | null; feedback?: ReplyFeedback | null;
-  author?: SharedAuthor; attachments?: ChatAttachment[]; imagePrompt?: boolean; generatedImage?: GeneratedImage; mine?: boolean };
+  author?: SharedAuthor; attachments?: ChatAttachment[]; imagePrompt?: boolean; generatedImage?: GeneratedImage; generatedFiles?: GeneratedFile[]; mine?: boolean };
 
 export type ModelInfo = {
   name: Model;

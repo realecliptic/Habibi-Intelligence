@@ -1,5 +1,6 @@
 import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
+import { fileInstruction, fileRequest } from './generated-file-contract';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
 import {
@@ -72,7 +73,8 @@ export default function App() {
   const workspace = useWorkspace(setNotice, guest);
   const { temporary } = workspace;
   const imageEnabled = workspace.mode === 'guest' ? guestImageEnabled : workspace.account?.imageGeneration === true;
-  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && imageIntent(input) === 'generate'));
+  const requestedFile = workspace.mode === 'ready' ? fileRequest(input) : undefined;
+  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && !requestedFile && imageIntent(input) === 'generate'));
   useEffect(() => {
     if (workspace.mode !== 'guest') return;
     const controller = new AbortController();
@@ -294,11 +296,15 @@ export default function App() {
       setNotice(t('Enter a public search query.'));
       return;
     }
-    if (imageIntent(text) === 'edit') {
+    if (requestedFile && !requestedFile.prompt && !imageSelected) {
+      setNotice(t('Describe the file you want to create.'));
+      return;
+    }
+    if (!requestedFile && imageIntent(text) === 'edit') {
       setNotice(new WorkspaceRequestError('image_edit_unsupported').message);
       return;
     }
-    if (imageSelected || (imageMode === 'auto' && imageIntent(text) === 'generate')) {
+    if (imageSelected || (imageMode === 'auto' && !requestedFile && imageIntent(text) === 'generate')) {
       await sendImage(text, true);
       return;
     }
@@ -400,8 +406,14 @@ export default function App() {
         if (!webSearchIntent(input)?.explicit) updateDraft(`${t(WEB_SEARCH_PREFIX)} ${input.trimStart()}`);
         inputRef.current?.focus();
       } : undefined}
+      onFileFormat={workspace.mode === 'ready' && workspace.account?.fileGeneration && canGenerate ? (format) => {
+        setImageMode('text');
+        updateDraft(fileInstruction(format, input));
+        inputRef.current?.focus();
+      } : undefined}
       attachments={workspace.account?.uploadsSupported && workspace.mode === 'ready' ? attachments : undefined}
-      actionLabel={t(imageSelected ? 'Create image' : workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
+      actionLabel={t(imageSelected ? 'Create image' : workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message'
+        : requestedFile ? 'Create file' : 'Send message')}
     />
   );
 
@@ -533,6 +545,7 @@ export default function App() {
             onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
             searching={workspace.replyDraft?.searching}
+            filePending={workspace.replyDraft?.file}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
             imagePending={guestGenerating || workspace.replyDraft?.image}

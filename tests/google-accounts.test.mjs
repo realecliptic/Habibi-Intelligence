@@ -951,6 +951,109 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     }
   });
 
+  await t.test('generated files survive a lost stream and follow the chat’s download permissions', async () => {
+    const own = { session: other };
+    const editor = { session: member };
+    const outsider = { session: admin };
+    const id = randomUUID();
+    const prompt = { id: randomUUID(), text: 'Create a .txt file about apples' };
+    const conversation = '/conversations/' + id;
+    const shared = '/sharing/' + other.account + '/' + id;
+    const ownerSubject = createHmac('sha256', usageKey).update(other.account).digest('hex');
+    const quota = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get().perMinute;
+    const makeRoom = db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'");
+    const usageBefore = db.prepare("SELECT count(*) AS n FROM usage WHERE subject = ? AND provider = 'Gemma'").get(ownerSubject).n;
+    const { promise, resolve } = Promise.withResolvers();
+    let generated = 0;
+    let importedId;
+    let branchId;
+    adapters.set('Gemma', {
+      models: async () => [{ id: GEMMA_MODEL, name: 'Gemma 4' }],
+      async *stream(input) {
+        assert.match(input.messages[0].text, /Generate downloadable file content/u);
+        generated++;
+        await promise;
+        const text = JSON.stringify({ files: [{ name: 'apples.txt', format: 'txt', text: 'Apples · Łódź' }] });
+        yield { type: 'delta', text };
+        yield { type: 'done', result: { text, usage: { inputTokens: 2, outputTokens: 2 } } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    makeRoom.run(40);
+    const events = async (response) => (await (await response).text()).trim().split('\n').map((line) => JSON.parse(line));
+    try {
+      await expect(post('/conversations', { id, title: 'Generated file fixture', provider: 'Gemma', firstMessage: prompt }), 401);
+      await expect(post('/conversations', { id, title: 'Generated file fixture', provider: 'Gemma', firstMessage: prompt }, own), 200);
+      const permissions = (role) => api('/sharing/manage/' + id, { ...own, method: 'PUT',
+        body: { email: 'member@gmail.com', role, acknowledged: true } });
+      await expect(permissions('viewer'), 200);
+      await expect(post(shared + '/generate', { promptId: prompt.id }, editor), 403, 'share_view_only');
+      await expect(permissions('editor'), 200);
+      const inFlight = await post(shared + '/generate', { promptId: prompt.id }, editor);
+      assert.equal(inFlight.status, 200);
+      await expect(post(shared + '/generate', { promptId: prompt.id }, editor), 409, 'generation_in_progress');
+      await inFlight.body.cancel();
+      resolve();
+      let recovered;
+      for (let index = 0; index < 40; index++) {
+        recovered = await expect(api(conversation + '/generation/' + prompt.id, own), 200);
+        if (recovered.state === 'complete') break;
+        await new Promise((ready) => setTimeout(ready, 10));
+      }
+      assert.equal(recovered.state, 'complete');
+      const { message } = recovered;
+      const [file] = message.generatedFiles;
+      assert.equal(file.name, 'apples.txt');
+      assert.equal(file.data, undefined);
+      const getAsset = (identity, chat = id, messageId = message.id, fileId = file.id, account = other.account) =>
+        api(`/generated-file/${account}/${chat}/${messageId}/${fileId}`, identity);
+      assert.equal((await events(post(shared + '/generate', { promptId: prompt.id }, editor))).at(-1).message.id, message.id);
+      assert.equal(generated, 1);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM usage WHERE subject = ? AND provider = 'Gemma'").get(ownerSubject).n, usageBefore + 1);
+      await expect(getAsset(outsider), 404, 'conversation_not_found');
+      const download = await getAsset(editor);
+      assert.equal(download.status, 200);
+      assert.equal(download.headers.get('Content-Disposition'), 'attachment; filename="apples.txt"');
+      assert.equal(download.headers.get('Content-Type'), 'text/plain');
+      assert.equal(await download.text(), 'Apples · Łódź');
+      assert.match(download.headers.get('Cache-Control'), /no-store/u);
+      await expect(permissions('viewer'), 200);
+      assert.equal((await getAsset(editor)).status, 200);
+      const share = (mode) => api('/sharing/manage/' + id, { ...own, method: 'PATCH', body: { mode } });
+      const link = await expect(share('anyone'), 200);
+      const publicFile = () => call(`/api/public-share/file/${message.id}/${file.id}`, { headers: { 'X-HI-Share': link.token } });
+      assert.equal(await (await publicFile()).text(), 'Apples · Łódź');
+      await expect(share('off'), 200);
+      await expect(publicFile(), 404, 'conversation_not_found');
+      await expect(api('/sharing/manage/' + id, { ...own, method: 'DELETE', body: { email: 'member@gmail.com' } }), 200);
+      await expect(getAsset(editor), 404, 'conversation_not_found');
+
+      const exported = (await expect(api('/account/export', own), 200)).conversations.find((row) => row.id === id);
+      assert.equal(exported.messages.at(-1).generatedFiles[0].recipe.text, 'Apples · Łódź');
+      await expect(post('/conversations/import', { conversation: exported }, outsider), 200);
+      importedId = db.prepare('SELECT id FROM conversations WHERE owner = ? AND title = ?').get(admin.account, exported.title).id;
+      const restored = (await expect(api('/conversations/' + importedId, outsider), 200)).messages.at(-1);
+      assert.equal(await (await getAsset(outsider, importedId, restored.id, restored.generatedFiles[0].id, admin.account)).text(), 'Apples · Łódź');
+      branchId = randomUUID();
+      await expect(post(conversation + '/branch', { messageId: message.id, id: branchId }, own), 200);
+      assert.equal(await (await getAsset(own, branchId)).text(), 'Apples · Łódź');
+
+      const temporary = await events(post('/temporary/generate', { provider: 'Gemma', tone: 'standard', attemptId: randomUUID(),
+        messages: [{ role: 'user', text: prompt.text }] }, own));
+      assert.ok(temporary.every((event) => event.type !== 'delta'));
+      assert.equal(Buffer.from(temporary.filter((event) => event.type === 'file_chunk').map((event) => event.data).join(''), 'base64')
+        .toString(), 'Apples · Łódź');
+      assert.equal(db.prepare('SELECT count(*) AS n FROM generated_files WHERE message = ?').get(temporary.at(-1).message.id).n, 0);
+      await expect(api(conversation, { ...own, method: 'DELETE' }), 200);
+      await expect(getAsset(own), 404, 'conversation_not_found');
+    } finally {
+      resolve();
+      adapters.delete('Gemma');
+      makeRoom.run(quota);
+      db.prepare('DELETE FROM conversations WHERE id IN (?, ?, ?)').run(id, importedId ?? '', branchId ?? '');
+    }
+  });
+
   await t.test('editor requests use the owner’s personal key only with explicit consent', async () => {
     const own = { session: other };
     const invited = { session: member };

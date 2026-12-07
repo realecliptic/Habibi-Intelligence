@@ -549,7 +549,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 15);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 16);
       assert.equal(updated.prepare("SELECT paused FROM provider_limits WHERE provider = 'Gemma'").get().paused, 0);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');

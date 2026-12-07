@@ -1,5 +1,6 @@
 import { messageBodyLimit } from '../src/attachment-contract';
 import { IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract';
+import { FILE_MIME } from '../src/generated-file-contract';
 import {
   GENERATION_CONTENT_TYPE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT, TEMPORARY_GENERATION_PATH,
 } from '../src/workspace-contract';
@@ -111,6 +112,7 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   const summarizes = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/summary$/u.test(path);
   const generatesImage = request.method === 'POST' && (path.endsWith('/generate-image') || ['/guest/image', '/temporary/image'].includes(path));
   const imageFile = request.method === 'GET' && /^(?:\/generated-image\/|\/public-share\/image\/)/u.test(path);
+  const downloadFile = request.method === 'GET' && /^(?:\/generated-file\/|\/public-share\/file\/)/u.test(path);
   const timeout = streaming || summarizes || generatesImage || path === '/account/export' ? 70_000
     : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
@@ -120,13 +122,21 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
     const contentType = upstream.headers.get('Content-Type')?.split(';')[0];
     const validStream = streaming && upstream.status === 200 && contentType === GENERATION_CONTENT_TYPE;
     const validImage = imageFile && upstream.status === 200 && contentType === 'image/jpeg';
-    if ((!validStream && !validImage && contentType !== 'application/json') || (upstream.status >= 500 && !generatesImage && !(path === '/auth/google' && upstream.status === 503))) return workspaceError(503, 'storage_unavailable');
+    const disposition = upstream.headers.get('Content-Disposition') ?? '';
+    const validFile = downloadFile && upstream.status === 200 && contentType && Object.values(FILE_MIME).includes(contentType) &&
+      /^attachment; filename="[a-zA-Z0-9_-]+\.[a-z0-9]+"$/u.test(disposition);
+    if ((!validStream && !validImage && !validFile && contentType !== 'application/json') || (upstream.status >= 500 && !generatesImage && !(path === '/auth/google' && upstream.status === 503))) return workspaceError(503, 'storage_unavailable');
+    if (downloadFile && upstream.ok && !validFile) return workspaceError(503, 'storage_unavailable');
     const outgoing = new Headers({
-      'Content-Type': validImage ? 'image/jpeg' : (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
+      'Content-Type': validFile ? contentType : validImage ? 'image/jpeg' : (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     });
+    if (validFile) {
+      outgoing.set('Content-Disposition', disposition);
+      outgoing.set('Content-Security-Policy', "sandbox; default-src 'none'");
+    }
     if (upstream.ok && ['/auth/challenge', '/auth/google', TWO_FACTOR_VERIFY, '/account/logout', '/account'].includes(path)) {
       // Workers provides getAll for Set-Cookie on runtimes without getSetCookie.
       const headers = upstream.headers as Headers & { getAll?(name: string): string[] };

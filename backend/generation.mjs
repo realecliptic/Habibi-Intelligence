@@ -2,11 +2,13 @@ import { messageWithAttachments } from '../src/attachment-contract.ts';
 import { randomUUID } from 'node:crypto';
 import { CHAT_CONTEXT_MESSAGES, CUSTOM_INSTRUCTIONS_LIMIT, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_REQUEST_CHARS, recentGemmaContext } from '../src/gemma-relay-contract.ts';
-import { transaction, count, WorkspaceError } from './storage.mjs';
+import { transaction, count, attachGeneratedFiles, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
 import { providerModels } from './provider-models.mjs';
 import { memoryContext } from './account-memory.mjs';
 import { citeWebSources, searchForReply, webCitationStream } from './web-search.mjs';
+import { FILES_PER_JOB, fileRequest } from '../src/generated-file-contract.ts';
+import { fileInstructions, fileMetadata, renderGeneratedFiles, saveGeneratedFiles } from './generated-files.mjs';
 
 const TIMEOUT = 55_000;
 const REPLY_CHARS = 24_000;
@@ -52,7 +54,9 @@ export function claim(db, owner, conversation, prompt, replace, image = false) {
       if (existing) {
         const { width, height, promptId, ...message } = existing;
         if (Boolean(width) !== image) throw new WorkspaceError(409, 'prompt_not_current');
-        return { message: { ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) } };
+        const [withFiles] = attachGeneratedFiles(db, owner, conversation,
+          [{ ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) }]);
+        return { message: withFiles };
       }
     }
     if (db.prepare('SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0').get(owner, conversation)) {
@@ -112,6 +116,7 @@ export function commitReply(db, owner, id, reply, replace, text, finishReason) {
   if (!result.changes) throw new WorkspaceError(409, 'prompt_not_current');
   const timestamp = new Date().toISOString();
   if (replace) {
+    db.prepare('DELETE FROM generated_files WHERE owner = ? AND conversation = ? AND message = ?').run(owner, id, replace);
     const updated = db.prepare(`UPDATE messages SET id = ?, text = ?, timestamp = ?, finishReason = ?, feedback = NULL
       WHERE owner = ? AND conversation = ? AND id = ? AND role = 'assistant'`).run(reply, text, timestamp, finishReason, owner, id, replace);
     if (!updated.changes) throw new WorkspaceError(409, 'prompt_not_current');
@@ -144,7 +149,7 @@ export function generationStatus(db, owner, conversation, prompt) {
   if (job?.completed) {
     const message = db.prepare(`SELECT id, role, text, timestamp, finishReason, feedback FROM messages
       WHERE owner = ? AND conversation = ? AND id = ?`).get(owner, conversation, job.reply);
-    if (message) return { state: 'complete', message, replaced: job.replaced };
+    if (message) return { state: 'complete', message: attachGeneratedFiles(db, owner, conversation, [message])[0], replaced: job.replaced };
   }
   return { state: job && !job.completed && job.started >= Date.now() - GENERATION_LEASE_AGE ? 'running' : 'idle' };
 }
@@ -168,25 +173,35 @@ export async function respondToConversation(db, response, {
     owner, subject, provider: chat.provider, adapter, tone, messages: job.messages, knowledge, includeMemory: true,
     isolated: Boolean(chat.shared), webSearch, collaboration, keepOnDisconnect, verify,
     activeKey: `${owner}/${id}/${prompt}`, attemptId,
-    complete: (text, finishReason) => commitReply(db, owner, id, job.reply, replace, text, finishReason),
+    complete: (text, finishReason, files) => {
+      const message = commitReply(db, owner, id, job.reply, replace, text, finishReason);
+      if (files) message.generatedFiles = saveGeneratedFiles(db, owner, id, message.id, files);
+      return message;
+    },
     discard: () => release(db, owner, id, job.reply, replace),
   });
 }
 
-export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, image, hasAttachments, attemptId, adapterFor, knowledge, webSearch }) {
+export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, image, hasAttachments, attemptId, adapterFor, knowledge, webSearch, verify }) {
   const activeKey = `${owner}/temporary/${attemptId}`;
   if (active.has(activeKey)) throw new WorkspaceError(409, 'generation_in_progress');
   const adapter = providerAdapter(db, subject, provider, adapterFor?.(provider));
   return streamGeneration(db, response, {
-    owner, subject, provider, adapter, tone, messages, suppliedImage: image, hasAttachments, activeKey, attemptId, knowledge, webSearch,
+    owner, subject, provider, adapter, tone, messages, suppliedImage: image, hasAttachments, activeKey, attemptId, knowledge, webSearch, verify, temporary: true,
     complete: (text, finishReason) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null }),
   });
 }
 
 async function streamGeneration(db, response, {
   owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge, includeMemory,
-  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch,
+  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, temporary,
 }) {
+  const latest = messages.at(-1);
+  const file = fileRequest(latest.originalText ?? latest.text);
+  if (file && (!file.prompt || file.formats.length > FILES_PER_JOB)) {
+    discard?.();
+    throw new WorkspaceError(422, 'file_prompt_invalid');
+  }
   if (!isolated && tone === 'playful' && JOHNS_QUESTION.test(messages.at(-1)?.text.trim() ?? '')) {
     let message;
     try {
@@ -216,7 +231,7 @@ async function streamGeneration(db, response, {
   const finished = Promise.withResolvers();
   active.set(activeKey, { controller, attemptId, provider, finished: finished.promise });
   const disconnect = () => controller.abort();
-  if (!keepOnDisconnect) response.once('close', disconnect);
+  if (!keepOnDisconnect && (!file || temporary)) response.once('close', disconnect);
   const deadline = AbortSignal.timeout(TIMEOUT);
   const signal = AbortSignal.any([controller.signal, deadline]);
   openStream(response);
@@ -247,14 +262,13 @@ async function streamGeneration(db, response, {
     const instructions = (typeof customInstructions === 'string' && customInstructions
       ? base + playful + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
         '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
-      : base + playful) + attachmentGuide;
+      : base + playful) + attachmentGuide + (file ? '\n' + fileInstructions(file.formats) : '');
     const promptBudget = GEMMA_REQUEST_CHARS - instructions.length - messages.at(-1).text.length;
     const memory = includeMemory && memoryEnabled === true ? memoryContext(db, owner, Math.min(2200, promptBudget)) : '';
-    const latest = messages.at(-1);
     const referenceBudget = Math.min(2200, promptBudget - memory.length);
     const uploadedImage = suppliedImage || messages.some((message) => message.image);
     if (webSearch && !isolated) verify?.();
-    const search = isolated ? undefined : searchForReply(db, {
+    const search = isolated || file ? undefined : searchForReply(db, {
       text: latest.originalText ?? latest.text, subject, hasAttachments: hasAttachments || latest.hasAttachments,
       search: webSearch, signal, budget: referenceBudget,
     });
@@ -287,7 +301,7 @@ async function streamGeneration(db, response, {
       for await (const piece of adapter.stream(input)) {
         signal.throwIfAborted();
         collaboration?.verify();
-        if (piece.type === 'delta') {
+        if (piece.type === 'delta' && !file) {
           const text = replaceCitations ? replaceCitations(piece.text) : piece.text;
           if (text) event({ type: 'delta', text });
         }
@@ -300,6 +314,29 @@ async function streamGeneration(db, response, {
     collaboration?.verify();
     verify?.();
     metered = result?.usage;
+    if (file) {
+      if (result?.finishReason === 'length') throw new WorkspaceError(422, 'file_too_large');
+      const files = await renderGeneratedFiles(result?.text, file.formats);
+      signal.throwIfAborted();
+      collaboration?.verify();
+      verify?.();
+      const message = transaction(db, () => {
+        const recorded = complete(files.length === 1 ? 'Your file is ready.' : 'Your files are ready.', null, files);
+        finalizeUsage(db, reservation, 'success', metered);
+        return recorded;
+      });
+      if (temporary) {
+        message.generatedFiles = files.map(fileMetadata);
+        const chunkSize = 24 * 1024;
+        for (const item of files) {
+          for (let offset = 0; offset < item.size; offset += chunkSize) {
+            event({ type: 'file_chunk', id: item.id, data: item.bytes.subarray(offset, offset + chunkSize).toString('base64') });
+          }
+        }
+      }
+      event({ type: 'done', message });
+      return;
+    }
     if (result?.finishReason === 'length' && !result.text.trim()) {
       throw new WorkspaceError(422, 'provider_output_limit');
     }

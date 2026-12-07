@@ -17,3 +17,7 @@ article details img{display:block;max-width:100%;max-height:420px;object-fit:con
 article figure { margin: 10px 0 0; }
 article figure img { display: block; max-width: min(100%, 640px); height: auto; border-radius: 8px; }
 article figcaption { color: var(--muted); margin: 6px 0; }
+.shared-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.shared-download strong { margin-inline-end: auto; }
+.shared-download button { min-height: 36px; background: var(--surface); color: var(--accent); border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; cursor: pointer; }
+.shared-download small:empty { display: none; }

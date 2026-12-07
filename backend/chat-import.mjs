@@ -5,6 +5,7 @@ import { FOLDER_COLORS, FOLDER_ICONS, SAVE_PROVIDERS } from '../src/workspace-co
 import { validateAttachedText, validatedAttachments } from './attachments.mjs';
 import { checkAttachmentStorage, ensureConversationCapacity, transaction, WorkspaceError } from './storage.mjs';
 import { ensureFolderCapacity } from './conversation-tools.mjs';
+import { restoreGeneratedFiles, saveGeneratedFiles } from './generated-files.mjs';
 
 function invalid() {
   throw new WorkspaceError(400, 'invalid_import');
@@ -33,7 +34,7 @@ function importFolder(db, owner, folder) {
   return id;
 }
 
-export function importConversation(db, owner, source) {
+export async function importConversation(db, owner, source, verify) {
   if (!source || typeof source !== 'object' || !SAVE_PROVIDERS.includes(source.provider) ||
       !Array.isArray(source.messages) || source.messages.length > 300) invalid();
   const sourceId = string(source.id, 128);
@@ -42,8 +43,10 @@ export function importConversation(db, owner, source) {
   const id = [digest.slice(0, 8), digest.slice(8, 12), '4' + digest.slice(13, 16),
     '8' + digest.slice(17, 20), digest.slice(20, 32)].join('-');
   const title = string(source.title, 100);
+  if (db.prepare('SELECT 1 FROM conversations WHERE owner = ? AND id = ?').get(owner, id)) return { imported: false };
   const updatedAt = timestamp(source.updatedAt);
   const images = [];
+  const fileJobs = [];
   const promptIds = new Map();
   const messages = source.messages.map((message) => {
     if (!message || !['user', 'assistant'].includes(message.role)) invalid();
@@ -71,11 +74,23 @@ export function importConversation(db, owner, source) {
       if (!size) invalid();
       images.push([owner, id, messageId, promptIds.get(message.generatedImage.promptId) ?? null, size.width, size.height, bytes]);
     }
+    if (message.generatedFiles !== undefined) {
+      if (message.role !== 'assistant' || message.generatedImage !== undefined) invalid();
+      fileJobs.push({ messageId, input: message.generatedFiles });
+    }
     return [owner, id, messageId, message.role, text, timestamp(message.timestamp),
       message.role === 'assistant' && message.finishReason === 'length' ? 'length' : null,
       message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null, JSON.stringify(attachments), Number(isImagePrompt)];
   });
 
+  let totalBytes = 0;
+  for (const job of fileJobs) {
+    try { job.files = await restoreGeneratedFiles(job.input); } catch { invalid(); }
+    totalBytes += job.files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > 10 * 1024 * 1024) invalid();
+  }
+
+  verify?.();
   return transaction(db, () => {
     if (db.prepare('SELECT 1 FROM conversations WHERE owner = ? AND id = ?').get(owner, id)) {
       return { imported: false };
@@ -95,6 +110,7 @@ export function importConversation(db, owner, source) {
       for (const image of images) save.run(...image);
       checkImageStorage(db, owner, id);
     }
+    for (const job of fileJobs) saveGeneratedFiles(db, owner, id, job.messageId, job.files);
     if (source.folder != null) {
       if (typeof source.folder !== 'object' || Array.isArray(source.folder)) invalid();
       const folder = importFolder(db, owner, source.folder);

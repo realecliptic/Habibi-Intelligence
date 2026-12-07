@@ -1,4 +1,4 @@
-import { Camera, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from 'lucide-react';
+import { Camera, FilePlus, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ATTACHMENT_TEXT_BUDGET, DOCUMENT_ACCEPT, IMAGE_ACCEPT, MAX_ATTACHMENTS, attachmentTextCost, type ChatAttachment,
@@ -6,6 +6,7 @@ import {
 import { MESSAGE_LIMIT } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
 import { useToolbarPopover } from './useToolbarPopover';
+import { FILE_FORMATS, type FileFormat } from '../generated-file-contract';
 
 export function useAttachmentDraft(input: string, scope: string) {
   const [files, setFiles] = useState<ChatAttachment[]>([]);
@@ -79,8 +80,8 @@ export function useAttachmentDraft(input: string, scope: string) {
 
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>;
 
-export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch }: {
-  draft?: AttachmentDraft; disabled: boolean; onCreateImage?: () => void; onWebSearch?: () => void;
+export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch, onFileFormat }: {
+  draft?: AttachmentDraft; disabled: boolean; onCreateImage?: () => void; onWebSearch?: () => void; onFileFormat?: (format: FileFormat) => void;
 }) {
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
@@ -103,6 +104,13 @@ export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch }: 
         onClick={() => { close(); onCreateImage(); }}><Sparkles size={16} aria-hidden="true" />{t('Create image')}</button>}
       {onWebSearch && <button type="button" className="attachment-option" disabled={blocked}
         onClick={() => { close(); onWebSearch(); }}><Globe size={16} aria-hidden="true" />{t('Search the web')}</button>}
+      {onFileFormat && <details className="file-format-picker">
+        <summary className="attachment-option"><FilePlus size={16} aria-hidden="true" />{t('Create file')}</summary>
+        <div className="file-format-grid">
+          {FILE_FORMATS.map((format) => <button key={format} type="button" disabled={blocked}
+            onClick={() => { close(); onFileFormat(format); }}>.{format}</button>)}
+        </div>
+      </details>}
       {draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
         <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
       </label>

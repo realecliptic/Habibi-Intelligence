@@ -6,6 +6,7 @@ import {
 } from './workspace-contract';
 
 import { GenerationError, streamReply, streamTemporaryReply } from './generation-stream';
+import { fileRequest } from './generated-file-contract';
 import { recentGemmaContext } from './gemma-relay-contract';
 
 let accountId: string | undefined;
@@ -24,6 +25,10 @@ const messages: Record<string, string> = {
   image_prompt_invalid: 'Describe the image in 1 to 2,048 characters.',
   image_prompt_blocked: 'That prompt did not pass image safety checks. Try a different subject.',
   image_edit_unsupported: 'FLUX creates new images from text. It cannot edit an uploaded or generated picture.',
+  file_prompt_invalid: 'Describe the files you want to create. A request can create up to five files.',
+  file_invalid: 'The model did not produce a complete file. Try a shorter or more specific request.',
+  file_too_large: 'This file request exceeded the generation limit. Split it into smaller requests and try again.',
+  file_storage_limit: 'This workspace or conversation has reached its file storage limit.',
   image_unavailable: 'Image generation is temporarily unavailable.',
   image_disabled: 'Image generation is turned off for this workspace.',
   image_limit: 'The daily image limit has been reached. Try again after midnight UTC.',
@@ -138,10 +143,11 @@ export function notifySessionChange() {
 
 function temporaryContext(messages: SavedConversation['messages']) {
   const context = recentGemmaContext(messages.slice(-CHAT_CONTEXT_MESSAGES).map((message) => ({
-    ...message, text: messageWithAttachments(message.text, message.attachments),
+    ...message, originalText: message.text, text: messageWithAttachments(message.text, message.attachments),
   })));
   const files = context.flatMap((message) => message.attachments ?? []);
-  return { messages: context.map(({ role, text }) => ({ role, text })), hasAttachments: files.length > 0,
+  return { messages: context.map(({ role, text, originalText }, index) =>
+    ({ role, text, ...(index === context.length - 1 && originalText && originalText !== text && { originalText }) })), hasAttachments: files.length > 0,
     image: files.reverse().find((file) => file.kind === 'image') };
 
 }
@@ -153,7 +159,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; recovering?: boolean; searching?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; file?: boolean; recovering?: boolean; searching?: boolean } | null>(null);
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
@@ -301,7 +307,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     generation.current = { controller, chatId: chat.id, prompt, temporary, attemptId: replacement?.attemptId };
     const lastPrompt = chat.messages.find((message) => message.id === prompt);
     const wantsImage = lastPrompt?.imagePrompt === true;
-    setReplyDraft({ text: '', replace, ...(wantsImage && { image: true }) });
+    setReplyDraft({ text: '', replace, ...(wantsImage && { image: true }), file: Boolean(lastPrompt && !wantsImage && fileRequest(lastPrompt.text)) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });

@@ -1095,6 +1095,17 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   white-space: nowrap;
 }
 .markdown-content a.source-citation:hover { text-decoration: underline; }
+.file-format-picker > summary { list-style: none; cursor: pointer; }
+.file-format-picker > summary::-webkit-details-marker { display: none; }
+.attachment-options:has(.file-format-picker[open]) { max-block-size: min(56dvh, 420px); overflow-y: auto; }
+.file-format-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; }
+.file-format-grid button { min-height: 34px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; color: var(--text-2); }
+.file-format-grid button:hover { background: var(--surface-2); color: var(--accent); }
+.generated-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 9px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.generated-file > svg { color: var(--accent); }
+.generated-file strong { display: block; overflow-wrap: anywhere; font-size: 13px; }
+.generated-file small { display: block; color: var(--muted); font-size: 11px; }
+.generated-file small[role="alert"] { grid-column: 2 / -1; }
 .markdown-content pre,
 .markdown-content table,
 .markdown-content .katex-display {

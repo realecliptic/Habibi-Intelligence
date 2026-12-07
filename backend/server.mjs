@@ -37,6 +37,7 @@ import {
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { createExaSearch } from './web-search.mjs';
+import { sendGeneratedFile } from './generated-files.mjs';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
 import { selectProviderModel } from './provider-models.mjs';
@@ -102,9 +103,12 @@ function message(value) {
 function temporaryContext(value) {
   if (!Array.isArray(value) || !value.length || value.length > CHAT_CONTEXT_MESSAGES) fail(400, 'invalid_chat_context');
   const messages = value.map((entry) => {
-    const { role, text: content } = object(entry);
+    const { role, text: content, originalText } = object(entry);
     if (role !== 'user' && role !== 'assistant') fail(400, 'invalid_chat_context');
-    return { role, text: text(content, GEMMA_CONTEXT_CHARS) };
+    const combined = text(content, GEMMA_CONTEXT_CHARS);
+    if (originalText !== undefined && (typeof originalText !== 'string' || originalText.length > GEMMA_CONTEXT_CHARS ||
+      (combined !== originalText && !combined.startsWith(originalText + '\n')))) fail(400, 'invalid_chat_context');
+    return { role, text: combined, originalText };
   });
   if (messages[0].role !== 'user' || messages.at(-1).role !== 'user' ||
       messages.reduce((total, item) => total + item.text.length, 0) > GEMMA_CONTEXT_CHARS) fail(400, 'invalid_chat_context');
@@ -167,6 +171,7 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
       sharingSupported: true,
       uploadsSupported: true,
       imageGeneration: Boolean(flux) && imageSettings(db, true).personal,
+      fileGeneration: true,
       webSearch: Boolean(webSearch),
       personalIntegrations: true,
       conversationSearch: true,
@@ -312,12 +317,13 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const path = new URL(request.url, 'http://127.0.0.1').pathname;
       const token = request.headers['x-hi-session'];
       const subjectFor = (owner) => createHmac('sha256', usageKey).update(owner).digest('hex');
-      if ((path === '/public-share' || path.startsWith('/public-share/image/')) && method === 'GET') {
+      const publicFile = /^\/public-share\/file\/([^/]+)\/([^/]+)$/u.exec(path);
+      if ((path === '/public-share' || publicFile || path.startsWith('/public-share/image/')) && method === 'GET') {
         const link = request.headers['x-hi-share'];
         const source = request.headers['x-hi-auth-source'];
         if (typeof link !== 'string' || !/^[a-f0-9]{64}$/u.test(link) ||
             typeof source !== 'string' || source.length > 128) fail(404, 'conversation_not_found');
-        enforceRequestLimit(db, (path === '/public-share' ? 'link:' : 'link-image:') + subjectFor(source), 30);
+        enforceRequestLimit(db, (path === '/public-share' ? 'link:' : 'link-download:') + subjectFor(source), 30);
         let viewer;
         if (token) {
           try { viewer = readSession(db, token); } catch (error) {
@@ -325,7 +331,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           }
         }
         const target = linkTarget(db, link, viewer);
-        if (path !== '/public-share') sendGeneratedImage(db, response, target.owner, target.conversation, identifier(path.slice('/public-share/image/'.length)));
+        if (publicFile) sendGeneratedFile(db, response, target.owner, target.conversation, identifier(publicFile[1]), identifier(publicFile[2]));
+        else if (path !== '/public-share') sendGeneratedImage(db, response, target.owner, target.conversation, identifier(path.slice('/public-share/image/'.length)));
         else send(response, 200, sharedConversation(db, target.owner, target.conversation, null, 'viewer', request.headers['x-hi-revision']));
         return;
       }
@@ -392,6 +399,13 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         return;
       }
       const imageFile = /^\/generated-image\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(path);
+      const fileDownload = /^\/generated-file\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(path);
+      if (fileDownload && method === 'GET') {
+        const [fileOwner, conversation, messageId, fileId] = fileDownload.slice(1).map(identifier);
+        if (fileOwner !== owner) accessToShare(db, identity, fileOwner, conversation);
+        sendGeneratedFile(db, response, fileOwner, conversation, messageId, fileId);
+        return;
+      }
       if (imageFile && method === 'GET') {
         const imageOwner = identifier(imageFile[1]);
         const conversation = identifier(imageFile[2]);
@@ -423,7 +437,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, state);
         return;
       }
-      const sharedPath = /^\/sharing\/([^/]+)\/([^/]+)(?:\/(leave|messages|generate|generate-image)(?:\/([^/]+))?)?$/u.exec(path);
+      const sharedPath = /^\/sharing\/([^/]+)\/([^/]+)(?:\/(leave|messages|generate|generate-image|stop)(?:\/([^/]+))?)?$/u.exec(path);
       if (sharedPath) {
         const [, account, conversation, operation, target] = sharedPath;
         const sharedOwner = identifier(account);
@@ -452,6 +466,9 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           send(response, 200, await generateImage(db, { adapter: flux, owner: sharedOwner, subject: subjectFor(sharedOwner),
             conversation: id, promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify,
             ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }) }));
+        } else if (operation === 'stop' && !target && method === 'POST') {
+          accessToShare(db, identity, sharedOwner, id, true);
+          send(response, 200, await stopConversation(sharedOwner, id, identifier(body.promptId), identifier(body.attemptId)));
         } else if (operation === 'generate' && !target && method === 'POST') {
           const { role } = accessToShare(db, identity, sharedOwner, id, true);
           const chat = db.prepare('SELECT provider FROM conversations WHERE owner = ? AND id = ?').get(sharedOwner, id);
@@ -463,7 +480,9 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           verify();
           await respondToConversation(db, response, {
             owner: sharedOwner, subject: subjectFor(sharedOwner), id, prompt: identifier(body.promptId), tone: 'standard',
+            attemptId: body.attemptId === undefined ? undefined : identifier(body.attemptId),
             adapterFor: (provider) => personalAdapterFor(db, sharedOwner, provider, providerKey),
+            verify,
             ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }),
           });
         } else fail(405, 'method_not_allowed');
@@ -522,7 +541,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await exportAccount(db, response, { identity, subject, token });
         return;
       }
-      const result = accountRoute(db, { method, path, body, identity, token, subjectFor });
+      const result = await accountRoute(db, { method, path, body, identity, token, subjectFor });
       if (result) {
         const clear = result.signedOut || (path === '/account' && result.deleted);
         send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
@@ -546,7 +565,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
           tone: RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard', messages: temporaryContext(body.messages),
           image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
-          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch });
+          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch, verify: () => readSession(db, token) });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);

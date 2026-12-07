@@ -58,7 +58,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
     stopAccountGenerations(owner);
     return { deleted: true };
   }
-  if (path === '/conversations/import' && method === 'POST') return importConversation(db, owner, body.conversation);
+  if (path === '/conversations/import' && method === 'POST') return importConversation(db, owner, body.conversation, () => readSession(db, token));
   if (path === '/usage' && method === 'GET') return { usage: getUsage(db, subject, owner), models: modelUsage(db, subject), imageUsage: personalImageUsage(db, subject) };
   if (!path.startsWith('/admin/')) return;
   if (role !== 'admin') fail(403, 'admin_required');
@@ -142,8 +142,13 @@ export async function exportAccount(db, response, { identity, subject, token }) 
         throw error;
       }
       const bytes = db.prepare('SELECT bytes FROM generated_images WHERE owner = ? AND conversation = ? AND message = ?');
+      const recipes = db.prepare('SELECT recipe FROM generated_files WHERE owner = ? AND conversation = ? AND message = ? ORDER BY rowid');
       for (const message of chat.messages) {
         if (message.generatedImage) message.generatedImage.data = Buffer.from(bytes.get(owner, id, message.id).bytes).toString('base64');
+        if (message.generatedFiles) {
+          const rows = recipes.all(owner, id, message.id);
+          message.generatedFiles = message.generatedFiles.map((file, index) => ({ ...file, recipe: JSON.parse(rows[index].recipe) }));
+        }
       }
       const { summary } = getChatSummary(db, { ...chat, owner });
       yield separator + JSON.stringify({ ...chat, folder: foldersById.get(chat.folderId), ...(summary && { summary }) });

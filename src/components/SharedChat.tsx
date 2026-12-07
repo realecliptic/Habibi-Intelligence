@@ -1,4 +1,5 @@
 import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
+import { fileInstruction, fileRequest } from '../generated-file-contract';
 import { LogOut, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
@@ -20,7 +21,8 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const [input, setInput] = useState('');
   const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
   const imageEnabled = chat?.imageGeneration === true;
-  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && imageIntent(input) === 'generate'));
+  const requestedFile = fileRequest(input);
+  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && !requestedFile && imageIntent(input) === 'generate'));
   const [imagePending, setImagePending] = useState(false);
   const draftFiles = useAttachmentDraft(input, chat?.role === 'viewer' || denied ? 'locked' : path);
   const { files, remaining, clear } = draftFiles;
@@ -28,6 +30,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const [partial, setPartial] = useState<string | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const operation = useRef<AbortController | null>(null);
+  const attempt = useRef<{ promptId: string; attemptId: string }>(null);
   const revision = useRef('');
   const retryDraft = useRef<{ id: string; text: string; attachments: ChatAttachment[]; imagePrompt: boolean } | undefined>(undefined);
 
@@ -101,13 +104,26 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
       return;
     }
     setPartial('');
+    const request = { promptId, attemptId: crypto.randomUUID() };
+    attempt.current = request;
     try {
-      await streamGeneration(path + '/generate', { promptId }, controller.signal, accountHeaders(), (delta) => {
+      await streamGeneration(path + '/generate', request, controller.signal, accountHeaders(), (delta) => {
         if (!controller.signal.aborted) setPartial((current) => (current ?? '') + delta);
       });
     } finally {
+      attempt.current = null;
       setPartial(null);
     }
+  }
+
+  async function stop() {
+    const controller = operation.current;
+    const request = attempt.current;
+    if (!controller || !request) return;
+    try {
+      await workspaceRequest(path + '/stop', 'POST', request, AbortSignal.timeout(5000));
+      controller.abort();
+    } catch (failure) { report(failure); }
   }
 
   async function run(action: (controller: AbortController) => Promise<void>) {
@@ -132,8 +148,10 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
     const text = (regenerate ?? input).trim();
     const attachments = regenerate === undefined ? files : [];
     if (!chat || working || offline || draftFiles.loading || chat.generating || chat.role === 'viewer' || (!text && !attachments.length) || text.length > remaining) return;
-    const image = regenerate !== undefined || imageSelected || (imageMode === 'auto' && imageIntent(text) === 'generate');
-    const issue = imageIntent(text) === 'edit' || (image && attachments.length) ? 'image_edit_unsupported'
+    const file = regenerate === undefined ? requestedFile : undefined;
+    const image = regenerate !== undefined || imageSelected || (imageMode === 'auto' && !file && imageIntent(text) === 'generate');
+    const issue = (!file && imageIntent(text) === 'edit') || (image && attachments.length) ? 'image_edit_unsupported'
+      : !image && file && !file.prompt ? 'file_prompt_invalid'
       : image && !imageEnabled ? 'image_disabled' : image && !validFluxPrompt(text) ? 'image_prompt_invalid' : undefined;
     if (issue) {
       setError(new WorkspaceRequestError(issue).message);
@@ -170,12 +188,17 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const composer = readOnly ? null : <div className="shared-composer">
     <Composer input={input} setInput={setInput} loading={locked} readOnly={locked} maxLength={imageSelected ? FLUX_PROMPT_LIMIT : Math.max(0, remaining)}
       imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
-      actionLabel={t(imageSelected ? 'Create image' : chat.keyAllowed ? 'Send message' : 'Save message')} inputRef={textarea}
+      onFileFormat={chat.fileGeneration && chat.keyAllowed ? (format) => {
+        setImageMode('text');
+        setInput(fileInstruction(format, input));
+        textarea.current?.focus();
+      } : undefined}
+      actionLabel={t(imageSelected ? 'Create image' : !chat.keyAllowed ? 'Save message' : requestedFile ? 'Create file' : 'Send message')} inputRef={textarea}
       attachments={chat.uploadsSupported ? draftFiles : undefined} submit={(event) => { void submit(event); }}
       onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
         void submit();
-      } }} onStop={partial !== null ? () => operation.current?.abort() : undefined} />
+      } }} onStop={partial !== null ? () => void stop() : undefined} />
   </div>;
 
   return <ConversationView conversation={chat.title} saved messages={chat.messages.map((message) => ({
@@ -183,6 +206,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   }))} busy={locked} composer={composer}
     partialReply={partial ?? (chat.generating ? '' : null)} copied={false}
     imagePending={imagePending || (chat.generating && Boolean(tail?.imagePrompt))}
+    filePending={tail?.role === 'user' && !tail.imagePrompt && Boolean(fileRequest(tail.text))}
     imageScope={target}
     onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}
     onImageRevise={!readOnly && imageEnabled ? (prompt) => { setInput(prompt); setImageMode('image'); textarea.current?.focus(); } : undefined}

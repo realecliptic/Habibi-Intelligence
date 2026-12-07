@@ -74,7 +74,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
     if (!await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
     return workspaceProxy(request, env, { path: '/guest/image', source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local });
   }
-  if (path === '/api/public-share' || /^\/api\/public-share\/image\/[a-f0-9-]+$/u.test(path)) {
+  if (path === '/api/public-share' || /^\/api\/public-share\/(?:image\/[a-f0-9-]+|file\/[a-f0-9-]+\/[a-f0-9-]+)$/u.test(path)) {
     if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
     const share = request.headers.get('X-HI-Share') ?? '';
     if (!/^[a-f0-9]{64}$/u.test(share)) return workspaceError(404, 'conversation_not_found');

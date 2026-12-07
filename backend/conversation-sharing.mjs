@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
-import { ensureConversationIdle, transaction, WorkspaceError } from './storage.mjs';
+import { attachGeneratedFiles, ensureConversationIdle, transaction, WorkspaceError } from './storage.mjs';
 import { normalizeEmail } from './google-auth.mjs';
 import { imagePrompt } from './flux.mjs';
 import { validateAttachedText } from './attachments.mjs';
@@ -137,7 +137,8 @@ export function sharedConversation(db, owner, id, identity, role, previousRevisi
         mine: Boolean(identity && sender === identity.owner),
       }),
     }));
-  return { ...chat, role, messages, generating, keyAllowed, revision, uploadsSupported: true, ...(imagesEnabled !== undefined && { imageGeneration: imagesEnabled }) };
+  return { ...chat, role, messages: attachGeneratedFiles(db, owner, id, messages), generating, keyAllowed, revision, uploadsSupported: true,
+    fileGeneration: keyAllowed, ...(imagesEnabled !== undefined && { imageGeneration: imagesEnabled }) };
 }
 
 export function linkTarget(db, token, identity) {

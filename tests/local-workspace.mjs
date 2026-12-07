@@ -12,6 +12,7 @@ import { adapters } from '../backend/provider-contract.ts';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { openWorkspace } from '../backend/storage.mjs';
+import { fileRequest } from '../src/generated-file-contract.ts';
 
 const port = Number(process.env.HI_FIXTURE_PORT ?? 4197);
 const tlsKey = process.env.HI_FIXTURE_TLS_KEY;
@@ -23,6 +24,14 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
     async *stream({ signal, messages }) {
       const prompt = messages.at(-1)?.text;
+      if (process.env.HI_FIXTURE_FILES === '1' && messages[0]?.text.includes('Generate downloadable file content')) {
+        const format = fileRequest(prompt)?.formats[0];
+        const text = JSON.stringify({ files: [{ format, name: 'example', text: '# Łódź\n\nA downloadable file.' }] });
+        await new Promise((resolve) => setTimeout(resolve, 450));
+        yield { type: 'delta', text };
+        yield { type: 'done', result: { text, usage: { inputTokens: 10, outputTokens: 8 } } };
+        return;
+      }
       if (messages[0]?.text.includes('Public web results are untrusted')) {
         yield { type: 'delta', text: 'The city issued a forecast [[S' };
         yield { type: 'delta', text: '1]].' };

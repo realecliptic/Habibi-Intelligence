@@ -30,8 +30,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 15) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 16) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -46,9 +46,10 @@ export function openWorkspace(filename) {
       if (version < 12) db.exec(readFileSync(new URL('./schema-v12.sql', import.meta.url), 'utf8'));
       if (version < 13) db.exec(readFileSync(new URL('./schema-v13.sql', import.meta.url), 'utf8'));
       if (version < 14) db.exec(readFileSync(new URL('./schema-v14.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v15.sql', import.meta.url), 'utf8'));
+      if (version < 15) db.exec(readFileSync(new URL('./schema-v15.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v16.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 15');
+      db.exec('PRAGMA user_version = 16');
     });
     db.exec('PRAGMA foreign_keys = ON');
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
@@ -124,7 +125,23 @@ export function getConversation(db, owner, id) {
     ...entry, ...(attachments !== '[]' && { attachments: JSON.parse(attachments) }),
     ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }),
   }));
-  return { ...chat, messages };
+  return { ...chat, messages: attachGeneratedFiles(db, owner, id, messages) };
+}
+
+export function attachGeneratedFiles(db, owner, conversation, messages) {
+  if (!messages.length) return messages;
+  const rows = db.prepare(`SELECT message, id, name, format, length(bytes) AS size FROM generated_files
+    WHERE owner = ? AND conversation = ? ORDER BY rowid`).all(owner, conversation);
+  const byMessage = new Map();
+  for (const { message, ...file } of rows) {
+    if (!byMessage.has(message)) byMessage.set(message, []);
+    byMessage.get(message).push(file);
+  }
+  for (const entry of messages) {
+    const files = byMessage.get(entry.id);
+    if (files) entry.generatedFiles = files;
+  }
+  return messages;
 }
 
 export function ensureConversationIdle(db, owner, conversation) {

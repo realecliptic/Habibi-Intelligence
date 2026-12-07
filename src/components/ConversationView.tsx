@@ -1,5 +1,6 @@
 import { attachmentTextCost } from '../attachment-contract';
 import { ImageReply } from './ImageReply';
+import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
 import { ArrowDown, Copy, GitBranch, Image as Picture, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
@@ -21,6 +22,7 @@ type ConversationViewProps = {
   partialReply: string | null;
   imagePending?: boolean;
   recovering?: boolean;
+  filePending?: boolean;
   searching?: boolean;
   imageScope?: { owner: string; id: string };
   onImageRegenerate?: (prompt: string) => void;
@@ -43,7 +45,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -153,6 +155,8 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                       <button type="button" disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel')}</button>
                     </div>
                   </form> : message.text && <p>{message.text}</p>}
+                  {message.generatedFiles?.map((file) => <FileReply key={file.id} file={file}
+                    path={imageScope && message.id ? `/generated-file/${imageScope.owner}/${imageScope.id}/${message.id}/${file.id}` : undefined} />)}
                   {message.attachments?.map((file, index) => <MessageAttachment key={file.name + index} file={file} />)}
                   {message.finishReason === 'length' && <div className="reply-limit">
                     <span>{t('The model reached the reply limit.')}</span>
@@ -198,7 +202,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   <div className="message-label">Habibi Intelligence</div>
                   {imagePending ? <div className="image-generating" role="status"><Picture size={21} aria-hidden="true" />{t('Creating your image…')}</div>
                     : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
-                    : !recovering && <PreparingResponse searching={searching} />}
+                    : !recovering && <PreparingResponse searching={searching} filePending={filePending} />}
                   {recovering && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
@@ -219,12 +223,12 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   );
 }
 
-function PreparingResponse({ searching }: { searching?: boolean }) {
+function PreparingResponse({ searching, filePending }: { searching?: boolean; filePending?: boolean }) {
   const t = useCopy();
   return (
     <div className="response-status" role="status">
       <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>{t(searching ? 'Searching the web…' : 'Preparing a response…')}</span>
+      <span>{t(filePending ? 'Creating your file…' : searching ? 'Searching the web…' : 'Preparing a response…')}</span>
     </div>
   );
 }

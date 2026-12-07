@@ -60,6 +60,7 @@ function render(chat, token) {
     } else body.textContent = message.text;
     entry.append(label, body);
     if (message.generatedImage) entry.append(renderImage(message, token));
+    for (const file of message.generatedFiles ?? []) entry.append(renderFile(message.id, file, token));
     for (const file of message.attachments ?? []) {
       const details = document.createElement('details');
       const name = document.createElement('summary');
@@ -80,6 +81,45 @@ function render(chat, token) {
     }
     return entry;
   }));
+}
+
+function renderFile(message, file, token) {
+  const row = document.createElement('div');
+  row.className = 'shared-download';
+  const name = document.createElement('strong');
+  name.textContent = file.name;
+  const info = document.createElement('small');
+  info.textContent = file.format.toUpperCase() + ' · ' + (file.size < 1024 ? file.size + ' B' : Math.ceil(file.size / 1024) + ' KB');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Download';
+  button.setAttribute('aria-label', 'Download ' + file.name);
+  const error = document.createElement('small');
+  error.setAttribute('role', 'status');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const response = await fetch('/api/public-share/file/' + encodeURIComponent(message) + '/' + encodeURIComponent(file.id), {
+        cache: 'no-store', headers: { 'X-HI-Share': token }, signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok || !response.headers.get('Content-Disposition')?.startsWith('attachment;')) throw new Error();
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength !== file.size || location.hash !== '#' + token || !row.isConnected) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = file.name;
+      row.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      error.textContent = 'Could not download this file. Your access may have changed.';
+    } finally { button.disabled = false; }
+  });
+  row.append(name, info, button, error);
+  return row;
 }
 
 function renderImage(message, token) {

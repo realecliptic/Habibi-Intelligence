@@ -1,4 +1,5 @@
 import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
+import type { GeneratedFile } from './generated-file-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
 
 export const API_PATH = '/api/workspace';
@@ -31,6 +32,7 @@ export type SharedTarget = { owner: string; id: string };
 export type IncomingShare = SharedTarget & { title: string; provider: SaveProvider; role: 'editor' | 'viewer' };
 export type SharedConversationState = {
   id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string; uploadsSupported?: true; imageGeneration?: boolean;
+  fileGeneration?: boolean;
   messages: (SavedMessage & { author?: SharedAuthor; mine?: boolean })[];
 };
 export type SharingState = {
@@ -112,6 +114,7 @@ export interface SavedMessage {
   attachments?: ChatAttachment[];
   imagePrompt?: boolean;
   generatedImage?: GeneratedImage;
+  generatedFiles?: GeneratedFile[];
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -126,6 +129,7 @@ export interface Preferences extends AppearancePreferences {
 
 export interface WorkspaceProviderState {
   imageGeneration?: boolean;
+  fileGeneration?: boolean;
   webSearch?: boolean;
   availableProviders?: SaveProvider[];
   pausedProviders?: SaveProvider[];
@@ -210,6 +214,7 @@ export interface UsageRow {
 
 export type GenerationEvent =
   | { type: 'progress' }
+  | { type: 'file_chunk'; id: string; data: string }
   | { type: 'search'; active: boolean }
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }

@@ -1,4 +1,5 @@
 import type { ImageAttachment } from './attachment-contract';
+import { FILE_JOB_LIMIT } from './generated-file-contract';
 import { API_PATH, GENERATION_CONTENT_TYPE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
 
 const STREAM_IDLE_MS = 22_000;
@@ -51,7 +52,7 @@ export async function streamReply(
 }
 
 export function streamTemporaryReply(
-  provider: SaveProvider, context: { messages: Pick<SavedMessage, 'role' | 'text'>[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
+  provider: SaveProvider, context: { messages: (Pick<SavedMessage, 'role' | 'text'> & { originalText?: string })[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
   signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, onSearch?: (active: boolean) => void,
 ) {
   return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, onSearch);
@@ -66,6 +67,8 @@ export async function streamGeneration(path: string, body: object, signal: Abort
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   const decoder = new TextDecoder();
   let pending = '';
+  const chunks = new Map<string, string[]>();
+  let encodedSize = 0;
   keepAlive();
   try {
     const response = await fetch(API_PATH + path, {
@@ -91,7 +94,22 @@ export async function streamGeneration(path: string, body: object, signal: Abort
         if (event.type === 'search') onSearch?.(event.active);
         if (event.type === 'delta') onDelta(event.text);
         if (event.type === 'error') throw new GenerationError(event.code);
-        if (event.type === 'done') return event.message;
+        if (event.type === 'file_chunk') {
+          encodedSize += event.data.length;
+          if (encodedSize > 4 * (Math.ceil(FILE_JOB_LIMIT / 3) + 5)) throw new GenerationError('file_too_large');
+          if (!chunks.has(event.id)) chunks.set(event.id, []);
+          chunks.get(event.id)!.push(event.data);
+        }
+        if (event.type === 'done') {
+          if (chunks.size) {
+            for (const file of event.message.generatedFiles ?? []) {
+              const data = chunks.get(file.id)?.join('');
+              if (!data || data.length !== 4 * Math.ceil(file.size / 3)) throw new GenerationError('generation_connection_lost');
+              file.data = data;
+            }
+          }
+          return event.message;
+        }
       }
       if (pending.length > 64_000) throw new GenerationError('provider_unavailable');
     }
