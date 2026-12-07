@@ -100,6 +100,10 @@ test('all advertised formats generate native files with editable text and accent
 });
 
 test('archives contain normalised filenames, and restores rebuild validated recipes', async () => {
+  const [word] = await renderGeneratedFiles(JSON.stringify({ files: [
+    { name: 'File_Generation_Check.docx', format: 'docx', content: '# File Generation Check\n\n* Created by Habibi Intelligence.' },
+  ] }), ['docx']);
+  assert.match(strFromU8(unzipSync(word.bytes)['word/document.xml']), /Created by Habibi Intelligence/u);
   const [bundle] = await renderGeneratedFiles(JSON.stringify({ files: [
     { format: 'py', name: '../main.py', text: 'print(1)' },
     { format: 'py', name: 'main.py', text: 'print(2)' },

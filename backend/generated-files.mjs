@@ -23,6 +23,7 @@ export function fileInstructions(formats) {
   const zip = formats.includes('zip');
   return 'Generate downloadable file content for the latest user request. Return only a compact JSON object with a files array. ' +
     'Each file has name (base filename), format and exactly the applicable content field. Use text for txt, md, docx, pdf, html, css, py, js, ts and sql. ' +
+    'Example for a Word document: {"files":[{"name":"report.docx","format":"docx","text":"# Report\\nShort paragraph."}]}. ' +
     'Use simple Markdown headings and bullet lines for docx and pdf. For pptx use slides, an array of {title,bullets}, up to 10 slides and 5 short bullets each. ' +
     'For xlsx and csv use rows, a rectangular array of strings, numbers, booleans or null, with headers first. For json and yaml use value containing JSON data. ' +
     (zip ? 'Provide up to five files to package into one ZIP. Do not emit a ZIP entry. Use these formats: ' + FILE_FORMATS.filter((format) => format !== 'zip').join(', ') + '. '
@@ -39,11 +40,12 @@ function filename(name, format) {
 }
 
 function normalise(file) {
-  if (!object(file) || !fileFormat(file.format) || file.format === 'zip') fail();
-  const { format } = file;
-  const name = filename(file.name, format);
+  if (!object(file)) fail();
+  const format = typeof file.format === 'string' ? file.format.toLowerCase() : undefined;
+  if (!fileFormat(format) || format === 'zip') fail();
+  const name = filename(file.name ?? file.filename, format);
   if (format === 'pptx') {
-    const slides = file.slides;
+    const slides = file.slides ?? file.content;
     if (!Array.isArray(slides) || !slides.length || slides.length > 10 ||
         slides.some((slide) => !object(slide) || !textValue(slide.title, 85) ||
           !Array.isArray(slide.bullets) || slide.bullets.length > 5 ||
@@ -51,17 +53,19 @@ function normalise(file) {
     return { format, name, slides: slides.map(({ title, bullets }) => ({ title, bullets })) };
   }
   if (format === 'xlsx' || format === 'csv') {
-    const rows = file.rows;
+    const rows = file.rows ?? file.content;
     if (!Array.isArray(rows) || !Array.isArray(rows[0]) || !rows[0].length || rows.length > 200 || rows[0].length > 30 ||
         rows.some((row) => !Array.isArray(row) || row.length !== rows[0].length || row.some((value) => !scalar(value)))) fail();
     return { format, name, rows };
   }
   if (format === 'json' || format === 'yaml') {
-    if (!safeData(file.value)) fail();
-    return { format, name, value: file.value };
+    const value = Object.hasOwn(file, 'value') ? file.value : file.content;
+    if (!safeData(value)) fail();
+    return { format, name, value };
   }
-  if (!textValue(file.text, 24_000)) fail();
-  return { format, name, text: file.text };
+  const text = file.text ?? file.content;
+  if (!textValue(text, 24_000)) fail();
+  return { format, name, text };
 }
 
 function normaliseFiles(files) {
