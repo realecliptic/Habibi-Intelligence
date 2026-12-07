@@ -1,6 +1,6 @@
 import { useCopy } from '../workspace-language';
 import {
-  Archive, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
+  Archive, Ellipsis, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
   Share2, ShieldCheck, X,
 } from 'lucide-react';
 import { type RefObject } from 'react';
@@ -8,6 +8,7 @@ import { AccountMenu } from './AccountSettings';
 import type { ChatFolder, ConversationSummary, GoogleProfile, IncomingShare, SharedTarget } from '../workspace-contract';
 import { workspace, type View } from '../design';
 import { FolderMark } from './ChatFolders';
+import type { ConversationMenuTarget } from './ConversationActions';
 
 type SidebarProps = {
   view: View;
@@ -33,12 +34,14 @@ type SidebarProps = {
   shared?: IncomingShare[];
   activeShare?: SharedTarget;
   onOpenShared: (chat: IncomingShare) => void;
+  onChatMenu: (target: ConversationMenuTarget) => void;
+  menuChat?: ConversationSummary | IncomingShare;
 };
 
 export function Sidebar({
   view, collapsed, onNewConversation, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch, chatTools, folders, historyScope,
-  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared,
+  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared, onChatMenu, menuChat,
 }: SidebarProps) {
   const t = useCopy();
   const archive = historyScope === 'archive';
@@ -49,15 +52,32 @@ export function Sidebar({
   const recent = archive ? history : history.filter((chat) => !chat.pinned);
   const heading = archive ? t('Archived chats') : selectedFolder?.name ?? t('Saved conversations');
 
-  function chatRows(chats: ConversationSummary[]) {
-    return chats.map((chat) => (
-      <button className={`history-item ${activeId === chat.id ? 'active' : ''}`} key={chat.id}
-        aria-current={activeId === chat.id ? 'page' : undefined} disabled={busy}
-        onClick={() => onOpenSaved(chat.id)} title={`${chat.title} · ${chat.provider}`}>
-        {chat.pinned ? <Pin size={15} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
-        <span>{chat.title}<small>{chat.provider}</small></span>
+  function chatRow(chat: ConversationSummary | IncomingShare) {
+    const incoming = 'role' in chat;
+    const current = incoming ? activeShare?.id === chat.id && activeShare.owner === chat.owner : activeId === chat.id && !activeShare;
+    const expanded = menuChat?.id === chat.id && (incoming ? 'role' in menuChat && menuChat.owner === chat.owner : !('role' in menuChat));
+    const description = incoming ? t(chat.role === 'viewer' ? 'Viewer' : 'Editor') : chat.provider;
+    return <div className={`history-row${current ? ' active' : ''}`} key={incoming ? chat.owner + '/' + chat.id : chat.id}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        const trigger = event.currentTarget.querySelector<HTMLButtonElement>('.history-menu-trigger');
+        if (trigger) onChatMenu({ chat, trigger, point: event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined });
+      }}>
+      <button type="button" className="history-item" aria-current={current ? 'page' : undefined} disabled={busy}
+        onClick={() => incoming ? onOpenShared(chat) : onOpenSaved(chat.id)} title={`${chat.title} · ${description}`}
+        onKeyDown={(event) => {
+          if (busy || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+          event.preventDefault();
+          onChatMenu({ chat, trigger: event.currentTarget });
+        }}>
+        {incoming ? <Share2 size={15} aria-hidden="true" /> : chat.pinned ? <Pin size={15} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
+        <span>{chat.title}<small>{description}</small></span>
       </button>
-    ));
+      <button type="button" className="history-menu-trigger icon-button" aria-haspopup="menu" aria-expanded={expanded}
+        aria-label={`${t('Chat actions')} · ${chat.title}`} disabled={busy}
+        onClick={(event) => onChatMenu({ chat, trigger: event.currentTarget })}><Ellipsis size={16} aria-hidden="true" /></button>
+    </div>;
   }
   return (
     <aside className="sidebar" aria-label={t('Main navigation')}>
@@ -98,7 +118,7 @@ export function Sidebar({
           <>
             {pinned.length > 0 && <>
               <div className="history-heading"><span>{t('Pinned chats')}</span></div>
-              <nav className="history-list saved-history" aria-label={t('Pinned chats')}>{chatRows(pinned)}</nav>
+              <nav className="history-list saved-history" aria-label={t('Pinned chats')}>{pinned.map(chatRow)}</nav>
             </>}
             <div className="history-heading chat-history-heading">
               {selectedFolder && <FolderMark folder={selectedFolder} />}
@@ -107,19 +127,13 @@ export function Sidebar({
             </div>
             <nav className="history-list saved-history" aria-label={heading}>
               {!history.length && <p className="saved-history-empty">{t(archive ? 'No archived chats' : selectedFolder ? 'No active chats in this folder' : 'No saved conversations yet')}</p>}
-              {chatRows(recent)}
+              {recent.map(chatRow)}
             </nav>
             {shared && <>
               <div className="history-heading"><span>{t('Shared with me')}</span></div>
               <nav className="history-list saved-history" aria-label={t('Shared with me')}>
                 {!shared.length && <p className="saved-history-empty">{t('No shared conversations yet')}</p>}
-                {shared.map((chat) => {
-                  const current = activeShare?.id === chat.id && activeShare.owner === chat.owner;
-                  return <button type="button" className={`history-item${current ? ' active' : ''}`} key={chat.owner + '/' + chat.id}
-                    aria-current={current ? 'page' : undefined} title={chat.title} onClick={() => onOpenShared(chat)}>
-                    <Share2 size={15} aria-hidden="true" /><span>{chat.title}<small>{t(chat.role === 'viewer' ? 'Viewer' : 'Editor')}</small></span>
-                  </button>;
-                })}
+                {shared.map(chatRow)}
               </nav>
             </>}
           </>

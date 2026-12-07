@@ -1,84 +1,149 @@
+import { Archive, ArchiveRestore, FileText, Folder, LogOut, Pencil, Pin, PinOff, Share2, Trash2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { ChatFolder, ConversationOrganization, ConversationSummary, IncomingShare } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
-import { useEffect, useRef, useState } from 'react';
 import { ChatSummary } from './ChatSummary';
-import { Share2 } from 'lucide-react';
-import type { ChatFolder, ConversationOrganization, ConversationSummary } from '../workspace-contract';
+
+export type ConversationMenuTarget = {
+  chat: ConversationSummary | IncomingShare;
+  trigger: HTMLButtonElement;
+  point?: { x: number; y: number };
+};
 
 interface Props {
-  title: string;
+  target: ConversationMenuTarget;
   busy: boolean;
+  folders: ChatFolder[];
+  onClose: (restoreFocus?: boolean) => void;
   rename: (title: string) => Promise<boolean>;
   remove: () => Promise<boolean>;
-  chat: ConversationSummary;
-  folders: ChatFolder[];
   organize?: (changes: ConversationOrganization) => Promise<boolean>;
   summary?: { canGenerate: boolean };
   onShare?: () => void;
+  onLeave?: () => Promise<boolean>;
 }
 
-export function ConversationActions({ title, busy, rename, remove, chat, folders, organize, summary, onShare }: Props) {
+export function ConversationActions({ target, busy, folders, onClose, rename, remove, organize, summary, onShare, onLeave }: Props) {
   const t = useCopy();
-  const [mode, setMode] = useState<'closed' | 'actions' | 'rename' | 'delete' | 'summary'>('closed');
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [nextTitle, setNextTitle] = useState(title);
+  const { chat, point, trigger } = target;
+  const owned = 'role' in chat ? undefined : chat;
+  const [view, setView] = useState<'menu' | 'folder' | 'rename' | 'delete' | 'summary' | 'leave'>('menu');
+  const [title, setTitle] = useState(chat.title);
+  const [folder, setFolder] = useState(owned?.folderId ?? '');
+  const [pending, setPending] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (view !== 'menu' || !element) return;
+    const bounds = trigger.getBoundingClientRect();
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    const edge = 8;
+    const x = point?.x ?? bounds.right - width;
+    const y = point?.y ?? bounds.bottom + 5;
+    element.style.left = Math.max(edge, Math.min(x, document.documentElement.clientWidth - width - edge)) + 'px';
+    element.style.top = Math.max(edge, Math.min(y, window.innerHeight - height - edge)) + 'px';
+    element.querySelector('button')?.focus({ preventScroll: true });
+  }, [view, point, trigger]);
 
   useEffect(() => {
-    if (mode === 'closed' || mode === 'summary') return;
-    function close(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMode('closed');
+    if (view !== 'menu') {
+      if (dialog.current && !dialog.current.open) dialog.current.showModal();
+      return;
     }
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [mode]);
+    function dismiss(event: PointerEvent) {
+      const node = event.target as Node;
+      if (!menu.current?.contains(node) && !(trigger.matches('.history-menu-trigger') && trigger.contains(node))) onClose(false);
+    }
+    function positionChanged(event: Event) {
+      if (event.target === window || (event.target instanceof Node && !menu.current?.contains(event.target))) onClose();
+    }
+    window.addEventListener('pointerdown', dismiss);
+    window.addEventListener('resize', positionChanged);
+    window.addEventListener('scroll', positionChanged, true);
+    return () => {
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('resize', positionChanged);
+      window.removeEventListener('scroll', positionChanged, true);
+    };
+  }, [view, onClose, trigger]);
 
-  return (
-    <div className="saved-chat-actions">
-      {onShare && <button className="workspace-action share-header-button" type="button" disabled={busy}
-        onClick={onShare}><Share2 size={15} aria-hidden="true" />{t('Share')}</button>}
-      <button className="workspace-action" ref={trigger} type="button" disabled={busy} aria-expanded={mode !== 'closed'}
-        onClick={() => setMode(mode === 'closed' ? 'actions' : 'closed')}>{t('Manage')}</button>
-      {mode === 'actions' && (
-        <div className="saved-chat-panel">
-          {onShare && <button className="workspace-action" type="button" onClick={() => { setMode('closed'); onShare(); }}>{t('Share conversation')}</button>}
-          {summary && <button className="workspace-action" type="button" onClick={() => setMode('summary')}>{t('Conversation summary')}</button>}
-          {organize && <>
-            {!chat.archived && <button className="workspace-action" disabled={busy} onClick={async () => {
-              if (await organize({ pinned: !chat.pinned })) setMode('closed');
-            }}>{t(chat.pinned ? 'Unpin chat' : 'Pin chat')}</button>}
-            <button className="workspace-action" disabled={busy} onClick={async () => {
-              if (await organize({ archived: !chat.archived })) setMode('closed');
-            }}>{t(chat.archived ? 'Restore from archive' : 'Archive chat')}</button>
-            <label>{t('Chat folder')}<select aria-label={t('Chat folder')} value={chat.folderId ?? ''} disabled={busy}
-              onChange={(event) => { void organize({ folderId: event.currentTarget.value || null }); }}>
-              <option value="">{t('No folder')}</option>
-              {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-            </select></label>
-          </>}
-          <button className="workspace-action" onClick={() => { setNextTitle(title); setMode('rename'); }}>{t('Rename')}</button>
-          <button className="workspace-action danger-action" onClick={() => setMode('delete')}>{t('Delete conversation')}</button>
-        </div>
-      )}
-      {mode === 'summary' && summary && <ChatSummary id={chat.id} canGenerate={summary.canGenerate && !busy}
-        onClose={() => { setMode('closed'); trigger.current?.focus(); }} />}
-      {mode === 'rename' && (
-        <form className="saved-chat-panel" onSubmit={async (event) => {
-          event.preventDefault();
-          if (nextTitle.trim() && await rename(nextTitle.trim())) setMode('closed');
-        }}>
-          <label>{t('Conversation name')}<input autoFocus required maxLength={100} value={nextTitle}
-            onChange={(event) => setNextTitle(event.target.value)} /></label>
-          <button className="workspace-action" type="submit" disabled={busy || !nextTitle.trim()}>{t('Save name')}</button>
-          <button className="workspace-action" type="button" onClick={() => setMode('closed')}>{t('Cancel')}</button>
-        </form>
-      )}
-      {mode === 'delete' && (
-        <div className="saved-chat-panel">
-          <p>{t('Delete this conversation and its messages?')}</p>
-          <button className="workspace-action danger-action" disabled={busy}
-            onClick={async () => { if (await remove()) setMode('closed'); }}>{t('Delete')}</button>
-          <button className="workspace-action" onClick={() => setMode('closed')}>{t('Cancel')}</button>
-        </div>
-      )}
-    </div>
-  );
+  function menuKeys(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      onClose();
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const previous = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : (previous + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  }
+
+  async function complete(action: () => Promise<boolean>) {
+    if (pending) return;
+    setPending(true);
+    if (await action()) onClose();
+    else setPending(false);
+  }
+
+  if (view === 'summary' && summary) return <ChatSummary id={chat.id} canGenerate={summary.canGenerate && !busy} onClose={() => onClose()} />;
+  if (view === 'menu') return createPortal(
+    <div className="chat-context-menu" ref={menu} role="menu" aria-label={t('Chat actions')} onKeyDown={menuKeys}>
+      {onLeave && <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('leave')}><LogOut size={16} />{t('Leave shared chat')}</button>}
+      {onShare && <button role="menuitem" tabIndex={-1} type="button" onClick={onShare}><Share2 size={16} />{t('Share')}</button>}
+      {summary && <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('summary')}><FileText size={16} />{t('Summarize')}</button>}
+      {owned && organize && <>
+        {!owned.archived && <button role="menuitem" tabIndex={-1} type="button" disabled={busy} onClick={() => void complete(() => organize({ pinned: !owned.pinned }))}>
+          {owned.pinned ? <PinOff size={16} /> : <Pin size={16} />}{t(owned.pinned ? 'Unpin' : 'Pin')}</button>}
+        <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('folder')}><Folder size={16} />{t('Add to Folder')}</button>
+        <button role="menuitem" tabIndex={-1} type="button" disabled={busy} onClick={() => void complete(() => organize({ archived: !owned.archived }))}>
+          {owned.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}{t(owned.archived ? 'Unarchive' : 'Archive')}</button>
+      </>}
+      {owned && <>
+        <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('rename')}><Pencil size={16} />{t('Rename')}</button>
+        <div className="chat-context-divider" role="separator" />
+        <button role="menuitem" tabIndex={-1} type="button" className="danger-action" onClick={() => setView('delete')}><Trash2 size={16} />{t('Delete')}</button>
+      </>}
+    </div>, document.body);
+
+  const heading = t(view === 'rename' ? 'Rename' : view === 'folder' ? 'Add to Folder' : view === 'leave' ? 'Leave shared chat' : 'Delete conversation');
+  return <dialog className="context-dialog chat-action-dialog" ref={dialog} aria-labelledby="chat-action-heading"
+    onClose={() => onClose()} onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+    <form className="context-dialog-body" onSubmit={(event) => {
+      event.preventDefault();
+      if (view === 'rename' && title.trim()) void complete(() => rename(title.trim()));
+      if (view === 'folder' && organize) void complete(() => organize({ folderId: folder || null }));
+      if (view === 'delete') void complete(remove);
+      if (view === 'leave' && onLeave) void complete(onLeave);
+    }}>
+      <header className="context-dialog-heading">
+        <h2 id="chat-action-heading">{heading}</h2>
+        <button className="icon-button" type="button" aria-label={t('Close')} onClick={() => dialog.current?.close()}><X size={18} /></button>
+      </header>
+      {view === 'rename' ? <label>{t('Conversation name')}<input autoFocus required maxLength={100} value={title}
+        onChange={(event) => setTitle(event.currentTarget.value)} /></label>
+        : view === 'folder' ? <label>{t('Chat folder')}<select autoFocus value={folder} onChange={(event) => setFolder(event.currentTarget.value)}>
+          <option value="">{t('No folder')}</option>
+          {folders.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        : <p>{t(view === 'leave' ? 'Leave this shared conversation?' : 'Delete this conversation and its messages?')}</p>}
+      <div className="context-actions">
+        <button type="button" className="workspace-action" autoFocus={view === 'delete' || view === 'leave'} onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+        <button type="submit" className={`workspace-action${view === 'delete' || view === 'leave' ? ' danger-action' : ''}`}
+          disabled={busy || pending || (view === 'rename' && (!title.trim() || title.trim() === chat.title)) || (view === 'folder' && folder === (owned?.folderId ?? ''))}>
+          {t(view === 'folder' ? 'Move conversation' : view === 'rename' ? 'Save name' : view === 'leave' ? 'Leave' : 'Delete')}
+        </button>
+      </div>
+    </form>
+  </dialog>;
 }

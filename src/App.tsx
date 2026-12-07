@@ -1,7 +1,7 @@
 import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { fileInstruction, fileRequest } from './generated-file-contract';
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
 import {
   Composer,
@@ -16,7 +16,7 @@ import {
 import { models, type Message, type Model, type ResponseMode, type View } from './design';
 
 import { ConversationSearch } from './components/ConversationSearch';
-import { ConversationActions } from './components/ConversationActions';
+import { ConversationActions, type ConversationMenuTarget } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
 import { WeatherWidget } from './components/WeatherWidget';
 import { LessonWidget } from './components/LessonWidget';
@@ -69,6 +69,7 @@ export default function App() {
   const [ownedShares, setOwnedShares] = useState<string[]>([]);
   const [activeShare, setActiveShare] = useState<SharedTarget>();
   const [manageShare, setManageShare] = useState<string>();
+  const [chatMenu, setChatMenu] = useState<ConversationMenuTarget>();
   const shareTrigger = useRef<HTMLElement | null>(null);
   const workspace = useWorkspace(setNotice, guest);
   const { temporary } = workspace;
@@ -97,6 +98,13 @@ export default function App() {
   const folders = workspace.account?.folders ?? [];
   const available = workspace.account?.availableProviders ?? [];
   const paused = workspace.account?.pausedProviders ?? [];
+  const closeChatMenu = useCallback((restoreFocus = true) => {
+    setChatMenu(undefined);
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (chatMenu?.trigger.isConnected) chatMenu.trigger.focus({ preventScroll: true });
+      else document.querySelector<HTMLButtonElement>('.new-chat:not(:disabled)')?.focus({ preventScroll: true });
+    });
+  }, [chatMenu]);
 
   useEffect(() => {
     if (!owner || !sharing) return;
@@ -417,11 +425,9 @@ export default function App() {
     />
   );
 
-  const ownedActions = active && !temporary && !activeShare ? <ConversationActions key={active.id} title={active.title} busy={workspace.busy}
-    chat={active} folders={folders} organize={chatTools ? workspace.organize : undefined}
-    summary={workspace.account?.summariesSupported ? { canGenerate: available.includes(active.provider) } : undefined}
-    onShare={sharing ? () => { shareTrigger.current = document.activeElement as HTMLElement; setManageShare(active.id); } : undefined}
-    rename={workspace.rename} remove={workspace.remove} /> : undefined;
+  const menuId = chatMenu?.chat.id;
+  const incomingMenu = chatMenu && 'role' in chatMenu.chat ? chatMenu.chat : undefined;
+  const menuChat = incomingMenu ?? workspace.account?.conversations.find(({ id }) => id === menuId);
 
   if (workspace.mode === 'expired') return (
     <main className="session-expired"><h1>Your session has ended</h1>
@@ -437,6 +443,11 @@ export default function App() {
         savedEnabled={workspace.mode === 'ready'}
         busy={workspace.busy}
         onOpenSaved={(id) => { void openSaved(id); }}
+        menuChat={menuChat}
+        onChatMenu={(target) => {
+          if (!target.point && target.trigger === chatMenu?.trigger) closeChatMenu();
+          else setChatMenu(target);
+        }}
         collapsed={collapsed}
         onNewConversation={clearChat}
         onOpenSettings={() => { setSettingsSection('appearance'); setView('settings'); setMobileOpen(false); }}
@@ -518,7 +529,7 @@ export default function App() {
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
         ) : sharedTarget ? (
-          <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} actions={ownedActions} onLeave={() => {
+          <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} onLeave={() => {
             setIncomingShares((current) => current.filter((chat) => chat.id !== sharedTarget.id || chat.owner !== sharedTarget.owner));
             clearChat();
           }} />
@@ -533,7 +544,6 @@ export default function App() {
             saved={Boolean(active) && !temporary}
             temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy || guestGenerating}
             workspaceStatus={status}
-            actions={ownedActions}
             onEdit={active && chatTools ? (id, text) => workspace.editMessage(id, text, responseMode) : undefined}
             onBranch={active && chatTools && !temporary ? async (id) => {
               if (!await workspace.branch(id)) return false;
@@ -568,12 +578,33 @@ export default function App() {
         )}
         {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
       </main>
+      {chatMenu && menuChat && <ConversationActions key={(incomingMenu?.owner ?? '') + '/' + menuChat.id}
+        target={{ ...chatMenu, chat: menuChat }} busy={workspace.busy} folders={folders} onClose={closeChatMenu}
+        rename={(title) => workspace.rename(menuChat.id, title)} remove={() => workspace.remove(menuChat.id)}
+        organize={!incomingMenu && chatTools ? (changes) => workspace.organize(menuChat.id, changes) : undefined}
+        summary={!incomingMenu && workspace.account?.summariesSupported ? { canGenerate: available.includes(menuChat.provider) } : undefined}
+        onShare={!incomingMenu && sharing ? () => {
+          shareTrigger.current = chatMenu.trigger;
+          closeChatMenu(false);
+          setManageShare(menuChat.id);
+        } : undefined}
+        onLeave={incomingMenu ? async () => {
+          try {
+            await workspaceRequest(`/sharing/${incomingMenu.owner}/${incomingMenu.id}/leave`, 'DELETE');
+            setIncomingShares((current) => current.filter((chat) => chat.id !== incomingMenu.id || chat.owner !== incomingMenu.owner));
+            if (activeShare?.id === incomingMenu.id && activeShare.owner === incomingMenu.owner) clearChat();
+            return true;
+          } catch (error) {
+            setNotice(error instanceof WorkspaceRequestError ? error.message : t('The shared conversation could not be updated.'));
+            return false;
+          }
+        } : undefined} />}
       {manageShare && <ShareConversation id={manageShare} key={manageShare}
         onShared={() => workspace.markShared(manageShare)}
         onClose={() => {
           setManageShare(undefined);
           if (shareTrigger.current?.isConnected) shareTrigger.current.focus();
-          else document.querySelector<HTMLButtonElement>('.share-header-button')?.focus();
+          else document.querySelector<HTMLButtonElement>('.new-chat:not(:disabled)')?.focus();
         }} />}
       {searchOpen && workspace.mode === 'ready' && <ConversationSearch
         recent={workspace.account?.conversations ?? []}

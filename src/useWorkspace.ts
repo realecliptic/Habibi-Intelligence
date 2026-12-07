@@ -419,21 +419,18 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     });
   }
 
-  function rename(title: string) {
-    if (!active) return Promise.resolve(false);
-    const id = active.id;
+  function rename(id: string, title: string) {
     return run(async (current) => {
       const chat = await workspaceRequest<SavedConversation>('/conversations/' + id, 'PATCH', { title });
-      updateConversation(chat, current === version.current);
+      updateConversation(chat, current === version.current && !temporary && active?.id === id);
       return current === version.current;
     });
   }
 
-  function organize(changes: ConversationOrganization) {
-    if (!active || temporary) return Promise.resolve(false);
+  function organize(id: string, changes: ConversationOrganization) {
     return run(async (current) => {
-      const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/organize`, 'PATCH', changes);
-      updateConversation(chat, current === version.current);
+      const chat = await workspaceRequest<SavedConversation>(`/conversations/${id}/organize`, 'PATCH', changes);
+      updateConversation(chat, current === version.current && !temporary && active?.id === id);
       return current === version.current;
     });
   }
@@ -490,13 +487,11 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     });
   }
 
-  function remove() {
-    if (!active) return Promise.resolve(false);
-    const id = active.id;
+  function remove(id: string) {
     return run(async (current) => {
       await workspaceRequest('/conversations/' + id, 'DELETE');
       setAccount((latest) => latest && ({ ...latest, conversations: latest.conversations.filter((item) => item.id !== id) }));
-      if (current === version.current) resetActive();
+      if (current === version.current && !temporary && active?.id === id) resetActive();
     });
   }
 

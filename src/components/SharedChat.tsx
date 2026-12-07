@@ -1,7 +1,7 @@
 import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
 import { fileInstruction, fileRequest } from '../generated-file-contract';
-import { LogOut, Share2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Share2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 import { GenerationError, streamGeneration } from '../generation-stream';
 import { type SharedConversationState, type SharedTarget } from '../workspace-contract';
@@ -11,7 +11,7 @@ import { useAttachmentDraft } from './Attachments';
 import { Composer } from './Composer';
 import { useCopy } from '../workspace-language';
 
-export function SharedChat({ target, actions, onLeave }: { target: SharedTarget; actions?: ReactNode; onLeave: () => void }) {
+export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave: () => void }) {
   const t = useCopy();
   const path = `/sharing/${target.owner}/${target.id}`;
   const [chat, setChat] = useState<SharedConversationState>();
@@ -211,12 +211,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
     onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}
     onImageRevise={!readOnly && imageEnabled ? (prompt) => { setInput(prompt); setImageMode('image'); textarea.current?.focus(); } : undefined}
     copyMessage={(text) => void navigator.clipboard.writeText(text).catch(() => setError('Could not copy the message.'))}
-    actions={<><span className="shared-role"><Share2 size={13} />{t(chat.role === 'owner' ? 'Owner' : readOnly ? 'Viewer' : 'Editor')}</span>
-      {actions}{chat.role !== 'owner' && <button className="workspace-action" type="button" disabled={working} onClick={() => {
-        if (window.confirm(t('Leave this shared conversation?'))) void run(async (controller) => {
-          await workspaceRequest(path + '/leave', 'DELETE', undefined, controller.signal); onLeave();
-        });
-      }}><LogOut size={14} />{t('Leave')}</button>}</>}
+    actions={<span className="shared-role"><Share2 size={13} />{t(chat.role === 'owner' ? 'Owner' : readOnly ? 'Viewer' : 'Editor')}</span>}
     workspaceStatus={<>{offline ? t('Connection interrupted. Retrying…')
       : readOnly ? t('Viewer access') : !chat.keyAllowed ? t('The owner has not enabled use of their personal API key for editors.')
       : t('AI requests use the conversation owner’s allowance.')}
