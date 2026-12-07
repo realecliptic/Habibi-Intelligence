@@ -129,8 +129,22 @@ function openStream(response) {
   response.flushHeaders();
 }
 
+export function generationStatus(db, owner, conversation, prompt) {
+  if (!db.prepare('SELECT 1 FROM conversations WHERE owner = ? AND id = ?').get(owner, conversation)) {
+    throw new WorkspaceError(404, 'conversation_not_found');
+  }
+  const job = db.prepare(`SELECT reply, replaced, completed, started FROM generations
+    WHERE owner = ? AND conversation = ? AND prompt = ?`).get(owner, conversation, prompt);
+  if (job?.completed) {
+    const message = db.prepare(`SELECT id, role, text, timestamp, finishReason, feedback FROM messages
+      WHERE owner = ? AND conversation = ? AND id = ?`).get(owner, conversation, job.reply);
+    if (message) return { state: 'complete', message, replaced: job.replaced };
+  }
+  return { state: job && !job.completed && job.started >= Date.now() - GENERATION_LEASE_AGE ? 'running' : 'idle' };
+}
+
 export async function respondToConversation(db, response, {
-  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, collaboration,
+  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, collaboration, keepOnDisconnect = false, verify,
 }) {
   const chat = db.prepare(`SELECT c.provider, EXISTS(SELECT 1 FROM conversation_shares s
     WHERE s.owner = c.owner AND s.conversation = c.id) AS shared
@@ -146,7 +160,7 @@ export async function respondToConversation(db, response, {
   }
   return streamGeneration(db, response, {
     owner, subject, provider: chat.provider, adapter, tone, messages: job.messages, knowledge, includeMemory: true,
-    isolated: Boolean(chat.shared), collaboration,
+    isolated: Boolean(chat.shared), collaboration, keepOnDisconnect, verify,
     activeKey: `${owner}/${id}/${prompt}`, attemptId,
     complete: (text, finishReason) => commitReply(db, owner, id, job.reply, replace, text, finishReason),
     discard: () => release(db, owner, id, job.reply, replace),
@@ -165,7 +179,7 @@ export async function respondToTemporaryChat(db, response, { owner, subject, pro
 
 async function streamGeneration(db, response, {
   owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge, includeMemory,
-  isolated, collaboration, suppliedImage, hasAttachments,
+  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify,
 }) {
   if (!isolated && tone === 'playful' && JOHNS_QUESTION.test(messages.at(-1)?.text.trim() ?? '')) {
     let message;
@@ -196,12 +210,14 @@ async function streamGeneration(db, response, {
   const finished = Promise.withResolvers();
   active.set(activeKey, { controller, attemptId, provider, finished: finished.promise });
   const disconnect = () => controller.abort();
-  response.once('close', disconnect);
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(TIMEOUT)]);
+  if (!keepOnDisconnect) response.once('close', disconnect);
+  const deadline = AbortSignal.timeout(TIMEOUT);
+  const signal = AbortSignal.any([controller.signal, deadline]);
   openStream(response);
+  event({ type: 'progress' });
   const heartbeat = setInterval(() => {
     try { collaboration?.verify(); } catch { controller.abort(); return; }
-    if (!response.destroyed) response.write('\n');
+    event({ type: 'progress' });
   }, collaboration ? 2500 : 10_000);
   let metered;
   try {
@@ -256,6 +272,7 @@ async function streamGeneration(db, response, {
     }
     signal.throwIfAborted();
     collaboration?.verify();
+    verify?.();
     metered = result?.usage;
     if (result?.finishReason === 'length' && !result.text.trim()) {
       throw new WorkspaceError(422, 'provider_output_limit');
@@ -274,7 +291,7 @@ async function streamGeneration(db, response, {
       finalizeUsage(db, reservation, 'error', metered);
       discard?.();
     });
-    const code = error instanceof WorkspaceError ? error.message : providerError(adapter, error).message;
+    const code = deadline.aborted ? 'generation_timed_out' : error instanceof WorkspaceError ? error.message : providerError(adapter, error).message;
     event({ type: 'error', code });
   } finally {
     if (active.get(activeKey)?.controller === controller) active.delete(activeKey);

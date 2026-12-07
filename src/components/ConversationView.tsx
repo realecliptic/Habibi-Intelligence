@@ -18,6 +18,7 @@ type ConversationViewProps = {
   actions?: ReactNode;
   workspaceStatus: ReactNode;
   partialReply: string | null;
+  recovering?: boolean;
   onRegenerate?: () => void;
   onRetry?: () => void;
   onContinue?: () => void;
@@ -36,7 +37,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, recovering,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -174,7 +175,8 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 <div className="message-body">
                   <div className="message-label">Habibi Intelligence</div>
                   {partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
-                    : <PreparingResponse />}
+                    : !recovering && <PreparingResponse />}
+                  {recovering && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
             )}

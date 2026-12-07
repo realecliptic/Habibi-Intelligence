@@ -532,7 +532,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
         const response = await post('/conversations/' + id + '/generate', { promptId: firstMessage.id }, memberOpts);
         assert.equal(response.status, 200);
         const events = (await response.text()).trim().split('\n').map(JSON.parse);
-        assert.equal(events[0].type, 'delta');
+        assert.equal(events[0].type, 'progress');
+        assert.equal(events.find(({ type }) => type !== 'progress').type, 'delta');
         assert.equal(events.at(-1).type, 'done');
         assert.equal(events.at(-1).message.text, streams[provider][0].delta ?? (provider === 'Claude' ? 'Claude reply' : 'Gemini reply'));
         await expect(api('/conversations/' + id, { method: 'DELETE', ...memberOpts }), 200);

@@ -201,6 +201,7 @@ export interface UsageRow {
 }
 
 export type GenerationEvent =
+  | { type: 'progress' }
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }
   | { type: 'error'; code: string };

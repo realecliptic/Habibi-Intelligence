@@ -1,16 +1,53 @@
 import type { ImageAttachment } from './attachment-contract';
 import { API_PATH, GENERATION_CONTENT_TYPE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
 
+const STREAM_IDLE_MS = 22_000;
+const RECOVERY_MS = 65_000;
+
 export class GenerationError extends Error {
   constructor(readonly code: string) { super(code); }
 }
 
 export async function streamReply(
   id: string, promptId: string, tone: string, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
-  replacement?: { replyId: string; attemptId: string },
+  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void,
 ): Promise<SavedMessage> {
   const action = replacement ? 'regenerate' : 'generate';
-  return streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta);
+  try {
+    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta);
+  } catch (error) {
+    if (signal.aborted || !(error instanceof GenerationError) || !['generation_connection_lost', 'generation_in_progress', 'storage_unavailable'].includes(error.code)) throw error;
+    onRecover?.();
+    const deadline = AbortSignal.timeout(RECOVERY_MS);
+    const checkSignal = AbortSignal.any([signal, deadline]);
+    let misses = 0;
+    for (;;) {
+      if (checkSignal.aborted) throw error;
+      try {
+        const response = await fetch(`${API_PATH}/conversations/${id}/generation/${promptId}`, {
+          headers, cache: 'no-store', signal: AbortSignal.any([checkSignal, AbortSignal.timeout(5000)]),
+        });
+        if (response.status === 401) throw new GenerationError('sign_in_required');
+        if (response.status === 404) break;
+        if (response.ok) {
+          const result = await response.json() as { state: 'complete' | 'running' | 'idle'; message?: SavedMessage; replaced?: string | null };
+          if (result.state === 'complete' && result.message && (result.replaced ?? undefined) === replacement?.replyId) return result.message;
+          misses = result.state === 'running' ? 0 : misses + 1;
+        } else misses += 1;
+      } catch (failure) {
+        if (failure instanceof GenerationError) throw failure;
+        misses += 1;
+      }
+      if (misses >= 3) break;
+      await new Promise<void>((resolve) => {
+        const finish = () => { clearTimeout(timer); checkSignal.removeEventListener('abort', finish); resolve(); };
+        const timer = setTimeout(finish, 1500);
+        checkSignal.addEventListener('abort', finish, { once: true });
+        if (checkSignal.aborted) finish();
+      });
+    }
+    throw error;
+  }
 }
 
 export function streamTemporaryReply(
@@ -21,23 +58,27 @@ export function streamTemporaryReply(
 }
 
 export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void) {
-  const response = await fetch(API_PATH + path, {
-    method: 'POST', signal, cache: 'no-store',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new GenerationError((await response.json()).error);
-  if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {
-    throw new GenerationError('provider_unavailable');
-  }
-
-  const reader = response.body.getReader();
+  const idle = new AbortController();
+  let timeout: ReturnType<typeof setTimeout>;
+  const keepAlive = () => { clearTimeout(timeout); timeout = setTimeout(() => idle.abort(), STREAM_IDLE_MS); };
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   const decoder = new TextDecoder();
   let pending = '';
+  keepAlive();
   try {
+    const response = await fetch(API_PATH + path, {
+      method: 'POST', signal: AbortSignal.any([signal, idle.signal]), cache: 'no-store',
+      headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new GenerationError((await response.json()).error);
+    if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {
+      throw new GenerationError('generation_connection_lost');
+    }
+    reader = response.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) throw new GenerationError('provider_unavailable');
+      if (done) throw new GenerationError('generation_connection_lost');
+      keepAlive();
       pending += decoder.decode(value, { stream: true });
       let end: number;
       while ((end = pending.indexOf('\n')) >= 0) {
@@ -51,8 +92,12 @@ export async function streamGeneration(path: string, body: object, signal: Abort
       }
       if (pending.length > 64_000) throw new GenerationError('provider_unavailable');
     }
+  } catch (error) {
+    if (signal.aborted || error instanceof GenerationError) throw error;
+    throw new GenerationError('generation_connection_lost');
   } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
+    clearTimeout(timeout!);
+    await reader?.cancel().catch(() => undefined);
+    reader?.releaseLock();
   }
 }

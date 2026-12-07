@@ -41,6 +41,8 @@ const messages: Record<string, string> = {
   provider_key_rejected: 'The provider rejected your API key. Replace it in Settings → Integrations.',
   provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
   generation_in_progress: 'A reply is already being prepared for this conversation.',
+  generation_connection_lost: 'The connection to the reply was interrupted. You can try again.',
+  generation_timed_out: 'Generation timed out. Try a shorter prompt or try again.',
   prompt_not_current: 'The conversation has changed. Reopen it and try again.',
   conversation_changed: 'The conversation changed on another device. Reopen it before editing.',
   folder_name_taken: 'You already have a folder with that name.',
@@ -140,7 +142,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; recovering?: boolean } | null>(null);
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
@@ -288,7 +290,8 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       const message = temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
           tone, controller.signal, accountHeaders(), onDelta)
-        : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement);
+        : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
+          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }));
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };
       if (temporary) {
@@ -296,15 +299,19 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       } else updateConversation(refreshed, current === version.current);
     } catch (error) {
       if (controller.signal.aborted) {
-        await generation.current?.stopping;
+        const stopping = generation.current?.stopping;
+        await stopping;
         if (temporary) {
           if (current === version.current) report('Temporary reply stopped.');
-        } else if (replace && current === version.current) {
+        } else if (stopping && current === version.current) {
           const saved = await workspaceRequest<SavedConversation>('/conversations/' + chat.id);
-          updateConversation(saved, current === version.current);
-          report(saved.messages.some(({ id }) => id === replace)
-            ? 'Stopped. The previous reply is still saved.' : 'The conversation has been updated.');
-        } else {
+          if (current !== version.current) return;
+          updateConversation(saved);
+          const position = saved.messages.findIndex(({ id }) => id === prompt);
+          const final = position >= 0 ? saved.messages[position + 1] : undefined;
+          report(final?.role === 'assistant' && final.id !== replace ? 'The reply finished and was saved.'
+            : replace ? 'Stopped. The previous reply is still saved.' : 'Stopped. Your message is saved.');
+        } else if (current === version.current) {
           report('Stopped. Your message is saved.');
         }
         return;

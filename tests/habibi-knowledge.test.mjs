@@ -175,6 +175,23 @@ test('an exact record lookup reads Sheets before loading the whole source librar
   assert.deepEqual(scopes, ['sheets']);
 });
 
+test('regular visual questions skip Drive, and a slow Drive lookup warms the cache after its reply deadline', async () => {
+  let reads = 0;
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const knowledge = createHabibiKnowledge(async () => {
+    reads += 1;
+    await blocked;
+    return [{ title: 'Habibi Land exhibit', url: 'https://example.invalid/exhibit', text: 'The exhibit features silver lanterns.' }];
+  });
+  assert.deepEqual(await knowledge(message('Explain this maths diagram'), 2200), { text: '' });
+  assert.equal(reads, 0);
+  const inquiry = message('What does the Habibi Land exhibit feature?');
+  assert.match((await knowledge(inquiry, 2200, undefined, { lookupMs: 5 })).text, /Drive lookup is still loading/u);
+  release();
+  assert.match((await knowledge(inquiry, 2200)).text, /silver lanterns/u);
+  assert.equal(reads, 1);
+});
 test('HLM model questions use the full model range and retain the question after a project clarification', async () => {
   const scopes = [];
   const knowledge = createHabibiKnowledge(async (_signal, scope) => {

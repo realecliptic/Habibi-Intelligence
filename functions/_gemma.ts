@@ -8,7 +8,8 @@ type VisionPart = { type: 'text'; text: string } | { type: 'image_url'; image_ur
 type BindingMessage = { role: GemmaMessage['role']; content: string | VisionPart[] };
 
 export interface GemmaBinding {
-  run(model: string, input: { messages: BindingMessage[]; max_completion_tokens: number; stream: boolean }): Promise<unknown>;
+  run(model: string, input: { messages: BindingMessage[]; max_completion_tokens: number; stream: boolean;
+    chat_template_kwargs: { enable_thinking: boolean } }): Promise<unknown>;
 }
 
 const MAX_IMAGE_BASE64 = 4 * Math.ceil(KNOWLEDGE_IMAGE_BYTES / 3);
@@ -88,7 +89,7 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     ];
     const answer = await ai.run(GEMMA_MODEL, {
       messages: mapped,
-      max_completion_tokens: max_tokens, stream,
+      max_completion_tokens: max_tokens, stream, chat_template_kwargs: { enable_thinking: false },
     });
     if (stream && !(answer instanceof ReadableStream)) return workspaceError(503, 'provider_unavailable');
     const headers = { 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' };

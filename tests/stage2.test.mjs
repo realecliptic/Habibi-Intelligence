@@ -51,6 +51,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     HI_ACCESS_CLIENT_ID: 'test-only-client', HI_ACCESS_CLIENT_SECRET: 'test-only-access-secret',
     AI: { run: async (model, input) => {
       assert.equal(model, GEMMA_MODEL);
+      assert.equal(input.chat_template_kwargs.enable_thinking, false);
       if (input.stream) {
         probeRuns++;
         assert.equal(input.max_completion_tokens, 128);
@@ -256,9 +257,18 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     const streaming = await api(gemmaPath + '/generate', 'POST', memberSession, generateBody);
     assert.match(streaming.headers.get('Content-Type'), /application\/x-ndjson/);
     const reader = streaming.body.getReader();
+    const statusPath = gemmaPath + '/generation/' + gemmaPrompt.id;
     try {
-      const firstDelta = await reader.read();
-      assert.match(new TextDecoder().decode(firstDelta.value), /A streamed /);
+      const decoder = new TextDecoder();
+      let received = '';
+      while (!received.includes('A streamed ')) {
+        const part = await reader.read();
+        assert.equal(part.done, false);
+        received += decoder.decode(part.value, { stream: true });
+      }
+      assert.match(received, /"type":"progress"/u);
+      assert.equal((await (await api(statusPath, 'GET', memberSession)).json()).state, 'running');
+      assert.equal((await api(statusPath, 'GET', otherSession)).status, 404);
       assert.equal((await api(gemmaPath + '/generate', 'POST', memberSession, generateBody)).status, 409);
       assert.equal((await api(gemmaPath + '/messages', 'POST', memberSession, { id: randomUUID(), text: 'Concurrent write' })).status, 409);
     } finally {
@@ -311,17 +321,33 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.deepEqual((await (await api(gemmaPath, 'GET', memberSession)).json()).messages, saved.messages);
 
     assert.deepEqual(await (await chooseModel(adminSession, alternateModel.id)).json(), { model: alternateModel.id });
+    let resumeAlternative;
+    const alternative = new Promise((resolve) => { resumeAlternative = resolve; });
     adapters.get('Gemma').stream = async function* ({ messages, model }) {
       calls += 1;
       assert.equal(model, alternateModel.id);
       assert.deepEqual(messages.slice(1), [{ role: 'user', text: gemmaPrompt.text }]);
       yield { type: 'delta', text: 'An updated reply.' };
+      await alternative;
       yield { type: 'done', result: { text: 'An updated reply.', usage: { inputTokens: 14, outputTokens: 5 } } };
     };
     // Recover an interrupted lease while keeping the previously saved answer.
     db.prepare('UPDATE generations SET completed = 0, replacement = ?, started = 0 WHERE owner = ? AND conversation = ?')
       .run(randomUUID(), memberSession.owner, gemmaId);
-    const updatedReply = (await consume(await api(regeneratePath, 'POST', memberSession, regenerate))).at(-1).message;
+    const disconnected = await api(regeneratePath, 'POST', memberSession, regenerate);
+    try {
+      assert.equal((await (await api(statusPath, 'GET', memberSession)).json()).state, 'running');
+      await disconnected.body.cancel();
+    } finally { resumeAlternative(); }
+    let recovered;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      recovered = await (await api(statusPath, 'GET', memberSession)).json();
+      if (recovered.state === 'complete') break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(recovered.state, 'complete');
+    assert.equal(recovered.replaced, originalReply.id);
+    const updatedReply = recovered.message;
     assert.notEqual(updatedReply.id, originalReply.id);
     assert.equal(updatedReply.text, 'An updated reply.');
     assert.deepEqual((await (await api(gemmaPath, 'GET', memberSession)).json()).messages, [saved.messages[0], updatedReply]);

@@ -19,7 +19,7 @@ import {
   openWorkspace, searchConversations, transaction, WorkspaceError,
 } from './storage.mjs';
 import { pruneUsage } from './usage.mjs';
-import { respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
+import { generationStatus, respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
 import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
 import { LESSONS_PATH } from '../src/lesson-contract.ts';
 import { configuredLessonSchedule } from './lesson-schedule.mjs';
@@ -363,6 +363,11 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      const replyStatus = /^\/conversations\/([^/]+)\/generation\/([^/]+)$/u.exec(path);
+      if (replyStatus && method === 'GET') {
+        send(response, 200, generationStatus(db, owner, identifier(replyStatus[1]), identifier(replyStatus[2])));
+        return;
+      }
       if (path === '/sharing/incoming' && method === 'GET') {
         const owned = db.prepare('SELECT conversation FROM conversation_shares WHERE owner = ?').all(owner).map((row) => row.conversation);
         send(response, 200, { conversations: sharedWithMe(db, identity.email), owned });
@@ -507,7 +512,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = body.tone === 'playful' ? 'playful' : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge });
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge,
+          keepOnDisconnect: true, verify: () => readSession(db, token) });
         return;
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });

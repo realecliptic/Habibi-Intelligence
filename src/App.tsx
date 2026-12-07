@@ -454,6 +454,7 @@ export default function App() {
             onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
             partialReply={workspace.replyDraft?.text ?? null}
+            recovering={workspace.replyDraft?.recovering}
             onRegenerate={workspace.account?.regenerateReply && canGenerate && !workspace.busy &&
               active?.messages.at(-1)?.role === 'assistant' && active.messages.at(-2)?.role === 'user'
               ? () => workspace.regenerateReply(responseMode) : undefined}
