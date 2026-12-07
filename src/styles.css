@@ -1327,3 +1327,25 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .shared-file-list img { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; }
 .shared-file-list small { display: block; color: var(--muted); }
 .shared-attachment img { display: block; max-width: 100%; max-height: 360px; margin-top: 8px; object-fit: contain; border-radius: 6px; }
+
+.image-tool-chip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+.image-tool-chip .icon-button { width: 28px; height: 28px; }
+.image-tool-chip small { flex-basis: 100%; color: var(--muted); }
+.generated-image { margin: 8px 0 0; max-width: 640px; }
+.generated-image > img { display: block; width: min(100%, 640px); height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.generated-image figcaption { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.image-tools a { display: flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 12px; min-height: 32px; }
+.image-tools a:hover { color: var(--accent); }
+.generated-image-dialog { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
+.generated-image-dialog::backdrop { background: rgb(0 0 0 / .76); }
+.generated-image-dialog img { display: block; max-width: min(88vw, 1050px); max-height: 80dvh; object-fit: contain; }
+.generated-image-dialog .icon-button { margin: 0 0 5px auto; }
+.image-generating { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 165px; width: min(330px, 76vw); padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-wash); color: var(--accent); }
+.image-generating svg { animation: image-pulse 1.6s ease-in-out infinite alternate; }
+@keyframes image-pulse { to { opacity: .42; } }
+@media (prefers-reduced-motion: reduce) { .image-generating svg { animation: none; } }
+.image-admin-form { display: grid; gap: 10px; max-width: 530px; }
+.image-admin-form label { display: flex; align-items: center; gap: 8px; }
+.image-admin-form input[type="number"] { width: 75px; margin-inline-start: auto; padding: 5px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.image-admin-form input[type="checkbox"] { accent-color: var(--accent-fill); }
+.image-admin-form .workspace-action { justify-self: start; }

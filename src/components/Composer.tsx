@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { ArrowUp, Mic, Square } from 'lucide-react';
+import { ArrowUp, Mic, Sparkles, Square, X } from 'lucide-react';
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { AttachmentDraftPreview, AttachmentMenu, type AttachmentDraft } from './Attachments';
 import { useDictation } from './useDictation';
@@ -9,6 +9,7 @@ type ComposerProps = {
   loading: boolean;
   onStop?: () => void;
   attachments?: AttachmentDraft;
+  imageTool?: { active: boolean; toggle: (active: boolean) => void };
   readOnly: boolean;
   maxLength: number;
   actionLabel: string;
@@ -18,7 +19,7 @@ type ComposerProps = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function Composer({ input, loading, onStop, attachments, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
+export function Composer({ input, loading, onStop, attachments, imageTool, readOnly, setInput, submit, onKeyDown, inputRef, maxLength, actionLabel }: ComposerProps) {
   const t = useCopy();
   const dictation = useDictation(input, setInput, maxLength, loading || readOnly);
   const recording = dictation.state !== 'idle';
@@ -37,6 +38,12 @@ export function Composer({ input, loading, onStop, attachments, readOnly, setInp
       if (cannotSend) event.preventDefault();
       else submit(event);
     }}>
+      {imageTool?.active && <div className="image-tool-chip">
+        <Sparkles size={15} aria-hidden="true" />{t('Create image')}
+        <button type="button" className="icon-button" aria-label={t('Remove image tool')} disabled={loading}
+          onClick={() => imageTool.toggle(false)}><X size={14} /></button>
+        <small>{t('Creates a new image from text. Image editing is unavailable.')}</small>
+      </div>}
       {attachments && <AttachmentDraftPreview draft={attachments} disabled={loading || readOnly} />}
       <textarea
         ref={inputRef}
@@ -57,7 +64,8 @@ export function Composer({ input, loading, onStop, attachments, readOnly, setInp
       {dictation.interim && <p className="speech-preview">{dictation.interim}</p>}
       {dictation.error && <p className="speech-status" role="alert">{t(dictation.error)}</p>}
       <div className="composer-bottom">
-        {attachments && <AttachmentMenu draft={attachments} disabled={loading || readOnly} />}
+        {(attachments || imageTool) && <AttachmentMenu draft={attachments} disabled={loading || readOnly}
+          onCreateImage={imageTool ? () => imageTool.toggle(true) : undefined} />}
         <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
         <button type="button" className="voice-button" aria-label={microphoneLabel} title={microphoneLabel}
           aria-pressed={recording} disabled={loading || readOnly || dictation.state === 'finishing'} onClick={dictation.toggle}>

@@ -109,7 +109,9 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
     /^\/conversations\/[a-f0-9-]+\/(?:generate|regenerate)$/u.test(origin.pathname) ||
     /^\/sharing\/[a-f0-9-]+\/[a-f0-9-]+\/generate$/u.test(origin.pathname));
   const summarizes = request.method === 'POST' && /^\/conversations\/[a-f0-9-]+\/summary$/u.test(path);
-  const timeout = streaming || summarizes || path === '/account/export' ? 70_000
+  const generatesImage = request.method === 'POST' && (path.endsWith('/generate-image') || ['/guest/image', '/temporary/image'].includes(path));
+  const imageFile = request.method === 'GET' && /^(?:\/generated-image\/|\/public-share\/image\/)/u.test(path);
+  const timeout = streaming || summarizes || generatesImage || path === '/account/export' ? 70_000
     : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
     const upstream = await fetch(origin, {
@@ -117,9 +119,10 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
     });
     const contentType = upstream.headers.get('Content-Type')?.split(';')[0];
     const validStream = streaming && upstream.status === 200 && contentType === GENERATION_CONTENT_TYPE;
-    if ((!validStream && contentType !== 'application/json') || (upstream.status >= 500 && !(path === '/auth/google' && upstream.status === 503))) return workspaceError(503, 'storage_unavailable');
+    const validImage = imageFile && upstream.status === 200 && contentType === 'image/jpeg';
+    if ((!validStream && !validImage && contentType !== 'application/json') || (upstream.status >= 500 && !generatesImage && !(path === '/auth/google' && upstream.status === 503))) return workspaceError(503, 'storage_unavailable');
     const outgoing = new Headers({
-      'Content-Type': (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
+      'Content-Type': validImage ? 'image/jpeg' : (validStream ? GENERATION_CONTENT_TYPE : 'application/json') + '; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
       'Cross-Origin-Resource-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',

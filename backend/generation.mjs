@@ -34,7 +34,7 @@ export async function stopConversation(owner, id, prompt, attemptId) {
   return { stopped: true };
 }
 
-function claim(db, owner, conversation, prompt, replace) {
+export function claim(db, owner, conversation, prompt, replace, image = false) {
   return transaction(db, () => {
     const started = Date.now();
     db.prepare(`UPDATE generations SET replacement = NULL, completed = 1
@@ -45,16 +45,21 @@ function claim(db, owner, conversation, prompt, replace) {
     const previous = db.prepare('SELECT reply, replaced, completed FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?')
       .get(owner, conversation, prompt);
     if (previous?.completed && (!replace || previous.replaced === replace)) {
-      const message = db.prepare('SELECT id, role, text, timestamp, finishReason, feedback FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
-        .get(owner, conversation, previous.reply);
-      if (message) return { message };
+      const existing = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, i.width, i.height, i.prompt AS promptId
+        FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
+        WHERE m.owner = ? AND m.conversation = ? AND m.id = ?`).get(owner, conversation, previous.reply);
+      if (existing) {
+        const { width, height, promptId, ...message } = existing;
+        if (Boolean(width) !== image) throw new WorkspaceError(409, 'prompt_not_current');
+        return { message: { ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) } };
+      }
     }
     if (db.prepare('SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0').get(owner, conversation)) {
       throw new WorkspaceError(409, 'generation_in_progress');
     }
 
     const messages = db.prepare(`
-      SELECT id, role, text, attachments FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence DESC LIMIT ?
+      SELECT id, role, text, attachments, imagePrompt FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence DESC LIMIT ?
     `).all(owner, conversation, CHAT_CONTEXT_MESSAGES + Number(Boolean(replace)));
     if (replace) {
       const lastReply = messages.shift();
@@ -62,7 +67,7 @@ function claim(db, owner, conversation, prompt, replace) {
         throw new WorkspaceError(409, 'prompt_not_current');
       }
     }
-    if (messages[0]?.id !== prompt || messages[0].role !== 'user') {
+    if (messages[0]?.id !== prompt || messages[0].role !== 'user' || Boolean(messages[0].imagePrompt) !== image) {
       throw new WorkspaceError(409, 'prompt_not_current');
     }
     if (!replace && count(db, 'SELECT count(*) total FROM messages WHERE owner = ? AND conversation = ?', owner, conversation) >= MAX_MESSAGES) {
@@ -87,7 +92,7 @@ function claim(db, owner, conversation, prompt, replace) {
   });
 }
 
-function release(db, owner, id, reply, replace) {
+export function release(db, owner, id, reply, replace) {
   if (replace) {
     db.prepare(`UPDATE generations SET replacement = NULL, completed = 1
       WHERE owner = ? AND conversation = ? AND replacement = ? AND completed = 0`).run(owner, id, reply);
@@ -97,7 +102,7 @@ function release(db, owner, id, reply, replace) {
   }
 }
 
-function commitReply(db, owner, id, reply, replace, text, finishReason) {
+export function commitReply(db, owner, id, reply, replace, text, finishReason) {
   const result = replace
     ? db.prepare(`UPDATE generations SET completed = 1, replaced = reply, reply = replacement, replacement = NULL
         WHERE owner = ? AND conversation = ? AND replacement = ? AND completed = 0`).run(owner, id, reply)
@@ -257,6 +262,7 @@ async function streamGeneration(db, response, {
     const input = {
       model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system }, ...context.map(({ role, text }) => ({ role, text }))],
+      ...(provider === 'Gemma' && tone === 'reasoning' && { reasoning: true }),
       ...(image && { image }),
     };
     let result;

@@ -23,6 +23,7 @@ const fields = [
 export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: boolean }) {
   const [rows, setRows] = useState<UsageRow[]>([]);
   const [models, setModels] = useState<ModelUsage[]>([]);
+  const [images, setImages] = useState<{ requests: number; limit: number }>();
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -30,7 +31,7 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
     if (mode !== 'ready') return;
     const controller = new AbortController();
     void fetchUsage(controller.signal).then((result) => {
-      if (!controller.signal.aborted) { setRows(result.usage); setModels(result.models); }
+      if (!controller.signal.aborted) { setRows(result.usage); setModels(result.models); setImages(result.imageUsage); }
     }, () => {
       if (!controller.signal.aborted) setFailed(true);
     });
@@ -56,6 +57,9 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
             </div>
           </div>
         ))}
+      {images && <div className="setting-row usage-row"><div className="setting-row-copy">
+        <strong>FLUX.1 Schnell</strong><small>{images.requests} of {images.limit} image requests today</small>
+      </div></div>}
       {models.length > 0 && <><h3 className="account-subtitle">Model usage this month</h3><ModelActivity rows={models} /></>}
       {admin && <ProviderLimits onSaved={() => setRefresh((value) => value + 1)} />}
     </>

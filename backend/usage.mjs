@@ -1,3 +1,4 @@
+import { FLUX_MODEL, FLUX_NAME, FLUX_NEURON_RESERVATION, GEMMA_NEURON_RESERVATION, WORKERS_NEURON_BUDGET } from '../src/flux-contract.ts';
 import { randomUUID } from 'node:crypto';
 import { adapters } from './provider-contract.ts';
 import { count, transaction, WorkspaceError } from './storage.mjs';
@@ -31,8 +32,8 @@ export function getUsage(db, subject, owner = null) {
     FROM provider_limits p
     LEFT JOIN account_provider_limits l ON l.provider = p.provider AND l.owner = ?
     LEFT JOIN usage u ON u.provider = p.provider AND u.subject = ? AND u.timestamp >= ?
-    GROUP BY p.provider ORDER BY p.provider
-  `).all(day, owner, subject, month);
+    WHERE p.provider <> ? GROUP BY p.provider ORDER BY p.provider
+  `).all(day, owner, subject, month, FLUX_NAME);
 }
 
 export function providerAdapter(db, subject, provider, personalAdapter) {
@@ -54,9 +55,26 @@ function recordDisabled(db, subject, provider) {
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
 }
 
-export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null, collaboration) {
+export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null, collaboration, options = {}) {
   const { iso, minute, day, month } = periods();
   return transaction(db, () => {
+    const estimatedNeurons = provider === FLUX_NAME ? FLUX_NEURON_RESERVATION : provider === 'Gemma' ? GEMMA_NEURON_RESERVATION : 0;
+    const workspace = options.guest ? 'guest' : 'personal';
+    if (options.id && db.prepare('SELECT 1 FROM usage WHERE id = ?').get(options.id)) {
+      throw new WorkspaceError(409, 'image_duplicate');
+    }
+    if (estimatedNeurons) {
+      const used = db.prepare('SELECT coalesce(sum(estimatedNeurons),0) AS total FROM usage WHERE timestamp >= ? AND estimatedNeurons > 0').get(day).total;
+      if (used + estimatedNeurons > WORKERS_NEURON_BUDGET) throw new WorkspaceError(429, 'workers_ai_allowance');
+    }
+    if (provider === FLUX_NAME) {
+      const settings = db.prepare('SELECT * FROM flux_settings WHERE id = 1').get();
+      if (!settings[workspace]) throw new WorkspaceError(403, 'image_disabled');
+      const today = (clause, ...params) => count(db,
+        `SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled' ${clause}`, provider, day, ...params);
+      if (today('') >= settings.sharedDaily || (options.guest && today("AND workspace = 'guest'") >= settings.guestDaily) ||
+          (!options.guest && today('AND subject = ?', subject) >= settings.daily)) throw new WorkspaceError(429, 'image_limit');
+    }
     const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
     const override = owner && db.prepare('SELECT daily, monthly FROM account_provider_limits WHERE owner = ? AND provider = ?')
       .get(owner, provider);
@@ -85,9 +103,10 @@ export function reserveUsage(db, subject, provider, globalDaily = providerDailyA
         ON CONFLICT (owner, conversation, actor) DO UPDATE SET requests = requests + 1`)
         .run(owner, conversation, actor);
     }
-    const reservation = randomUUID();
-    db.prepare("INSERT INTO usage(id, subject, provider, timestamp, status) VALUES (?, ?, ?, ?, 'reserved')")
-      .run(reservation, subject, provider, iso);
+    const reservation = options.id ?? randomUUID();
+    db.prepare(`INSERT INTO usage(id, subject, provider, timestamp, status, estimatedNeurons, workspace, model)
+      VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?)`).run(reservation, subject, provider, iso, estimatedNeurons, workspace,
+        provider === FLUX_NAME ? FLUX_MODEL : null);
     return reservation;
   });
 }
@@ -95,9 +114,11 @@ export function reserveUsage(db, subject, provider, globalDaily = providerDailyA
 export function finalizeUsage(db, reservation, status, usage) {
   const known = usage && [usage.inputTokens, usage.outputTokens].every((value) => Number.isSafeInteger(value) && value >= 0)
     && Number.isSafeInteger(usage.inputTokens + usage.outputTokens);
+  const gemmaEstimate = known ? Math.ceil((usage.inputTokens * 9091 + usage.outputTokens * 27273) / 1_000_000) : null;
   db.prepare(`UPDATE usage SET status = ?, tokens = CASE WHEN subject = 'deleted' THEN 0 ELSE ? END,
-    tokens_known = CASE WHEN subject = 'deleted' THEN 0 ELSE ? END WHERE id = ?`)
-    .run(status, known ? usage.inputTokens + usage.outputTokens : 0, known ? 1 : 0, reservation);
+    tokens_known = CASE WHEN subject = 'deleted' THEN 0 ELSE ? END,
+    estimatedNeurons = CASE WHEN provider = 'Gemma' AND ? IS NOT NULL THEN ? ELSE estimatedNeurons END WHERE id = ?`)
+    .run(status, known ? usage.inputTokens + usage.outputTokens : 0, known ? 1 : 0, gemmaEstimate, gemmaEstimate, reservation);
 }
 
 export function providerError(adapter, error) {

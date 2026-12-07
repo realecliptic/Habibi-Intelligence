@@ -1,3 +1,5 @@
+import { FLUX_IMAGE_LIMIT, fluxImageSize } from '../src/flux-contract.ts';
+import { checkImageStorage, imagePrompt } from './flux.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { FOLDER_COLORS, FOLDER_ICONS, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
 import { validateAttachedText, validatedAttachments } from './attachments.mjs';
@@ -41,22 +43,37 @@ export function importConversation(db, owner, source) {
     '8' + digest.slice(17, 20), digest.slice(20, 32)].join('-');
   const title = string(source.title, 100);
   const updatedAt = timestamp(source.updatedAt);
+  const images = [];
+  const promptIds = new Map();
   const messages = source.messages.map((message) => {
     if (!message || !['user', 'assistant'].includes(message.role)) invalid();
+    const messageId = randomUUID();
+    const isImagePrompt = message.role === 'user' && message.imagePrompt === true;
+    if (isImagePrompt && typeof message.id === 'string') promptIds.set(message.id, messageId);
     let attachments = [];
     let text;
     try {
       if (message.role === 'user') {
         attachments = validatedAttachments(message.attachments);
-        text = validateAttachedText(message.text, attachments);
+        if (isImagePrompt && attachments.length) invalid();
+        text = isImagePrompt ? imagePrompt(message.text) : validateAttachedText(message.text, attachments);
       } else text = string(message.text, 24_000);
     } catch (error) {
       if (error instanceof WorkspaceError) invalid();
       throw error;
     }
-    return [owner, id, randomUUID(), message.role, text, timestamp(message.timestamp),
+    if (message.generatedImage !== undefined) {
+      const { data } = message.generatedImage ?? {};
+      if (message.role !== 'assistant' || typeof data !== 'string' || data.length > 4 * Math.ceil(FLUX_IMAGE_LIMIT / 3)) invalid();
+      const bytes = Buffer.from(data, 'base64');
+      if (bytes.toString('base64') !== data) invalid();
+      const size = fluxImageSize(bytes);
+      if (!size) invalid();
+      images.push([owner, id, messageId, promptIds.get(message.generatedImage.promptId) ?? null, size.width, size.height, bytes]);
+    }
+    return [owner, id, messageId, message.role, text, timestamp(message.timestamp),
       message.role === 'assistant' && message.finishReason === 'length' ? 'length' : null,
-      message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null, JSON.stringify(attachments)];
+      message.role === 'assistant' && ['up', 'down'].includes(message.feedback) ? message.feedback : null, JSON.stringify(attachments), Number(isImagePrompt)];
   });
 
   return transaction(db, () => {
@@ -69,10 +86,15 @@ export function importConversation(db, owner, source) {
     db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt, pinned, archived) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(owner, id, title, source.provider, updatedAt, Number(pinned), Number(archived));
     const insert = db.prepare(`
-      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, feedback, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, feedback, attachments, imagePrompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const entry of messages) insert.run(...entry);
     checkAttachmentStorage(db, owner, id);
+    if (images.length) {
+      const save = db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      for (const image of images) save.run(...image);
+      checkImageStorage(db, owner, id);
+    }
     if (source.folder != null) {
       if (typeof source.folder !== 'object' || Array.isArray(source.folder)) invalid();
       const folder = importFolder(db, owner, source.folder);

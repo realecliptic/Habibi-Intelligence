@@ -11,6 +11,7 @@ export interface GenerateInput {
   messages: { role: SavedMessage['role'] | 'system'; text: string }[];
   signal: AbortSignal;
   maxOutputTokens: number;
+  reasoning?: boolean;
   image?: KnowledgeImage;
 }
 

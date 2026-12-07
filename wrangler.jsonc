@@ -6,6 +6,7 @@
   "workers_dev": false,
   "keep_vars": true,
   "ai": { "binding": "AI" },
+  "vars": { "HI_WORKERS_FREE_VERIFIED": "true" },
   "ratelimits": [
     { "name": "HI_LOGIN_RATE", "namespace_id": "1578136", "simple": { "limit": 10, "period": 60 } }
   ],

@@ -1,3 +1,5 @@
+import { FLUX_NAME } from '../src/flux-contract.ts';
+import { fluxAdapter, generateImage, imageAnalytics, imagePrompt, imageSettings, sendGeneratedImage, updateImageSettings } from './flux.mjs';
 import { createServer } from 'node:http';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -8,7 +10,7 @@ import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
   ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
-  KEY_PROVIDERS, MEMORY_PATH, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
+  KEY_PROVIDERS, MEMORY_PATH, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, RESPONSE_MODES, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
   TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
 import { messageBodyLimit } from '../src/attachment-contract.ts';
@@ -26,7 +28,7 @@ import { configuredLessonSchedule } from './lesson-schedule.mjs';
 import { changeMemory, memoryState } from './account-memory.mjs';
 import { deleteChatSummary, generateChatSummary, getChatSummary } from './chat-summaries.mjs';
 import {
-  accessToShare, changeShare, changeSharedMessage, linkConversation, removeCollaborator, sharedConversation,
+  accessToShare, changeShare, changeSharedMessage, linkTarget, removeCollaborator, sharedConversation,
   sharedWithMe, sharingState,
 } from './conversation-sharing.mjs';
 import {
@@ -90,7 +92,10 @@ async function readJson(request, limit = BODY_LIMIT) {
 function message(value) {
   const body = object(value);
   const attachments = validatedAttachments(body.attachments);
-  return { id: identifier(body.id), text: validateAttachedText(body.text, attachments), attachments };
+  const image = body.imagePrompt === true;
+  if (image && attachments.length) fail(400, 'image_edit_unsupported');
+  return { id: identifier(body.id), text: image ? imagePrompt(body.text) : validateAttachedText(body.text, attachments),
+    attachments, imagePrompt: image };
 }
 
 function temporaryContext(value) {
@@ -117,7 +122,7 @@ function preferences(value) {
       !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(setting)
     ))) result.customInstructions = setting?.trim() || null;
     else if ((key === 'reduceMotion' || key === 'highContrast') && typeof setting === 'boolean') result[key] = setting;
-    else if (key === 'responseMode' && ['standard', 'playful'].includes(setting)) result.responseMode = setting;
+    else if (key === 'responseMode' && RESPONSE_MODES.includes(setting)) result.responseMode = setting;
     else if (key === 'provider') result.provider = provider(setting);
     else fail(400, 'invalid_preference');
   }
@@ -146,7 +151,7 @@ function providerState(db, owner) {
     pausedProviders: configured.filter((provider) => paused.has(provider)) };
 }
 
-async function route(db, { method, path, owner, admin, subject, body }) {
+async function route(db, { method, path, owner, admin, subject, body, flux }) {
   if (path === '/' && method === 'GET') {
     const account = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
     return {
@@ -160,6 +165,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       summariesSupported: true,
       sharingSupported: true,
       uploadsSupported: true,
+      imageGeneration: Boolean(flux) && imageSettings(db, true).personal,
       personalIntegrations: true,
       conversationSearch: true,
       regenerateReply: true,
@@ -250,7 +256,8 @@ async function route(db, { method, path, owner, admin, subject, body }) {
   }
   if (path.startsWith('/admin/')) {
     if (!admin) fail(403, 'admin_required');
-    if (path === '/admin/overview' && method === 'GET') return adminOverview(db);
+    if (path === '/admin/overview' && method === 'GET') return { ...await adminOverview(db), images: imageAnalytics(db, Boolean(flux)) };
+    if (path === '/admin/images' && method === 'PUT') return updateImageSettings(db, body, Boolean(flux));
     if (path === PROVIDER_CHECK_PATH && method === 'POST') return checkProvider(db, { provider: provider(body.provider), owner, subject });
     if (path === '/admin/providers/model' && method === 'PUT') {
       return selectProviderModel(db, provider(body.provider), text(body.model, 200));
@@ -263,7 +270,7 @@ async function route(db, { method, path, owner, admin, subject, body }) {
       return providerState(db, owner);
     }
     if (path === '/admin/limits' && method === 'GET') {
-      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits ORDER BY provider').all() };
+      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits WHERE provider <> ? ORDER BY provider').all(FLUX_NAME) };
     }
     if (path === '/admin/limits' && method === 'PUT') {
       const selected = provider(body.provider);
@@ -285,7 +292,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  knowledge = createHabibiKnowledge(), lessonSchedule = () => null }) {
+  knowledge = createHabibiKnowledge(), flux, lessonSchedule = () => null }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -303,19 +310,33 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const path = new URL(request.url, 'http://127.0.0.1').pathname;
       const token = request.headers['x-hi-session'];
       const subjectFor = (owner) => createHmac('sha256', usageKey).update(owner).digest('hex');
-      if (path === '/public-share' && method === 'GET') {
+      if ((path === '/public-share' || path.startsWith('/public-share/image/')) && method === 'GET') {
         const link = request.headers['x-hi-share'];
         const source = request.headers['x-hi-auth-source'];
         if (typeof link !== 'string' || !/^[a-f0-9]{64}$/u.test(link) ||
             typeof source !== 'string' || source.length > 128) fail(404, 'conversation_not_found');
-        enforceRequestLimit(db, 'link:' + subjectFor(source), 30);
+        enforceRequestLimit(db, (path === '/public-share' ? 'link:' : 'link-image:') + subjectFor(source), 30);
         let viewer;
         if (token) {
           try { viewer = readSession(db, token); } catch (error) {
             if (!(error instanceof WorkspaceError) || error.status !== 401) throw error;
           }
         }
-        send(response, 200, linkConversation(db, link, viewer, request.headers['x-hi-revision']));
+        const target = linkTarget(db, link, viewer);
+        if (path !== '/public-share') sendGeneratedImage(db, response, target.owner, target.conversation, identifier(path.slice('/public-share/image/'.length)));
+        else send(response, 200, sharedConversation(db, target.owner, target.conversation, null, 'viewer', request.headers['x-hi-revision']));
+        return;
+      }
+      if (path === '/guest/image') {
+        const source = request.headers['x-hi-auth-source'];
+        if (typeof source !== 'string' || !/^[a-f0-9:.]{1,45}$/iu.test(source)) fail(403, 'invalid_auth_source');
+        if (method === 'GET') send(response, 200, { enabled: Boolean(flux) && imageSettings(db, true).guest });
+        else if (method === 'POST') {
+          const subject = subjectFor('guest-image:' + source);
+          enforceRequestLimit(db, subject, 5);
+          const { prompt, attemptId } = await readJson(request, 14_000);
+          send(response, 200, await generateImage(db, { adapter: flux, subject, prompt, attemptId: identifier(attemptId), guest: true }));
+        } else fail(405, 'method_not_allowed');
         return;
       }
       if (method === 'POST' && ['/auth/challenge', '/auth/google'].includes(path)) {
@@ -368,6 +389,25 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, generationStatus(db, owner, identifier(replyStatus[1]), identifier(replyStatus[2])));
         return;
       }
+      const imageFile = /^\/generated-image\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(path);
+      if (imageFile && method === 'GET') {
+        const imageOwner = identifier(imageFile[1]);
+        const conversation = identifier(imageFile[2]);
+        if (imageOwner !== owner) accessToShare(db, identity, imageOwner, conversation);
+        sendGeneratedImage(db, response, imageOwner, conversation, identifier(imageFile[3]));
+        return;
+      }
+      if (path === '/temporary/image' && method === 'POST') {
+        send(response, 200, await generateImage(db, { adapter: flux, owner, subject, prompt: body.prompt,
+          attemptId: identifier(body.attemptId), verify: () => readSession(db, token) }));
+        return;
+      }
+      const imageAction = /^\/conversations\/([^/]+)\/generate-image$/u.exec(path);
+      if (imageAction && method === 'POST') {
+        send(response, 200, await generateImage(db, { adapter: flux, owner, subject, conversation: identifier(imageAction[1]),
+          promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify: () => readSession(db, token) }));
+        return;
+      }
       if (path === '/sharing/incoming' && method === 'GET') {
         const owned = db.prepare('SELECT conversation FROM conversation_shares WHERE owner = ?').all(owner).map((row) => row.conversation);
         send(response, 200, { conversations: sharedWithMe(db, identity.email), owned });
@@ -381,14 +421,15 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, state);
         return;
       }
-      const sharedPath = /^\/sharing\/([^/]+)\/([^/]+)(?:\/(leave|messages|generate)(?:\/([^/]+))?)?$/u.exec(path);
+      const sharedPath = /^\/sharing\/([^/]+)\/([^/]+)(?:\/(leave|messages|generate|generate-image)(?:\/([^/]+))?)?$/u.exec(path);
       if (sharedPath) {
         const [, account, conversation, operation, target] = sharedPath;
         const sharedOwner = identifier(account);
         const id = identifier(conversation);
         if (!operation && method === 'GET') {
           const { role } = accessToShare(db, identity, sharedOwner, id);
-          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role, request.headers['x-hi-revision']));
+          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role, request.headers['x-hi-revision'],
+            Boolean(flux) && imageSettings(db, true).personal));
         } else if (operation === 'leave' && !target && method === 'DELETE') {
           const { role } = accessToShare(db, identity, sharedOwner, id);
           if (role === 'owner') fail(403, 'share_owner_cannot_leave');
@@ -396,13 +437,19 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           send(response, 200, { removed: true });
         } else if (operation === 'messages' && method === 'POST' && !target) {
           accessToShare(db, identity, sharedOwner, id, true);
-          const attachments = validatedAttachments(body.attachments);
-          appendMessage(db, sharedOwner, id, { id: identifier(body.id), text: validateAttachedText(body.text, attachments), attachments, actor: owner });
+          appendMessage(db, sharedOwner, id, { ...message(body), actor: owner });
           const { role } = accessToShare(db, identity, sharedOwner, id);
-          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role));
+          send(response, 200, sharedConversation(db, sharedOwner, id, identity, role, undefined,
+            Boolean(flux) && imageSettings(db, true).personal));
         } else if (operation === 'messages' && target && ['PATCH', 'DELETE'].includes(method)) {
           accessToShare(db, identity, sharedOwner, id, true);
           send(response, 200, changeSharedMessage(db, sharedOwner, id, owner, identifier(target), method, body?.text));
+        } else if (operation === 'generate-image' && !target && method === 'POST') {
+          const { role } = accessToShare(db, identity, sharedOwner, id, true);
+          const verify = () => accessToShare(db, readSession(db, token), sharedOwner, id, true);
+          send(response, 200, await generateImage(db, { adapter: flux, owner: sharedOwner, subject: subjectFor(sharedOwner),
+            conversation: id, promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify,
+            ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }) }));
         } else if (operation === 'generate' && !target && method === 'POST') {
           const { role } = accessToShare(db, identity, sharedOwner, id, true);
           const chat = db.prepare('SELECT provider FROM conversations WHERE owner = ? AND id = ?').get(sharedOwner, id);
@@ -495,7 +542,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       if (path === TEMPORARY_GENERATION_PATH && method === 'POST') {
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
-          tone: body.tone === 'playful' ? 'playful' : 'standard', messages: temporaryContext(body.messages),
+          tone: RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard', messages: temporaryContext(body.messages),
           image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
           attemptId: identifier(body.attemptId), adapterFor, knowledge });
         return;
@@ -509,14 +556,14 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           send(response, 200, await stopConversation(owner, id, prompt, attemptId));
           return;
         }
-        const tone = body.tone === 'playful' ? 'playful' : 'standard';
+        const tone = RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
         await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge,
           keepOnDisconnect: true, verify: () => readSession(db, token) });
         return;
       }
-      const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body });
+      const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body, flux });
       if (path === '/') {
         const { owner: accountId, email, displayName, picture, createdAt, lastSignIn } = identity;
         const profile = { email, displayName, picture, createdAt, lastSignIn };
@@ -560,6 +607,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const server = createWorkspaceServer({
     db, key: process.env.HI_BACKEND_KEY, usageKey: process.env.HI_USAGE_KEY, clientId: process.env.GOOGLE_CLIENT_ID, verifyGoogle,
     knowledge: configuredHabibiKnowledge(process.env),
+    flux: process.env.HI_WORKERS_FREE_VERIFIED === 'true' && process.env.HI_FLUX_ENABLED === 'true'
+      ? fluxAdapter(process.env.HI_BACKEND_KEY) : undefined,
     lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {

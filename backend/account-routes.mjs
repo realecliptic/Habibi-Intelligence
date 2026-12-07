@@ -1,3 +1,4 @@
+import { personalImageUsage } from './flux.mjs';
 import { pipeline } from 'node:stream/promises';
 import { SAVE_PROVIDERS } from '../src/workspace-contract.ts';
 import { approveAccount, deleteGoogleAccount, manageMember, normalizeEmail, readSession, revokeToken } from './google-auth.mjs';
@@ -57,7 +58,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
     return { deleted: true };
   }
   if (path === '/conversations/import' && method === 'POST') return importConversation(db, owner, body.conversation);
-  if (path === '/usage' && method === 'GET') return { usage: getUsage(db, subject, owner), models: modelUsage(db, subject) };
+  if (path === '/usage' && method === 'GET') return { usage: getUsage(db, subject, owner), models: modelUsage(db, subject), imageUsage: personalImageUsage(db, subject) };
   if (!path.startsWith('/admin/')) return;
   if (role !== 'admin') fail(403, 'admin_required');
 
@@ -138,6 +139,10 @@ export async function exportAccount(db, response, { identity, subject, token }) 
       } catch (error) {
         if (error instanceof WorkspaceError && error.message === 'conversation_not_found') continue;
         throw error;
+      }
+      const bytes = db.prepare('SELECT bytes FROM generated_images WHERE owner = ? AND conversation = ? AND message = ?');
+      for (const message of chat.messages) {
+        if (message.generatedImage) message.generatedImage.data = Buffer.from(bytes.get(owner, id, message.id).bytes).toString('base64');
       }
       const { summary } = getChatSummary(db, { ...chat, owner });
       yield separator + JSON.stringify({ ...chat, folder: foldersById.get(chat.folderId), ...(summary && { summary }) });

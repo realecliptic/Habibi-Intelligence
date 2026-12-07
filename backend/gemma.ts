@@ -38,6 +38,7 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
     const body = JSON.stringify({
       messages: input.messages.map(({ role, text }) => ({ role, content: text })),
       max_tokens: input.maxOutputTokens,
+      ...(input.reasoning === true && { reasoning: true }),
       ...(input.image && { image: input.image }),
       stream,
     });

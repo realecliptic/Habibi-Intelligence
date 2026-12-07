@@ -1,3 +1,4 @@
+import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
 
 export const API_PATH = '/api/workspace';
@@ -17,6 +18,8 @@ export const CUSTOM_INSTRUCTIONS_LIMIT = 1500;
 export const MEMORY_NOTE_LIMIT = 200;
 export const MEMORY_CAPACITY = 8;
 export const MEMORY_PATH = '/memory';
+export const RESPONSE_MODES = ['standard', 'playful', 'reasoning'] as const;
+export type ResponseMode = (typeof RESPONSE_MODES)[number];
 
 export type MemoryNote = { id: string; text: string; createdAt: string };
 export type MemoryState = { enabled: boolean; notes: MemoryNote[] };
@@ -27,7 +30,7 @@ export type SharedAuthor = { name: string; picture: string | null; role: 'owner'
 export type SharedTarget = { owner: string; id: string };
 export type IncomingShare = SharedTarget & { title: string; provider: SaveProvider; role: 'editor' | 'viewer' };
 export type SharedConversationState = {
-  id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string; uploadsSupported?: true;
+  id: string; title: string; provider: SaveProvider; role: ShareRole; generating: boolean; keyAllowed: boolean; revision: string; uploadsSupported?: true; imageGeneration?: boolean;
   messages: (SavedMessage & { author?: SharedAuthor; mine?: boolean })[];
 };
 export type SharingState = {
@@ -107,6 +110,8 @@ export interface SavedMessage {
   finishReason?: 'length' | null;
   feedback?: ReplyFeedback | null;
   attachments?: ChatAttachment[];
+  imagePrompt?: boolean;
+  generatedImage?: GeneratedImage;
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -114,12 +119,13 @@ export interface SavedConversation extends ConversationSummary {
 }
 
 export interface Preferences extends AppearancePreferences {
-  responseMode: 'standard' | 'playful';
+  responseMode: ResponseMode;
   provider: SaveProvider;
   customInstructions: string;
 }
 
 export interface WorkspaceProviderState {
+  imageGeneration?: boolean;
   availableProviders?: SaveProvider[];
   pausedProviders?: SaveProvider[];
 }
@@ -173,6 +179,7 @@ export interface AdminOverview {
   accounts: { registered: number; approved: number; suspended: number };
   providers: AdminProviderSummary[];
   activity?: AdminActivityRow[];
+  images?: ImageAnalytics;
 }
 
 export interface AdminActivityTotals {

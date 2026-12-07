@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { ensureConversationIdle, transaction, WorkspaceError } from './storage.mjs';
 import { normalizeEmail } from './google-auth.mjs';
+import { imagePrompt } from './flux.mjs';
 import { validateAttachedText } from './attachments.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
@@ -113,31 +114,33 @@ export function removeCollaborator(db, owner, id, email) {
   db.prepare('DELETE FROM conversation_collaborators WHERE owner = ? AND conversation = ? AND email = ?').run(owner, id, email);
 }
 
-export function sharedConversation(db, owner, id, identity, role, previousRevision) {
+export function sharedConversation(db, owner, id, identity, role, previousRevision, imagesEnabled) {
   const { updatedAt, ...chat } = db.prepare('SELECT id, title, provider, updatedAt FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
   const generating = Boolean(db.prepare(`SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0 AND started >= ?`)
     .get(owner, id, Date.now() - GENERATION_LEASE_AGE));
   const keyAllowed = role !== 'viewer' && (role === 'owner' || chat.provider === 'Gemma' || shared(db, owner, id)?.allowKey === 1);
   const tail = db.prepare('SELECT count(*) AS count, max(sequence) AS last FROM messages WHERE owner = ? AND conversation = ?').get(owner, id);
-  const revision = hash(JSON.stringify([chat.title, updatedAt, role, generating, keyAllowed, tail.count, tail.last]));
+  const revision = hash(JSON.stringify([chat.title, updatedAt, role, generating, keyAllowed, imagesEnabled, tail.count, tail.last]));
   if (revision === previousRevision) return { unchanged: true };
-  const messages = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.attachments, m.authorRole,
+  const messages = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.attachments, m.authorRole, m.imagePrompt, i.width, i.height, i.prompt AS promptId,
       CASE WHEN m.authorRole = 'owner' THEN ? ELSE m.author END AS sender,
       CASE WHEN g.display_name = g.email THEN NULL ELSE g.display_name END AS name, g.picture
-    FROM messages m LEFT JOIN google_accounts g ON g.owner = CASE WHEN m.authorRole = 'owner' THEN ? ELSE m.author END
+    FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
+    LEFT JOIN google_accounts g ON g.owner = CASE WHEN m.authorRole = 'owner' THEN ? ELSE m.author END
     WHERE m.owner = ? AND m.conversation = ? ORDER BY m.sequence`).all(owner, owner, owner, id)
-    .map(({ sender, name, picture, authorRole, attachments, ...message }) => ({
+    .map(({ sender, name, picture, authorRole, attachments, imagePrompt, width, height, promptId, ...message }) => ({
       ...message,
       attachments: JSON.parse(attachments),
+      ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }),
       ...(message.role === 'user' && {
         author: { name: name ?? (authorRole === 'owner' ? 'Conversation owner' : 'Former collaborator'), picture, role: authorRole },
         mine: Boolean(identity && sender === identity.owner),
       }),
     }));
-  return { ...chat, role, messages, generating, keyAllowed, revision, uploadsSupported: true };
+  return { ...chat, role, messages, generating, keyAllowed, revision, uploadsSupported: true, ...(imagesEnabled !== undefined && { imageGeneration: imagesEnabled }) };
 }
 
-export function linkConversation(db, token, identity, revision) {
+export function linkTarget(db, token, identity) {
   const settings = db.prepare('SELECT * FROM conversation_shares WHERE linkHash = ?').get(hash(token));
   if (!settings || settings.mode === 'off') fail(404, 'conversation_not_found');
   checkOwnerAccess(db, settings.owner);
@@ -145,19 +148,19 @@ export function linkConversation(db, token, identity, revision) {
     if (!identity) fail(401, 'sign_in_required');
     accessToShare(db, identity, settings.owner, settings.conversation);
   }
-  return sharedConversation(db, settings.owner, settings.conversation, null, 'viewer', revision);
+  return settings;
 }
 
 export function changeSharedMessage(db, owner, id, actor, messageId, method, text) {
   return transaction(db, () => {
     ensureConversationIdle(db, owner, id);
-    const entry = db.prepare("SELECT attachments FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user' AND (author = ? OR ? = owner)")
+    const entry = db.prepare("SELECT attachments, imagePrompt FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user' AND (author = ? OR ? = owner)")
       .get(owner, id, messageId, actor, actor);
     if (!entry) fail(404, 'message_not_found');
     db.prepare('DELETE FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?').run(owner, id, messageId);
     if (method === 'DELETE') db.prepare('DELETE FROM messages WHERE owner = ? AND conversation = ? AND id = ?').run(owner, id, messageId);
     else db.prepare('UPDATE messages SET text = ? WHERE owner = ? AND conversation = ? AND id = ?')
-      .run(validateAttachedText(text, JSON.parse(entry.attachments)), owner, id, messageId);
+      .run(entry.imagePrompt ? imagePrompt(text) : validateAttachedText(text, JSON.parse(entry.attachments)), owner, id, messageId);
     const { updatedAt } = db.prepare('SELECT updatedAt FROM conversations WHERE owner = ? AND id = ?').get(owner, id);
     db.prepare('UPDATE conversations SET updatedAt = ? WHERE owner = ? AND id = ?')
       .run(new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString(), owner, id);

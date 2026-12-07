@@ -1,3 +1,4 @@
+import { checkImageStorage, imagePrompt } from './flux.mjs';
 import { validateAttachedText } from './attachments.mjs';
 import {
   checkAttachmentStorage, ensureConversationCapacity, ensureConversationIdle, getConversation, transaction, WorkspaceError,
@@ -65,10 +66,10 @@ export function editConversationMessage(db, owner, id, messageId, text, expected
     const tail = db.prepare('SELECT id FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence DESC LIMIT 1').get(owner, id);
     if (chat.updatedAt !== expectedUpdatedAt || tail?.id !== expectedTail) fail(409, 'conversation_changed');
     ensureConversationIdle(db, owner, id);
-    const original = db.prepare("SELECT sequence, text, attachments FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user'")
+    const original = db.prepare("SELECT sequence, text, attachments, imagePrompt FROM messages WHERE owner = ? AND conversation = ? AND id = ? AND role = 'user'")
       .get(owner, id, messageId);
     if (!original) fail(404, 'message_not_found');
-    text = validateAttachedText(text, JSON.parse(original.attachments));
+    text = original.imagePrompt ? imagePrompt(text) : validateAttachedText(text, JSON.parse(original.attachments));
     if (original.text === text) return getConversation(db, owner, id);
 
     db.prepare('DELETE FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?').run(owner, id, messageId);
@@ -93,11 +94,17 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
     db.prepare('INSERT INTO conversations(owner, id, title, provider, updatedAt) VALUES (?, ?, ?, ?, ?)')
       .run(owner, branchId, source.title.slice(0, 91) + ' (branch)', source.provider, new Date().toISOString());
     db.prepare(`
-      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, attachments, author, authorRole)
-      SELECT owner, ?, id, role, text, timestamp, finishReason, attachments, author, authorRole FROM messages
+      INSERT INTO messages(owner, conversation, id, role, text, timestamp, finishReason, attachments, author, authorRole, imagePrompt)
+      SELECT owner, ?, id, role, text, timestamp, finishReason, attachments, author, authorRole, imagePrompt FROM messages
       WHERE owner = ? AND conversation = ? AND sequence <= ? ORDER BY sequence
     `).run(branchId, owner, sourceId, through.sequence);
     checkAttachmentStorage(db, owner, branchId);
+    db.prepare(`INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes)
+      SELECT i.owner, ?, i.message, i.prompt, i.width, i.height, i.bytes FROM generated_images i
+      JOIN messages m ON m.owner = i.owner AND m.conversation = i.conversation AND m.id = i.message
+      WHERE i.owner = ? AND i.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
+    checkImageStorage(db, owner, branchId);
+
     db.prepare(`
       INSERT INTO chat_folder_membership(owner, conversation, folder)
       SELECT owner, ?, folder FROM chat_folder_membership WHERE owner = ? AND conversation = ?

@@ -30,8 +30,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 13) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 14) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -44,9 +44,10 @@ export function openWorkspace(filename) {
       if (version < 10) db.exec(readFileSync(new URL('./schema-v10.sql', import.meta.url), 'utf8'));
       if (version < 11) db.exec(readFileSync(new URL('./schema-v11.sql', import.meta.url), 'utf8'));
       if (version < 12) db.exec(readFileSync(new URL('./schema-v12.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v13.sql', import.meta.url), 'utf8'));
+      if (version < 13) db.exec(readFileSync(new URL('./schema-v13.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v14.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 13');
+      db.exec('PRAGMA user_version = 14');
     });
     db.exec('PRAGMA foreign_keys = ON');
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
@@ -115,8 +116,13 @@ export function getConversation(db, owner, id) {
   const chat = db.prepare(`${conversationSummary} WHERE c.owner = ? AND c.id = ?`).get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
   const messages = db.prepare(`
-    SELECT id, role, text, timestamp, finishReason, feedback, attachments FROM messages WHERE owner = ? AND conversation = ? ORDER BY sequence
-  `).all(owner, id).map(({ attachments, ...entry }) => attachments === '[]' ? entry : { ...entry, attachments: JSON.parse(attachments) });
+    SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, m.attachments, m.imagePrompt, i.width, i.height, i.prompt AS promptId
+    FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
+    WHERE m.owner = ? AND m.conversation = ? ORDER BY m.sequence
+  `).all(owner, id).map(({ attachments, imagePrompt, width, height, promptId, ...entry }) => ({
+    ...entry, ...(attachments !== '[]' && { attachments: JSON.parse(attachments) }),
+    ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }),
+  }));
   return { ...chat, messages };
 }
 
@@ -142,12 +148,12 @@ export function checkAttachmentStorage(db, owner, conversation, extra = 0) {
   }
 }
 
-function insertMessage(db, owner, conversation, { id, text, attachments = [], actor = null }, now) {
+function insertMessage(db, owner, conversation, { id, text, attachments = [], actor = null, imagePrompt = false }, now) {
   const files = JSON.stringify(attachments);
-  const existing = db.prepare('SELECT text, role, author, attachments FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
+  const existing = db.prepare('SELECT text, role, author, attachments, imagePrompt FROM messages WHERE owner = ? AND conversation = ? AND id = ?')
     .get(owner, conversation, id);
   if (existing) {
-    if (existing.text !== text || existing.role !== 'user' || existing.author !== actor || existing.attachments !== files) {
+    if (existing.text !== text || existing.role !== 'user' || existing.author !== actor || existing.attachments !== files || existing.imagePrompt !== Number(imagePrompt)) {
       throw new WorkspaceError(409, 'message_conflict');
     }
     return;
@@ -157,9 +163,9 @@ function insertMessage(db, owner, conversation, { id, text, attachments = [], ac
     throw new WorkspaceError(409, 'message_limit');
   }
   if (attachments.length) checkAttachmentStorage(db, owner, conversation, Buffer.byteLength(files) - 2);
-  db.prepare(`INSERT INTO messages(owner, conversation, id, role, text, timestamp, author, authorRole, attachments)
-    VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?)`)
-    .run(owner, conversation, id, text, now, actor, actor && actor !== owner ? 'editor' : 'owner', files);
+  db.prepare(`INSERT INTO messages(owner, conversation, id, role, text, timestamp, author, authorRole, attachments, imagePrompt)
+    VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?, ?)`)
+    .run(owner, conversation, id, text, now, actor, actor && actor !== owner ? 'editor' : 'owner', files, Number(imagePrompt));
   db.prepare('UPDATE conversations SET updatedAt = ? WHERE owner = ? AND id = ?').run(now, owner, conversation);
 }
 

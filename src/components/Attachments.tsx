@@ -1,4 +1,4 @@
-import { Camera, FileText, ImagePlus, Paperclip, Plus, X } from 'lucide-react';
+import { Camera, FileText, ImagePlus, Sparkles, Paperclip, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ATTACHMENT_TEXT_BUDGET, DOCUMENT_ACCEPT, IMAGE_ACCEPT, MAX_ATTACHMENTS, attachmentTextCost, type ChatAttachment,
@@ -79,16 +79,18 @@ export function useAttachmentDraft(input: string, scope: string) {
 
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>;
 
-export function AttachmentMenu({ draft, disabled }: { draft: AttachmentDraft; disabled: boolean }) {
+export function AttachmentMenu({ draft, disabled, onCreateImage }: {
+  draft?: AttachmentDraft; disabled: boolean; onCreateImage?: () => void;
+}) {
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
-  const blocked = disabled || draft.loading;
+  const blocked = disabled || draft?.loading;
   function change(event: ChangeEvent<HTMLInputElement>, kind: 'image' | 'document') {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
     if (!blocked && files.length) {
       close();
-      void draft.add(files, kind);
+      void draft?.add(files, kind);
     }
   }
   return <div className="attachment-control" ref={root} onBlur={onBlur}>
@@ -97,7 +99,9 @@ export function AttachmentMenu({ draft, disabled }: { draft: AttachmentDraft; di
       <Plus size={16} aria-hidden="true" /><span>{t('Attach')}</span>
     </button>
     {open && <div id={panelId} className="attachment-options">
-      <label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
+      {onCreateImage && <button type="button" className="attachment-option" disabled={blocked}
+        onClick={() => { close(); onCreateImage(); }}><Sparkles size={16} aria-hidden="true" />{t('Create image')}</button>}
+      {draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
         <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
       </label>
       <label className="attachment-option"><ImagePlus size={16} aria-hidden="true" />{t('Choose images')}
@@ -105,7 +109,7 @@ export function AttachmentMenu({ draft, disabled }: { draft: AttachmentDraft; di
       </label>
       <label className="attachment-option"><FileText size={16} aria-hidden="true" />{t('Choose files')}
         <input type="file" multiple accept={DOCUMENT_ACCEPT} disabled={blocked} onChange={(event) => change(event, 'document')} />
-      </label>
+      </label></>}
     </div>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
 import {
@@ -21,8 +22,8 @@ import { useAttachmentDraft } from './components/Attachments';
 import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
-import { getDraft, setDraft, useWorkspace, workspaceRequest } from './useWorkspace';
-import { type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SharedTarget } from './workspace-contract';
+import { getDraft, setDraft, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
+import { type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, WorkspaceLanguage } from './workspace-language';
 
@@ -56,6 +57,10 @@ export default function App() {
   const [searchHit, setSearchHit] = useState<ConversationSearchHit>();
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [guestMessages, setGuestMessages] = useState<Message[]>([]);
+  const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
+  const [guestImageEnabled, setGuestImageEnabled] = useState(false);
+  const [guestGenerating, setGuestGenerating] = useState(false);
+  const guestImageBusy = useRef(false);
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
   const [incomingShares, setIncomingShares] = useState<IncomingShare[]>([]);
@@ -65,6 +70,16 @@ export default function App() {
   const shareTrigger = useRef<HTMLElement | null>(null);
   const workspace = useWorkspace(setNotice, guest);
   const { temporary } = workspace;
+  const imageEnabled = workspace.mode === 'guest' ? guestImageEnabled : workspace.account?.imageGeneration === true;
+  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && imageIntent(input) === 'generate'));
+  useEffect(() => {
+    if (workspace.mode !== 'guest') return;
+    const controller = new AbortController();
+    void fetch('/api/guest-image', { cache: 'no-store', signal: controller.signal }).then(async (response) => {
+      if (response.ok) setGuestImageEnabled((await response.json()).enabled === true);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [workspace.mode]);
   const owner = workspace.account?.profile.id;
   useEffect(() => {
     if (owner) setInput(getDraft(owner));
@@ -189,7 +204,8 @@ export default function App() {
   }
 
   function clearChat() {
-    if (workspace.busy) return;
+    if (workspace.busy || guestImageBusy.current) return;
+    setImageMode('auto');
     attachments.clear();
     workspace.resetActive();
     setActiveShare(undefined);
@@ -205,7 +221,8 @@ export default function App() {
   }
 
   function startTemporary() {
-    if (workspace.busy) return;
+    if (workspace.busy || guestImageBusy.current) return;
+    setImageMode('auto');
     attachments.clear();
     workspace.resetActive(true);
     setActiveShare(undefined);
@@ -228,21 +245,71 @@ export default function App() {
     return true;
   }
 
+  async function guestImage(prompt: string) {
+    if (guestImageBusy.current) return;
+    guestImageBusy.current = true;
+    setGuestGenerating(true);
+    try {
+      const response = await fetch('/api/guest-image', {
+        method: 'POST', headers: { 'X-HI-CSRF': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, attemptId: crypto.randomUUID() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new WorkspaceRequestError(data.error);
+      const reply: SavedMessage = data;
+      setGuestMessages((current) => [...current, reply]);
+    } catch (error) {
+      setNotice(error instanceof WorkspaceRequestError ? error.message : 'Image generation is temporarily unavailable.');
+    } finally {
+      guestImageBusy.current = false;
+      setGuestGenerating(false);
+    }
+  }
+
+  async function sendImage(text: string, fromDraft: boolean) {
+    if (workspace.busy || guestImageBusy.current) return;
+    if (!imageEnabled || !validFluxPrompt(text) || (fromDraft && attachments.files.length)) {
+      setNotice(new WorkspaceRequestError(!imageEnabled ? 'image_disabled' :
+        fromDraft && attachments.files.length ? 'image_edit_unsupported' : 'image_prompt_invalid').message);
+      return;
+    }
+    const saved = () => {
+      if (fromDraft) { updateDraft(''); attachments.clear(); setImageMode('auto'); }
+    };
+    if (workspace.mode === 'guest') {
+      setGuestMessages((current) => [...current, { id: crypto.randomUUID(), role: 'user', text, imagePrompt: true }]);
+      saved();
+      await guestImage(text);
+    } else if (workspace.mode === 'ready') {
+      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, saved, [], true);
+    }
+  }
+
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (workspace.busy) return;
+    if (workspace.busy || guestImageBusy.current || attachments.loading) return;
     const text = input.trim();
-    if (attachments.loading || text.length > attachments.remaining || (!text && !attachments.files.length)) return;
+    if (imageIntent(text) === 'edit') {
+      setNotice(new WorkspaceRequestError('image_edit_unsupported').message);
+      return;
+    }
+    if (imageSelected || (imageMode === 'auto' && imageIntent(text) === 'generate')) {
+      await sendImage(text, true);
+      return;
+    }
+    if (text.length > attachments.remaining || (!text && !attachments.files.length)) return;
     if (workspace.mode !== 'guest') {
       if (workspace.mode !== 'ready') {
         setNotice(workspace.mode === 'expired' ? 'Sign in again to save this draft.' : 'Saved conversations are unavailable. Your draft is still here.');
         return;
       }
-      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, () => { updateDraft(''); attachments.clear(); }, attachments.files);
+      await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode,
+        () => { updateDraft(''); attachments.clear(); setImageMode('auto'); }, attachments.files);
       return;
     }
     setGuestMessages((current) => [...current, { role: 'user', text }]);
     updateDraft('');
+    setImageMode('auto');
     setNotice(t('Your guest message stays in this tab.'));
   }
 
@@ -282,7 +349,7 @@ export default function App() {
     setResponseMode(mode);
     workspace.savePreference({ responseMode: mode });
     setModeOpen(false);
-    setNotice(`${mode === 'playful' ? 'Playful' : 'Standard'} tone saved.`);
+    setNotice(t('Response mode saved.'));
   }
 
   async function copyMessage(text: string) {
@@ -318,12 +385,13 @@ export default function App() {
       submit={submit}
       onKeyDown={onKeyDown}
       inputRef={inputRef}
-      loading={workspace.busy}
-      onStop={workspace.replyDraft !== null ? workspace.stopReply : undefined}
-      readOnly={workspace.busy}
-      maxLength={attachments.remaining}
+      loading={workspace.busy || guestGenerating}
+      onStop={workspace.replyDraft !== null && !workspace.replyDraft.image ? workspace.stopReply : undefined}
+      readOnly={workspace.busy || guestGenerating}
+      maxLength={imageSelected ? FLUX_PROMPT_LIMIT : attachments.remaining}
+      imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
       attachments={workspace.account?.uploadsSupported && workspace.mode === 'ready' ? attachments : undefined}
-      actionLabel={t(workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
+      actionLabel={t(imageSelected ? 'Create image' : workspace.mode === 'ready' && !canGenerate && !temporary ? 'Save message' : 'Send message')}
     />
   );
 
@@ -380,6 +448,7 @@ export default function App() {
           <div className="topbar-actions">
             {!sharedTarget && <ResponseModePicker
               mode={responseMode}
+              reasoningAvailable={displayedModel === 'Gemma' && canGenerate && !guest}
               open={modeOpen}
               onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
               onClose={() => setModeOpen(false)}
@@ -440,7 +509,7 @@ export default function App() {
             conversation={active?.title ?? (temporary ? t('Temporary chat') : guestMessages[0]?.text.slice(0, 38) ?? null)}
             messages={displayedMessages}
             saved={Boolean(active) && !temporary}
-            temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy}
+            temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy || guestGenerating}
             workspaceStatus={status}
             actions={ownedActions}
             onEdit={active && chatTools ? (id, text) => workspace.editMessage(id, text, responseMode) : undefined}
@@ -455,14 +524,20 @@ export default function App() {
             composer={composer}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
+            imagePending={guestGenerating || workspace.replyDraft?.image}
+            imageScope={owner && active && !temporary ? { owner, id: active.id } : undefined}
+            onImageRegenerate={imageEnabled ? (prompt) => { void sendImage(prompt, false); } : undefined}
+            onImageRevise={imageEnabled ? (prompt) => { updateDraft(prompt); setImageMode('image'); inputRef.current?.focus(); } : undefined}
             onRegenerate={workspace.account?.regenerateReply && canGenerate && !workspace.busy &&
-              active?.messages.at(-1)?.role === 'assistant' && active.messages.at(-2)?.role === 'user'
+              active?.messages.at(-1)?.role === 'assistant' && !active.messages.at(-1)?.generatedImage && active.messages.at(-2)?.role === 'user'
               ? () => workspace.regenerateReply(responseMode) : undefined}
             onContinue={active && canGenerate && !workspace.busy ? () => {
               void workspace.save('Continue your previous answer from where it stopped.', active.provider, responseMode, () => undefined);
             } : undefined}
-            onRetry={canGenerate && !workspace.busy && active?.messages.at(-1)?.role === 'user'
-              ? () => workspace.retryReply(responseMode) : undefined}
+            onRetry={!workspace.busy && !guestGenerating && displayedMessages.at(-1)?.role === 'user'
+              && (displayedMessages.at(-1)?.imagePrompt ? imageEnabled : canGenerate && workspace.mode !== 'guest')
+              ? () => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.text);
+                else workspace.retryReply(responseMode); } : undefined}
             copied={copied}
             copyMessage={copyMessage}
           />

@@ -1,7 +1,8 @@
 import { attachmentTextCost } from '../attachment-contract';
+import { ImageReply } from './ImageReply';
 import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
-import { ArrowDown, Copy, GitBranch, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
+import { ArrowDown, Copy, GitBranch, Image as Picture, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
@@ -18,7 +19,11 @@ type ConversationViewProps = {
   actions?: ReactNode;
   workspaceStatus: ReactNode;
   partialReply: string | null;
+  imagePending?: boolean;
   recovering?: boolean;
+  imageScope?: { owner: string; id: string };
+  onImageRegenerate?: (prompt: string) => void;
+  onImageRevise?: (prompt: string) => void;
   onRegenerate?: () => void;
   onRetry?: () => void;
   onContinue?: () => void;
@@ -37,7 +42,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, recovering,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -57,10 +62,14 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
       if (followLatest.current) scroll.scrollTop = scroll.scrollHeight;
     };
     follow();
-    const observer = new ResizeObserver(follow);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(follow);
+    });
     observer.observe(content);
     observer.observe(scroll);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 
   useLayoutEffect(() => {
@@ -78,6 +87,12 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
     if (!scroll) return;
     followLatest.current = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 48;
     setShowLatest(!followLatest.current);
+  }
+
+  function originalImagePrompt(message: Message, index: number) {
+    const promptId = message.generatedImage?.promptId;
+    const source = promptId ? messages.find((candidate) => candidate.id === promptId) : messages[index - 1];
+    return source?.imagePrompt ? source.text : undefined;
   }
 
   function jumpToLatest() {
@@ -102,7 +117,9 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
           )}
           <div className="messages">
             {saved && messages.length === 0 && <p className="empty-conversation">{t('Save your first message to this conversation.')}</p>}
-            {messages.map((message, index) => (
+            {messages.map((message, index) => {
+              const imagePrompt = message.generatedImage ? originalImagePrompt(message, index) : undefined;
+              return (
               <article className={`message message-${message.role}`} key={message.id ?? index}
                 ref={searchHit?.messageId && searchHit.messageId === message.id ? matchRef : undefined}
                 data-search-match={searchHit?.messageId && searchHit.messageId === message.id ? true : undefined}
@@ -115,7 +132,10 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                       : message.role === 'user' ? t('You') : 'Habibi Intelligence'}
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
-                  {message.role === 'assistant' ? (
+                  {message.generatedImage ? <ImageReply key={message.id} image={message.generatedImage} busy={busy}
+                    file={imageScope && message.id ? `/generated-image/${imageScope.owner}/${imageScope.id}/${message.id}` : undefined}
+                    regenerate={onImageRegenerate && imagePrompt ? () => onImageRegenerate(imagePrompt) : undefined}
+                    revise={onImageRevise && imagePrompt ? () => onImageRevise(imagePrompt) : undefined} /> : message.role === 'assistant' ? (
                     <div className="reply-content"><Suspense fallback={<p>{message.text}</p>}>
                       <ReplyMarkdown text={message.text} />
                     </Suspense></div>
@@ -138,7 +158,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     {onContinue && index === messages.length - 1 &&
                       <button type="button" className="workspace-action" onClick={onContinue}>{t('Continue reply')}</button>}
                   </div>}
-                  {message.role === 'assistant' ? (
+                  {message.role === 'assistant' && !message.generatedImage ? (
                     <div className="message-tools">
                       <button onClick={() => copyMessage(message.text)}><Copy size={14} />{t(copied ? 'Copied' : 'Copy')}</button>
                       {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
@@ -160,7 +180,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                           onClick={() => void onFeedback(message.id!, message.feedback === 'down' ? null : 'down')}><ThumbsDown size={15} /></button>
                       </div>}
                     </div>
-                  ) : message.id && (!editor || editor.id !== message.id) && ((onEdit && (canEditMessage?.(message) ?? true)) || onBranch) ? <div className="message-tools user-message-tools">
+                  ) : message.role === 'user' && message.id && (!editor || editor.id !== message.id) && ((onEdit && (canEditMessage?.(message) ?? true)) || onBranch) ? <div className="message-tools user-message-tools">
                     {onEdit && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy} onClick={() => setEditor({ id: message.id!, text: message.text })}><Pencil size={14} />{t('Edit message')}</button>}
                     {onDeleteMessage && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy}
                       onClick={() => onDeleteMessage(message.id!)}><Trash2 size={14} />{t('Delete message')}</button>}
@@ -168,19 +188,23 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   </div> : null}
                 </div>
               </article>
-            ))}
-            {partialReply !== null && (
+              );
+            })}
+            {(partialReply !== null || imagePending) && (
               <article className="message message-assistant">
                 <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>
                 <div className="message-body">
                   <div className="message-label">Habibi Intelligence</div>
-                  {partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
+                  {imagePending ? <div className="image-generating" role="status"><Picture size={21} aria-hidden="true" />{t('Creating your image…')}</div>
+                    : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
                     : !recovering && <PreparingResponse />}
                   {recovering && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
             )}
-            {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>{t('Try reply again')}</button>}
+            {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
+              {t(messages.at(-1)?.imagePrompt ? 'Retry image' : 'Try reply again')}
+            </button>}
           </div>
         </div>
       </div>

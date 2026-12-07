@@ -4,8 +4,15 @@ const signIn = document.getElementById('sign-in');
 const messages = document.getElementById('messages');
 let pending = false;
 let revision;
+const images = new Map();
+
+function clearImages() {
+  for (const url of images.values()) URL.revokeObjectURL(url);
+  images.clear();
+}
 
 function hide(text, needsSignIn = false) {
+  clearImages();
   title.textContent = 'Shared conversation';
   status.textContent = text;
   signIn.hidden = !needsSignIn;
@@ -13,9 +20,15 @@ function hide(text, needsSignIn = false) {
   revision = undefined;
 }
 
-function render(chat) {
+function render(chat, token) {
   if (chat.unchanged) return;
   revision = chat.revision;
+  const current = new Set(chat.messages.filter(message => message.generatedImage).map(message => message.id));
+  for (const [id, url] of images) {
+    if (current.has(id)) continue;
+    URL.revokeObjectURL(url);
+    images.delete(id);
+  }
   title.textContent = chat.title;
   status.textContent = chat.generating ? 'Viewer access · Preparing a reply…' : 'Viewer access';
   signIn.hidden = true;
@@ -32,6 +45,7 @@ function render(chat) {
     const body = document.createElement('p');
     body.textContent = message.text;
     entry.append(label, body);
+    if (message.generatedImage) entry.append(renderImage(message, token));
     for (const file of message.attachments ?? []) {
       const details = document.createElement('details');
       const name = document.createElement('summary');
@@ -54,6 +68,56 @@ function render(chat) {
   }));
 }
 
+function renderImage(message, token) {
+  const figure = document.createElement('figure');
+  const caption = document.createElement('figcaption');
+  caption.textContent = 'Generated with FLUX.1 Schnell';
+  const picture = document.createElement('img');
+  picture.alt = 'Generated image';
+  picture.width = message.generatedImage.width;
+  picture.height = message.generatedImage.height;
+  const download = document.createElement('a');
+  download.textContent = 'Download';
+  download.download = 'habibi-flux-image.jpg';
+  const expand = document.createElement('a');
+  expand.textContent = 'Expand';
+  expand.target = '_blank';
+  expand.rel = 'noopener noreferrer';
+  const error = document.createElement('button');
+  error.type = 'button';
+  error.textContent = 'Retry loading image';
+  error.hidden = true;
+  function show(url) {
+    picture.src = download.href = expand.href = url;
+    error.hidden = true;
+  }
+  async function load() {
+    error.hidden = true;
+    let url = images.get(message.id);
+    try {
+      if (!url) {
+        const response = await fetch('/api/public-share/image/' + encodeURIComponent(message.id), {
+          headers: { 'X-HI-Share': token }, cache: 'no-store', signal: AbortSignal.timeout(9000),
+        });
+        if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg') throw new Error();
+        const blob = await response.blob();
+        if (!figure.isConnected || location.hash !== '#' + token) return;
+        url = URL.createObjectURL(blob);
+        images.set(message.id, url);
+      }
+      show(url);
+    } catch {
+      if (figure.isConnected) error.hidden = false;
+    }
+  }
+  error.addEventListener('click', load);
+  download.hidden = expand.hidden = true;
+  picture.addEventListener('load', () => { download.hidden = expand.hidden = false; });
+  figure.append(picture, caption, download, document.createTextNode(' '), expand, error);
+  queueMicrotask(load);
+  return figure;
+}
+
 async function refresh() {
   if (pending || document.visibilityState === 'hidden') return;
   const token = location.hash.slice(1);
@@ -66,14 +130,16 @@ async function refresh() {
     const response = await fetch('/api/public-share', {
       cache: 'no-store', headers: { 'X-HI-Share': token, ...(revision && { 'X-HI-Revision': revision }) }, signal: AbortSignal.timeout(9000),
     });
+    if (location.hash.slice(1) !== token) return;
     if (response.status === 401) hide('This link is restricted. Sign in with the Google account that was invited, then return to this tab.', true);
     else if (response.status === 404) hide('This conversation is unavailable or the owner has changed your access.');
     else if (!response.ok) hide('The conversation could not be refreshed. Retrying…');
-    else render(await response.json());
+    else render(await response.json(), token);
   } catch {
     hide('Connection interrupted. Retrying…');
   } finally {
     pending = false;
+    if (location.hash.slice(1) !== token) void refresh();
   }
 }
 
@@ -81,4 +147,5 @@ void refresh();
 setInterval(refresh, 4000);
 document.addEventListener('visibilitychange', refresh);
 window.addEventListener('focus', refresh);
-window.addEventListener('hashchange', refresh);
+window.addEventListener('hashchange', () => { hide('Loading conversation…'); void refresh(); });
+window.addEventListener('pagehide', clearImages);

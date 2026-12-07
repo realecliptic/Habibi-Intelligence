@@ -1,3 +1,5 @@
+import { relayFlux, type FluxBinding } from '../functions/_flux';
+import { FLUX_RELAY_PATH } from './flux-contract';
 import { relayGemma, type GemmaBinding } from '../functions/_gemma';
 import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
 import { googlePage, twoFactorPage } from '../functions/_google-pages';
@@ -14,7 +16,8 @@ import { sharedLinkPage } from '../functions/_sharing-page';
 interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
   HI_LOCAL_DEVELOPMENT?: string;
-  AI?: GemmaBinding;
+  AI?: GemmaBinding & FluxBinding;
+  HI_WORKERS_FREE_VERIFIED?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
@@ -29,7 +32,7 @@ function documentHeaders(headers: Headers, login: boolean, workspace = false, sh
     "default-src 'self'",
     "script-src 'self'" + (login ? ' https://accounts.google.com/gsi/client' : ''),
     "style-src 'self' 'unsafe-inline'" + (login ? ' https://accounts.google.com/gsi/style' : ''),
-    "img-src 'self' https://lh3.googleusercontent.com" + (workspace ? " blob: data:" : shared ? " data:" : ""),
+    "img-src 'self' https://lh3.googleusercontent.com" + (workspace ? " blob: data:" : shared ? " blob: data:" : ""),
     "connect-src 'self'" + (login ? ' https://accounts.google.com/gsi/' : ''),
     "frame-src " + (login ? 'https://accounts.google.com/gsi/' : "'none'"),
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
@@ -57,17 +60,22 @@ function cookie(request: Request, name: string) {
 
 async function handle(request: Request, env: WorkerEnvironment, url: URL, local: boolean) {
   const path = url.pathname;
+  if (path === FLUX_RELAY_PATH) return relayFlux(request, env.HI_BACKEND_KEY, env.AI, env.HI_WORKERS_FREE_VERIFIED === 'true');
   if (path === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
 
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
   const pending = cookie(request, GOOGLE_PENDING);
-  if (path === '/api/public-share') {
+  if (path === '/api/guest-image') {
+    if (!await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
+    return workspaceProxy(request, env, { path: '/guest/image', source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local });
+  }
+  if (path === '/api/public-share' || /^\/api\/public-share\/image\/[a-f0-9-]+$/u.test(path)) {
     if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
     const share = request.headers.get('X-HI-Share') ?? '';
     if (!/^[a-f0-9]{64}$/u.test(share)) return workspaceError(404, 'conversation_not_found');
     return workspaceProxy(request, env, {
-      path: '/public-share', token, share, source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local,
+      path: path.slice(4), token, share, source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local,
     });
   }
   if (path === WEATHER_PATH || path === WEATHER_LOCATIONS_PATH) {

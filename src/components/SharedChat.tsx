@@ -1,3 +1,4 @@
+import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
 import { LogOut, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
@@ -17,6 +18,10 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const [input, setInput] = useState('');
+  const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
+  const imageEnabled = chat?.imageGeneration === true;
+  const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && imageIntent(input) === 'generate'));
+  const [imagePending, setImagePending] = useState(false);
   const draftFiles = useAttachmentDraft(input, chat?.role === 'viewer' || denied ? 'locked' : path);
   const { files, remaining, clear } = draftFiles;
   const [working, setWorking] = useState(false);
@@ -24,7 +29,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const textarea = useRef<HTMLTextAreaElement>(null);
   const operation = useRef<AbortController | null>(null);
   const revision = useRef('');
-  const retryDraft = useRef<{ id: string; text: string; attachments: ChatAttachment[] } | undefined>(undefined);
+  const retryDraft = useRef<{ id: string; text: string; attachments: ChatAttachment[]; imagePrompt: boolean } | undefined>(undefined);
 
   function report(failure: unknown) {
     const code = failure instanceof WorkspaceRequestError || failure instanceof GenerationError ? failure.code : '';
@@ -88,7 +93,13 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
-  async function generate(promptId: string, controller: AbortController) {
+  async function generate(promptId: string, controller: AbortController, image = false) {
+    if (image) {
+      setImagePending(true);
+      try { await workspaceRequest(path + '/generate-image', 'POST', { promptId, attemptId: crypto.randomUUID() }, controller.signal); }
+      finally { setImagePending(false); }
+      return;
+    }
     setPartial('');
     try {
       await streamGeneration(path + '/generate', { promptId }, controller.signal, accountHeaders(), (delta) => {
@@ -116,13 +127,21 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
     }
   }
 
-  async function submit(event?: FormEvent<HTMLFormElement>) {
+  async function submit(event?: FormEvent<HTMLFormElement>, regenerate?: string) {
     event?.preventDefault();
-    const text = input.trim();
-    if (!chat || working || offline || draftFiles.loading || chat.generating || chat.role === 'viewer' || (!text && !files.length) || text.length > remaining) return;
+    const text = (regenerate ?? input).trim();
+    const attachments = regenerate === undefined ? files : [];
+    if (!chat || working || offline || draftFiles.loading || chat.generating || chat.role === 'viewer' || (!text && !attachments.length) || text.length > remaining) return;
+    const image = regenerate !== undefined || imageSelected || (imageMode === 'auto' && imageIntent(text) === 'generate');
+    const issue = imageIntent(text) === 'edit' || (image && attachments.length) ? 'image_edit_unsupported'
+      : image && !imageEnabled ? 'image_disabled' : image && !validFluxPrompt(text) ? 'image_prompt_invalid' : undefined;
+    if (issue) {
+      setError(new WorkspaceRequestError(issue).message);
+      return;
+    }
     let draft = retryDraft.current;
-    if (!draft || draft.text !== text || draft.attachments !== files) {
-      draft = { id: crypto.randomUUID(), text, attachments: files };
+    if (!draft || draft.text !== text || draft.attachments !== attachments || draft.imagePrompt !== image) {
+      draft = { id: crypto.randomUUID(), text, attachments, imagePrompt: image };
       retryDraft.current = draft;
     }
     await run(async (controller) => {
@@ -131,9 +150,12 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
       retryDraft.current = undefined;
       revision.current = next.revision;
       setChat(next);
-      setInput('');
-      clear();
-      if (next.keyAllowed) await generate(draft.id, controller);
+      if (regenerate === undefined) {
+        setInput('');
+        setImageMode('auto');
+        clear();
+      }
+      if (image || next.keyAllowed) await generate(draft.id, controller, image);
     });
   }
 
@@ -146,8 +168,9 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
   const tail = chat.messages.at(-1);
   const locked = working || chat.generating || offline;
   const composer = readOnly ? null : <div className="shared-composer">
-    <Composer input={input} setInput={setInput} loading={locked} readOnly={locked} maxLength={Math.max(0, remaining)}
-      actionLabel={t(chat.keyAllowed ? 'Send message' : 'Save message')} inputRef={textarea}
+    <Composer input={input} setInput={setInput} loading={locked} readOnly={locked} maxLength={imageSelected ? FLUX_PROMPT_LIMIT : Math.max(0, remaining)}
+      imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
+      actionLabel={t(imageSelected ? 'Create image' : chat.keyAllowed ? 'Send message' : 'Save message')} inputRef={textarea}
       attachments={chat.uploadsSupported ? draftFiles : undefined} submit={(event) => { void submit(event); }}
       onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
@@ -159,6 +182,10 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
     ...message, timestamp: new Date(message.timestamp).toLocaleString(),
   }))} busy={locked} composer={composer}
     partialReply={partial ?? (chat.generating ? '' : null)} copied={false}
+    imagePending={imagePending || (chat.generating && Boolean(tail?.imagePrompt))}
+    imageScope={target}
+    onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}
+    onImageRevise={!readOnly && imageEnabled ? (prompt) => { setInput(prompt); setImageMode('image'); textarea.current?.focus(); } : undefined}
     copyMessage={(text) => void navigator.clipboard.writeText(text).catch(() => setError('Could not copy the message.'))}
     actions={<><span className="shared-role"><Share2 size={13} />{t(chat.role === 'owner' ? 'Owner' : readOnly ? 'Viewer' : 'Editor')}</span>
       {actions}{chat.role !== 'owner' && <button className="workspace-action" type="button" disabled={working} onClick={() => {
@@ -184,7 +211,7 @@ export function SharedChat({ target, actions, onLeave }: { target: SharedTarget;
         await workspaceRequest(path + '/messages/' + id, 'DELETE', undefined, controller.signal);
       });
     }}
-    onRetry={!readOnly && chat.keyAllowed && !locked && tail?.role === 'user' && tail.id
-      ? () => void run((controller) => generate(tail.id!, controller)) : undefined}
+    onRetry={!readOnly && !locked && tail?.role === 'user' && tail.id && (tail.imagePrompt ? imageEnabled : chat.keyAllowed)
+      ? () => void run((controller) => generate(tail.id!, controller, tail.imagePrompt)) : undefined}
   />;
 }

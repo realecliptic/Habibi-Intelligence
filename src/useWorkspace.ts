@@ -19,6 +19,17 @@ const ACTIVE_KEY = 'hi-active-chat-v1';
 export type WorkspaceMode = 'loading' | 'guest' | 'ready' | 'expired' | 'unavailable';
 
 const messages: Record<string, string> = {
+  workers_ai_allowance: 'Today’s Workers AI allowance has been used. Try again after midnight UTC.',
+  image_duplicate: 'This image request was already submitted. Refresh the chat to check its result.',
+  image_prompt_invalid: 'Describe the image in 1 to 2,048 characters.',
+  image_prompt_blocked: 'That prompt did not pass image safety checks. Try a different subject.',
+  image_edit_unsupported: 'FLUX creates new images from text. It cannot edit an uploaded or generated picture.',
+  image_unavailable: 'Image generation is temporarily unavailable.',
+  image_disabled: 'Image generation is turned off for this workspace.',
+  image_limit: 'The daily image limit has been reached. Try again after midnight UTC.',
+  image_provider_limit: 'Cloudflare’s image generation allowance or rate limit has been reached.',
+  image_invalid: 'The provider did not return a usable image.',
+  image_storage_limit: 'There is not enough image storage in this chat. Start a new chat or delete an old one.',
   access_denied: 'This account does not have access.',
   account_capacity: 'The workspace already has five approved or suspended accounts.',
   account_not_found: 'This account is unavailable.',
@@ -142,7 +153,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; recovering?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; recovering?: boolean } | null>(null);
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
@@ -151,8 +162,12 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const pendingSave = useRef<{ chatId: string; messageId: string; key: string } | null>(null);
   const preferenceQueue = useRef(Promise.resolve());
 
-  function updateProviders({ availableProviders, pausedProviders }: WorkspaceProviderState) {
-    if (availableProviders) setAccount((current) => current && ({ ...current, availableProviders, pausedProviders }));
+  function updateProviders(state: WorkspaceProviderState) {
+    setAccount((current) => current && ({
+      ...current,
+      ...(state.availableProviders && { availableProviders: state.availableProviders, pausedProviders: state.pausedProviders }),
+      ...(state.imageGeneration !== undefined && { imageGeneration: state.imageGeneration }),
+    }));
   }
 
   useEffect(() => {
@@ -284,10 +299,15 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     const controller = new AbortController();
     const replacement = replace ? { replyId: replace, attemptId: crypto.randomUUID() } : undefined;
     generation.current = { controller, chatId: chat.id, prompt, temporary, attemptId: replacement?.attemptId };
-    setReplyDraft({ text: '', replace });
+    const lastPrompt = chat.messages.find((message) => message.id === prompt);
+    const wantsImage = lastPrompt?.imagePrompt === true;
+    setReplyDraft({ text: '', replace, ...(wantsImage && { image: true }) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
-      const message = temporary
+      const message = wantsImage ? await workspaceRequest<SavedConversation['messages'][number]>(
+        temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`, 'POST',
+        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: crypto.randomUUID() }, controller.signal)
+        : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
           tone, controller.signal, accountHeaders(), onDelta)
         : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
@@ -319,7 +339,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       if (error instanceof GenerationError && error.code === 'provider_paused') {
         void workspaceRequest<WorkspaceProviderState>('/auth/session').then(updateProviders).catch(() => undefined);
       }
-      throw new WorkspaceRequestError(error instanceof GenerationError ? error.code : 'provider_unavailable');
+      throw new WorkspaceRequestError(error instanceof GenerationError || error instanceof WorkspaceRequestError ? error.code : 'provider_unavailable');
     } finally {
       generation.current = null;
       setReplyDraft(null);
@@ -354,7 +374,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     current.controller.abort();
   }
 
-  function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void, attachments: ChatAttachment[] = []) {
+  function save(text: string, provider: SaveProvider, tone: Preferences['responseMode'], onSaved: () => void, attachments: ChatAttachment[] = [], imagePrompt = false) {
     return run(async (current) => {
       const title = (text || attachments[0]?.name || 'New conversation').replace(/\s+/gu, ' ').slice(0, 60);
       if (temporary) {
@@ -363,20 +383,20 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         const timestamp = new Date().toISOString();
         const chat: SavedConversation = {
           id: active?.id ?? crypto.randomUUID(), title: active?.title ?? title, provider, updatedAt: timestamp,
-          messages: [...(active?.messages ?? []), { id, role: 'user', text, timestamp, attachments }],
+          messages: [...(active?.messages ?? []), { id, role: 'user', text, timestamp, attachments, imagePrompt }],
         };
         setActive(chat);
         onSaved();
-        if (account?.availableProviders?.includes(provider)) await reply(chat, id, tone, current);
+        if (imagePrompt || account?.availableProviders?.includes(provider)) await reply(chat, id, tone, current);
         return;
       }
       const existingId = active?.id;
-      const key = JSON.stringify([existingId, provider, text, attachments]);
+      const key = JSON.stringify([existingId, provider, text, attachments, imagePrompt]);
       if (pendingSave.current?.key !== key) {
         pendingSave.current = { key, chatId: existingId ?? crypto.randomUUID(), messageId: crypto.randomUUID() };
       }
       const { chatId, messageId } = pendingSave.current;
-      const message = { id: messageId, text, ...(attachments.length && { attachments }) };
+      const message = { id: messageId, text, imagePrompt, ...(attachments.length && { attachments }) };
       const chat = existingId
         ? await workspaceRequest<SavedConversation>(`/conversations/${chatId}/messages`, 'POST', message)
         : await workspaceRequest<SavedConversation>('/conversations', 'POST', {
@@ -386,7 +406,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       updateConversation(chat, current === version.current);
       if (current !== version.current) return false;
       onSaved();
-      if (account?.availableProviders?.includes(provider)) await reply(chat, messageId, tone, current);
+      if (imagePrompt || account?.availableProviders?.includes(provider)) await reply(chat, messageId, tone, current);
       else report('Message saved.');
       return true;
     });
@@ -421,14 +441,14 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         const chat = { ...active, updatedAt: timestamp,
           messages: [...active.messages.slice(0, original), { ...active.messages[original], text, timestamp }] };
         setActive(chat);
-        if (account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
+        if (chat.messages.at(-1)?.imagePrompt || account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
         return;
       }
       const chat = await workspaceRequest<SavedConversation>(`/conversations/${active.id}/messages/${id}`, 'PATCH',
         { text, updatedAt: active.updatedAt, tailId: active.messages.at(-1)?.id });
       updateConversation(chat, current === version.current);
       if (current !== version.current) return false;
-      if (account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
+      if (chat.messages.at(-1)?.imagePrompt || account?.availableProviders?.includes(chat.provider)) await reply(chat, id, tone, current).catch(handleError);
     });
   }
 
@@ -500,5 +520,5 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
 }
 
 export function fetchUsage(signal: AbortSignal) {
-  return workspaceRequest<{ usage: UsageRow[]; models: ModelUsage[] }>('/usage', 'GET', undefined, signal);
+  return workspaceRequest<{ usage: UsageRow[]; models: ModelUsage[]; imageUsage?: { requests: number; limit: number } }>('/usage', 'GET', undefined, signal);
 }

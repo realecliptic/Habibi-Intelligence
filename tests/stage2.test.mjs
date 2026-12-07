@@ -44,6 +44,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   const { default: worker } = await vite.ssrLoadModule('/src/worker.ts');
   let probeRuns = 0;
   let emptyProbe = false;
+  let expectedThinking = false;
 
   const env = {
     GOOGLE_CLIENT_ID: clientId, HI_LOGIN_RATE: { limit: async () => ({ success: true }) },
@@ -51,7 +52,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     HI_ACCESS_CLIENT_ID: 'test-only-client', HI_ACCESS_CLIENT_SECRET: 'test-only-access-secret',
     AI: { run: async (model, input) => {
       assert.equal(model, GEMMA_MODEL);
-      assert.equal(input.chat_template_kwargs.enable_thinking, false);
+      assert.equal(input.chat_template_kwargs.enable_thinking, expectedThinking);
       if (input.stream) {
         probeRuns++;
         assert.equal(input.max_completion_tokens, 128);
@@ -134,6 +135,12 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await relay(relayBody, '')).status, 404);
   assert.equal((await relay(relayBody + ' ', relaySig)).status, 404);
   assert.deepEqual(await (await relay(relayBody, relaySig)).json(), { response: 'Fixture response' });
+  expectedThinking = true;
+  const thinkingBody = JSON.stringify({ ...JSON.parse(relayBody), reasoning: true });
+  assert.deepEqual(await (await relay(thinkingBody, await signGemmaRequest(backendKey, relayTime, thinkingBody))).json(), { response: 'Fixture response' });
+  expectedThinking = false;
+  const invalidThinking = thinkingBody.replace('true', '"true"');
+  assert.equal((await relay(invalidThinking, await signGemmaRequest(backendKey, relayTime, invalidThinking))).status, 400);
   const visionBody = JSON.stringify({ ...JSON.parse(relayBody), image: { mimeType: 'image/png', data: 'AQID' } });
   assert.equal((await relay(visionBody, relaySig)).status, 404);
   assert.deepEqual(await (await relay(visionBody, await signGemmaRequest(backendKey, relayTime, visionBody))).json(), { response: 'Fixture response' });
@@ -205,6 +212,8 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('/admin/limits', 'PUT', adminSession, { ...updateLimits, daily: -1 })).status, 400);
   assert.equal((await api('/preferences', 'PATCH', memberSession, { provider: 'ChatGPT', theme: 'dark' })).status, 200);
   assert.deepEqual((await (await api('', 'GET', memberSession)).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
+  assert.equal((await api('/preferences', 'PATCH', adminSession, { responseMode: 'reasoning' })).status, 200);
+  assert.equal((await (await api('', 'GET', adminSession)).json()).preferences.responseMode, 'reasoning');
   const renamed = await api('/conversations/' + id, 'PATCH', memberSession, { title: 'Renamed' });
   assert.equal((await renamed.json()).title, 'Renamed');
   assert.equal((await (await search(memberSession, 'RENAMED')).json()).hits[0].id, id);
@@ -229,6 +238,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
       calls += 1;
       assert.equal(input.model, GEMMA_MODEL);
       assert.equal(input.messages.at(-1).text, gemmaPrompt.text);
+      assert.equal(input.reasoning, undefined);
       yield { type: 'delta', text: 'A streamed ' };
       await continuing;
       yield { type: 'delta', text: 'reply.' };
@@ -297,7 +307,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     const gemmaUsage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemma');
     assert.deepEqual([gemmaUsage.daily, gemmaUsage.tokensThisMonth], [1, 16]);
     const originalReply = saved.messages.at(-1);
-    const regenerate = { ...generateBody, replyId: originalReply.id, attemptId: randomUUID() };
+    const regenerate = { ...generateBody, replyId: originalReply.id, attemptId: randomUUID(), tone: 'reasoning' };
     const regeneratePath = gemmaPath + '/regenerate';
     assert.equal((await api(regeneratePath, 'POST', otherSession, regenerate)).status, 404);
     assert.equal((await api(regeneratePath, 'POST', memberSession, { ...regenerate, replyId: randomUUID() })).status, 409);
@@ -323,9 +333,10 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
     assert.deepEqual(await (await chooseModel(adminSession, alternateModel.id)).json(), { model: alternateModel.id });
     let resumeAlternative;
     const alternative = new Promise((resolve) => { resumeAlternative = resolve; });
-    adapters.get('Gemma').stream = async function* ({ messages, model }) {
+    adapters.get('Gemma').stream = async function* ({ messages, model, reasoning }) {
       calls += 1;
       assert.equal(model, alternateModel.id);
+      assert.equal(reasoning, true);
       assert.deepEqual(messages.slice(1), [{ role: 'user', text: gemmaPrompt.text }]);
       yield { type: 'delta', text: 'An updated reply.' };
       await alternative;
@@ -538,7 +549,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 13);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 14);
       assert.equal(updated.prepare("SELECT paused FROM provider_limits WHERE provider = 'Gemma'").get().paused, 0);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');

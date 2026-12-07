@@ -45,17 +45,21 @@ function validImage(value: unknown): value is KnowledgeImage {
     data.length / 4 * 3 - (data.endsWith('==') ? 2 : Number(data.endsWith('='))) <= KNOWLEDGE_IMAGE_BYTES;
 }
 
-function validInput(data: unknown): data is { messages: GemmaMessage[]; max_tokens: number; stream: boolean; image?: KnowledgeImage } {
+function validInput(data: unknown): data is {
+  messages: GemmaMessage[]; max_tokens: number; stream: boolean; image?: KnowledgeImage; reasoning?: boolean;
+} {
   if (!data || typeof data !== 'object') return false;
-  const { messages, max_tokens, stream, image } = data as {
+  const { messages, max_tokens, stream, image, reasoning } = data as {
     messages?: unknown;
     max_tokens?: number;
     stream?: boolean;
     image?: unknown;
+    reasoning?: unknown;
   };
   if (!Array.isArray(messages) || messages.length < 2 || messages.length > 17 ||
       typeof max_tokens !== 'number' || !Number.isInteger(max_tokens) || max_tokens < 1 ||
-      max_tokens > GEMMA_MAX_OUTPUT || typeof stream !== 'boolean' || (image !== undefined && !validImage(image))) return false;
+      max_tokens > GEMMA_MAX_OUTPUT || typeof stream !== 'boolean' ||
+      (reasoning !== undefined && typeof reasoning !== 'boolean') || (image !== undefined && !validImage(image))) return false;
   let size = 0;
   for (const [index, message] of messages.entries()) {
     if (!message || typeof message.content !== 'string' ||
@@ -80,7 +84,7 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     try { input = JSON.parse(body); } catch { return workspaceError(400, 'invalid_body'); }
     if (!validInput(input)) return workspaceError(400, 'invalid_body');
     if (!ai) return workspaceError(503, 'provider_unavailable');
-    const { messages, max_tokens, stream, image } = input;
+    const { messages, max_tokens, stream, image, reasoning } = input;
     const mapped: BindingMessage[] = messages.map(({ role, content }) => ({ role, content }));
     const last = mapped.at(-1)!;
     if (image) last.content = [
@@ -89,7 +93,7 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     ];
     const answer = await ai.run(GEMMA_MODEL, {
       messages: mapped,
-      max_completion_tokens: max_tokens, stream, chat_template_kwargs: { enable_thinking: false },
+      max_completion_tokens: max_tokens, stream, chat_template_kwargs: { enable_thinking: reasoning === true },
     });
     if (stream && !(answer instanceof ReadableStream)) return workspaceError(503, 'provider_unavailable');
     const headers = { 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' };

@@ -59,7 +59,14 @@ const backendKey = key();
 const previewPinFile = process.env.HI_FIXTURE_PIN_FILE;
 const initialPin = previewPinFile ? key() : '246810';
 OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
-const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId });
+const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
+if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
+const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
+  flux: fixtureImage ? async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    return fixtureImage;
+  } : undefined,
+});
 await new Promise((ready) => backend.listen(0, '127.0.0.1', ready));
 
 const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });

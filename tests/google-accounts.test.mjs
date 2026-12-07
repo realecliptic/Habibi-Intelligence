@@ -1,3 +1,4 @@
+import { FLUX_MODEL, FLUX_NAME, FLUX_RELAY_PATH, WORKERS_NEURON_BUDGET } from '../src/flux-contract.ts';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -8,12 +9,12 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
-import { openWorkspace } from '../backend/storage.mjs';
+import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 import { approveAccount, approveMembers } from '../backend/google-auth.mjs';
 import { totpAtStep } from '../backend/two-factor.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { CUSTOM_INSTRUCTIONS_LIMIT, MESSAGE_LIMIT } from '../src/workspace-contract.ts';
-import { GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS } from '../src/gemma-relay-contract.ts';
+import { GEMMA_CONTEXT_CHARS, GEMMA_MODEL, GEMMA_REQUEST_CHARS, signGemmaRequest } from '../src/gemma-relay-contract.ts';
 import { personalModels } from '../backend/personal-providers.mjs';
 import { createHabibiKnowledge } from '../backend/habibi-knowledge.mjs';
 import { createLessonSchedule } from '../backend/lesson-schedule.mjs';
@@ -34,8 +35,16 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   const usageKey = key();
   const regularKnowledge = createHabibiKnowledge();
   const visionFixture = { mimeType: 'image/png', data: 'AQID' };
+  const fluxTestImage = readFileSync(new URL('./fixtures/upload.jpg', import.meta.url));
+  let imageAdapterCalls = 0;
+  let finishImage;
   let lessonSchedule = () => null;
-  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId, lessonSchedule: (...args) => lessonSchedule(...args), knowledge: (messages, budget, signal) =>
+  const server = createWorkspaceServer({ db, key: transportKey, usageKey, clientId, flux: async (prompt) => {
+    imageAdapterCalls += 1;
+    if (finishImage) await finishImage;
+    if (prompt === 'Fixture failed request') throw new WorkspaceError(429, 'image_provider_limit');
+    return fluxTestImage;
+  }, lessonSchedule: (...args) => lessonSchedule(...args), knowledge: (messages, budget, signal) =>
     messages.at(-1)?.text === 'A test prompt' ? { text: '', image: visionFixture } : regularKnowledge(messages, budget, signal) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const vite = await createVite({ configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom' });
@@ -809,6 +818,136 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       db.prepare('DELETE FROM conversations WHERE title = ? AND owner IN (?, ?)').run('Upload check', other.account, admin.account);
       db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
       adapters.delete('Gemma');
+    }
+  });
+
+  await t.test('FLUX relay validates its schema, moderates twice and stays gated to the verified plan', async () => {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const capture = [];
+    const callRelay = async (body, overrides = {}) => {
+      const raw = JSON.stringify(body);
+      return call(FLUX_RELAY_PATH, {
+        method: 'POST', body, headers: { 'X-HI-Flux-Time': timestamp,
+          'X-HI-Flux-Signature': await signGemmaRequest(transportKey, timestamp, 'flux:' + raw) },
+        overrides: { HI_WORKERS_FREE_VERIFIED: 'true', AI: { async run(model, input) {
+          capture.push({ model, input });
+          if (model === FLUX_MODEL) return { image: fluxTestImage.toString('base64') };
+          const rejected = body.prompt === 'Fixture rejected prompt' ||
+            (body.prompt === 'Fixture rejected image' && Array.isArray(input.messages.at(-1).content));
+          return { response: rejected ? 'DENY' : 'ALLOW' };
+        } }, ...overrides },
+      });
+    };
+    await expect(callRelay({ prompt: 'short', steps: 9 }), 400, 'image_prompt_invalid');
+    await expect(callRelay({ prompt: 'x'.repeat(2049) }), 400, 'image_prompt_invalid');
+    await expect(callRelay({ prompt: 'a blue house' }, { HI_WORKERS_FREE_VERIFIED: undefined }), 503, 'image_unavailable');
+    await expect(callRelay({ prompt: 'Fixture rejected prompt' }), 422, 'image_prompt_blocked');
+    assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL]);
+    capture.length = 0;
+    const image = await callRelay({ prompt: 'A blue house in snow' });
+    assert.equal(image.headers.get('Content-Type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), fluxTestImage);
+    assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, FLUX_MODEL, GEMMA_MODEL]);
+    assert.deepEqual(capture[1].input, { prompt: 'A blue house in snow', steps: 4 });
+    assert.equal(capture[2].input.messages.at(-1).content.at(-1).type, 'image_url');
+    await expect(callRelay({ prompt: 'Fixture rejected image' }), 422, 'image_prompt_blocked');
+  });
+
+  await t.test('image persistence, guest isolation, sharing, duplicates, retries and charged allowances', async () => {
+    const own = { session: other };
+    const editor = { session: member };
+    const administrator = { session: admin };
+    const root = randomUUID();
+    const prompt = { id: randomUUID(), text: 'Paint a lighthouse in a storm', imagePrompt: true };
+    const conversation = '/conversations/' + root;
+    const shared = '/sharing/' + other.account + '/' + root;
+    const settings = { personal: true, guest: false, daily: 10, guestDaily: 1, sharedDaily: 30 };
+    const change = (values, identity = administrator) => api('/admin/images', { method: 'PUT', body: { ...settings, ...values }, ...identity });
+    const request = { promptId: prompt.id, attemptId: randomUUID() };
+    const subject = createHmac('sha256', usageKey).update(other.account).digest('hex');
+    const pin = { PASSCODE: '531972', SESSION_SECRET: key() };
+    const guestLogin = await worker.fetch(new Request(origin + '/guest/login', {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ passcode: pin.PASSCODE }),
+    }), { ...env, ...pin });
+    const guestCookie = guestLogin.headers.get('Set-Cookie').split(';')[0];
+    const guest = (body) => call('/api/guest-image', { method: 'POST', body, overrides: pin, headers: { Cookie: guestCookie, 'CF-Connecting-IP': '127.0.0.1' } });
+    let unblock;
+    let importedId;
+    try {
+      await expect(change({}, editor), 403, 'admin_required');
+      await expect(change({}), 200);
+      assert.equal((await expect(api('', own), 200)).imageGeneration, true);
+      await expect(guest({ prompt: prompt.text, attemptId: randomUUID() }), 403, 'image_disabled');
+      await expect(post('/conversations', { id: root, title: 'FLUX fixture', provider: 'Gemma', firstMessage: prompt }, own), 200);
+      await expect(post(conversation + '/generate-image', request, editor), 409, 'prompt_not_current');
+      await expect(post(conversation + '/generate', { promptId: prompt.id }, own), 409, 'provider_unavailable');
+      const invite = (role) => api('/sharing/manage/' + root, { ...own, method: 'PUT', body: { email: 'member@gmail.com', role, acknowledged: true } });
+      await expect(invite('viewer'), 200);
+      await expect(post(shared + '/generate-image', request, editor), 403, 'share_view_only');
+      await expect(invite('editor'), 200);
+      const served = imageAdapterCalls;
+      finishImage = new Promise(resolve => { unblock = resolve; });
+      const generated = post(shared + '/generate-image', request, editor);
+      for (let attempt = 0; imageAdapterCalls === served && attempt < 80; attempt += 1) await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(imageAdapterCalls, served + 1);
+      await expect(post(shared + '/generate-image', request, editor), 409, 'generation_in_progress');
+      unblock();
+      finishImage = undefined;
+      const reply = await expect(generated, 200);
+      assert.ok(reply.generatedImage.width);
+      assert.equal(reply.generatedImage.data, undefined);
+      const storedImage = (await expect(api(shared, editor), 200)).messages.at(-1);
+      assert.deepEqual(storedImage.generatedImage, reply.generatedImage);
+      const asset = '/generated-image/' + other.account + '/' + root + '/' + reply.id;
+      assert.equal((await expect(post(shared + '/generate-image', request, editor), 200)).id, reply.id);
+      const download = await api(asset, editor);
+      assert.deepEqual(Buffer.from(await download.arrayBuffer()), fluxTestImage);
+      assert.match(download.headers.get('Cache-Control'), /no-store/u);
+      const exported = (await expect(api('/account/export', own), 200)).conversations.find(({ id }) => id === root);
+      assert.equal(exported.messages.at(-1).generatedImage.data, fluxTestImage.toString('base64'));
+      assert.equal((await expect(post('/conversations/import', { conversation: exported }, administrator), 200)).imported, true);
+      importedId = db.prepare('SELECT id FROM conversations WHERE owner = ? AND title = ?').get(admin.account, exported.title).id;
+      const imported = await expect(api('/conversations/' + importedId, administrator), 200);
+      assert.equal(imported.messages[1].generatedImage.promptId, imported.messages[0].id);
+      await expect(api(asset, administrator), 404, 'conversation_not_found');
+      await expect(api(asset, { headers: { Cookie: guestCookie }, overrides: pin }), 401);
+      assert.equal(db.prepare('SELECT subject FROM usage WHERE id = ?').get(request.attemptId).subject, subject);
+      const link = await expect(api('/sharing/manage/' + root, { ...own, method: 'PATCH', body: { mode: 'anyone' } }), 200);
+      const linkedAsset = () => call('/api/public-share/image/' + reply.id, { headers: { 'X-HI-Share': link.token } });
+      assert.equal((await linkedAsset()).status, 200);
+      await expect(api('/sharing/manage/' + root, { ...own, method: 'PATCH', body: { mode: 'off' } }), 200);
+      await expect(linkedAsset(), 404, 'conversation_not_found');
+      await expect(api('/sharing/manage/' + root, { ...own, method: 'DELETE', body: { email: 'member@gmail.com' } }), 200);
+      await expect(api(asset, editor), 404, 'conversation_not_found');
+      const revised = { id: randomUUID(), text: 'Fixture failed request', imagePrompt: true };
+      await expect(post(conversation + '/messages', revised, own), 200);
+      const fresh = { promptId: revised.id, attemptId: randomUUID() };
+      await expect(post(conversation + '/generate-image', fresh, own), 429, 'image_provider_limit');
+      await expect(post(conversation + '/generate-image', fresh, own), 409, 'image_duplicate');
+      await expect(change({ guest: true }), 200);
+      const guestBody = { prompt: 'A snowy mountain at sunrise', attemptId: randomUUID() };
+      assert.ok((await expect(guest(guestBody), 200)).generatedImage.data);
+      await expect(guest(guestBody), 409, 'image_duplicate');
+      await expect(guest({ ...guestBody, attemptId: randomUUID() }), 429, 'image_limit');
+      assert.equal(db.prepare('SELECT count(*) AS n FROM generated_images WHERE conversation = ?').get(root).n, 1);
+      assert.ok((await expect(api('/admin/overview', administrator), 200)).images.today >= 3);
+      await expect(post('/temporary/image', { prompt: 'Another forest', attemptId: randomUUID() }, own), 429, 'provider_rate_limited');
+      db.prepare('UPDATE usage SET estimatedNeurons = ? WHERE id = ?').run(WORKERS_NEURON_BUDGET, fresh.attemptId);
+      await expect(post('/temporary/image', { prompt: 'A forest', attemptId: randomUUID() }, own), 429, 'workers_ai_allowance');
+      await expect(api(conversation, { ...own, method: 'DELETE' }), 200);
+      await expect(api(asset, own), 404, 'conversation_not_found');
+    } finally {
+      unblock?.();
+      finishImage = undefined;
+      db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(other.account, root);
+      if (importedId) db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(admin.account, importedId);
+      db.prepare('DELETE FROM usage WHERE provider = ?').run(FLUX_NAME);
+      await change({ daily: 5 });
+      for (const session of [other, member, admin]) {
+        const hash = createHmac('sha256', usageKey).update(session.account).digest('hex');
+        db.prepare('DELETE FROM request_limits WHERE subject = ?').run(hash);
+      }
     }
   });
 

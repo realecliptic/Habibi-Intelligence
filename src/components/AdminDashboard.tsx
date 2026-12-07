@@ -5,6 +5,7 @@ import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 import { PROVIDER_CHECK_PATH, type AdminOverview, type AdminProviderSummary, type ProviderCheck,
   type SaveProvider, type WorkspaceProviderState } from '../workspace-contract';
 import { ProviderAvailability, ProviderMark } from './ModelPicker';
+import { ImageAdmin } from './ImageAdmin';
 import { AdminAnalytics } from './AdminAnalytics';
 
 const formatCount = new Intl.NumberFormat();
@@ -110,12 +111,16 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
     {data && <>
       <dl className="admin-metrics">
         <div><dt><Activity size={15} aria-hidden="true" /> Requests today</dt>
-          <dd>{formatCount.format(data.providers.reduce((sum, row) => sum + row.requestsToday, 0))}</dd></div>
+          <dd>{formatCount.format(data.providers.reduce((sum, row) => sum + row.requestsToday, data.images?.today ?? 0))}</dd></div>
         <div><dt><CircleAlert size={15} aria-hidden="true" /> Failed or stopped this month</dt>
-          <dd>{formatCount.format(data.providers.reduce((sum, row) => sum + row.errorsThisMonth, 0))}</dd></div>
+          <dd>{formatCount.format(data.providers.reduce((sum, row) => sum + row.errorsThisMonth, data.images?.failed ?? 0))}</dd></div>
         <div><dt><Users size={15} aria-hidden="true" /> Registered accounts</dt>
           <dd>{data.accounts.registered}</dd><dd className="admin-metric-detail">{data.accounts.approved} approved · {data.accounts.suspended} suspended</dd></div>
       </dl>
+      {data.images && <ImageAdmin key={data.checkedAt} images={data.images} onSaved={(settings) => {
+        onProviderState({ imageGeneration: settings.configured && settings.personal });
+        reload();
+      }} />}
       {data.activity && <AdminAnalytics rows={data.activity} checkedAt={data.checkedAt} providers={data.providers} />}
       <div className="admin-dashboard-toolbar admin-provider-heading">
         <div><h3>Providers</h3><p>Daily and monthly totals use UTC. {canCheckProviders && 'A connectivity check uses one AI request.'}</p></div>
