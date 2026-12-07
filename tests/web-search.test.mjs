@@ -71,7 +71,7 @@ test('the Pi signs a bounded Worker relay and Exa only receives the search query
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     if (input === url) return worker.fetch(new Request(url, init), env);
     assert.equal(input, 'https://api.exa.ai/search');
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual');
     assert.equal(init.headers['x-api-key'], env.EXA_API_KEY);
     assert.deepEqual(JSON.parse(init.body), { query: 'current weather in London', type: 'auto', numResults: 4, contents: { highlights: true } });
     calls++;
@@ -96,5 +96,7 @@ test('the Pi signs a bounded Worker relay and Exa only receives the search query
   assert.deepEqual(await search('current weather in London', new AbortController().signal), { sources: [source] });
   responseStatus = 429;
   assert.deepEqual(await search('current weather in London', new AbortController().signal), { limited: true });
-  assert.equal(calls, 2);
+  responseStatus = 302;
+  await assert.rejects(search('current weather in London', new AbortController().signal), /Web search failed/);
+  assert.equal(calls, 3);
 });

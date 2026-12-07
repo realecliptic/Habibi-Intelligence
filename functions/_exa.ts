@@ -36,7 +36,7 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
     if (!apiKey) return workspaceError(503, 'web_search_unavailable');
 
     const result = await fetch('https://api.exa.ai/search', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(WEB_SEARCH_TIMEOUT)]),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(WEB_SEARCH_TIMEOUT)]),
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
       body: JSON.stringify({ query, type: 'auto', numResults: WEB_RESULT_LIMIT, contents: { highlights: true } }),
     });
