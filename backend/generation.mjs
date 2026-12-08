@@ -15,11 +15,11 @@ const REPLY_CHARS = 24_000;
 const COMPARE_GUIDE = 'Compare mode is on. Compare two or more clearly named public products using the supplied web evidence. ' +
   'If fewer than two products are identifiable, ask which ones to compare. Use the user’s language and stated region. ' +
   'Build a comprehensive spec sheet with multiple GFM Markdown tables under category headings. Use one row per specification and one column per product, in the original order. ' +
-  'Include every relevant published specification found across all sources, even when it is only available for one product. For phones, cover launch and variants; dimensions, weight, materials, colours and ingress rating; ' +
-  'display size, panel, resolution, refresh, brightness and protection; chipset, CPU, GPU, RAM, storage and expansion; each rear and front lens, zoom, stabilisation and video; ' +
-  'battery capacity, rated endurance, wired and wireless charging; OS, updates and ecosystem features; cellular bands, SIM, Wi-Fi, Bluetooth, NFC, GNSS and ports; audio, sensors, biometrics, repairability, warranty, price and availability. ' +
-  'Use the equivalent full technical breakdown for other product types. Keep cells compact, preserve units, and cite the relevant source in each factual cell. ' +
-  'Prefer official specifications and distinguish regional, storage, and network variants. Give currency and market for current prices, and distinguish new from refurbished. ' +
+  'For phones, default to core technical specs: display diagonal, panel, resolution, refresh rate and brightness; chipset, CPU, GPU, RAM, storage and expansion; ' +
+  'rear and front cameras, zoom, stabilisation and video; battery capacity, rated endurance and wired and wireless charging; OS and software update support; ' +
+  'cellular, SIM, Wi-Fi, Bluetooth, NFC, ports, biometrics and water resistance. Omit chassis dimensions (height, width, thickness, unfolded or folded size), weight, box measurements, colours, release dates, prices, availability and warranty unless the user specifically asks for them. A general request for all specs still uses the core set. Distinguish screen size from chassis size. ' +
+  'For other product types, give a comprehensive technical breakdown. Keep cells compact, preserve units, and cite the relevant source in each factual cell. ' +
+  'Prefer official specifications and distinguish regional, storage, and network variants. When including prices, give the currency and market and distinguish new from refurbished. ' +
   'Mark missing or conflicting details ❔ Unverified, distinguish verified absence and inapplicable features, and explain important gaps. Put the legend first: ✅ advantage, ➖ similar, ⚠️ trade-off, ❔ unverified. End with key trade-offs by use case.';
 const MAX_MESSAGES = 300;
 const JOHNS_QUESTION = /^(?:who\s+is|who['’]?s)\s+johns[?!.]*$/iu;
