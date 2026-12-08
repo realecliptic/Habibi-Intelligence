@@ -7,6 +7,10 @@ export const WEB_SEARCH_TIMEOUT = 4000;
 export const COMPARE_SOURCE_LIMIT = 2;
 export const COMPARE_EXCERPT_LIMIT = 3000;
 export const COMPARE_SEARCH_TIMEOUT = 7000;
+export const WEB_SEARCH_LIMIT_MAX = { accountDaily: 100, workspaceDaily: 100, workspaceMonthly: 3000 } as const;
+
+export type WebSearchSettings = Record<keyof typeof WEB_SEARCH_LIMIT_MAX, number>;
+export type WebSearchAnalytics = WebSearchSettings & { configured: boolean; today: number; month: number };
 
 export type WebSource = { url: string; title: string; excerpt: string };
 

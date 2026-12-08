@@ -36,7 +36,7 @@ import {
 } from './conversation-tools.mjs';
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
-import { createExaSearch } from './web-search.mjs';
+import { createExaSearch, updateWebSearchSettings, webSearchAnalytics } from './web-search.mjs';
 import { sendGeneratedFile } from './generated-files.mjs';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
@@ -263,8 +263,10 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
   }
   if (path.startsWith('/admin/')) {
     if (!admin) fail(403, 'admin_required');
-    if (path === '/admin/overview' && method === 'GET') return { ...await adminOverview(db), images: imageAnalytics(db, Boolean(flux)) };
+    if (path === '/admin/overview' && method === 'GET') return { ...await adminOverview(db), images: imageAnalytics(db, Boolean(flux)),
+      webSearch: webSearchAnalytics(db, Boolean(webSearch)) };
     if (path === '/admin/images' && method === 'PUT') return updateImageSettings(db, body, Boolean(flux));
+    if (path === '/admin/web-search' && method === 'PUT') return updateWebSearchSettings(db, body, Boolean(webSearch));
     if (path === PROVIDER_CHECK_PATH && method === 'POST') return checkProvider(db, { provider: provider(body.provider), owner, subject });
     if (path === '/admin/providers/model' && method === 'PUT') {
       return selectProviderModel(db, provider(body.provider), text(body.model, 200));

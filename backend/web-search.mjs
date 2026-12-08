@@ -1,10 +1,8 @@
 import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
-import { COMPARE_SEARCH_TIMEOUT, COMPARE_SOURCE_LIMIT, EXA_RELAY_PATH, WEB_QUERY_LIMIT, WEB_RESULT_LIMIT, WEB_SEARCH_TIMEOUT, safeSourceUrl, webSearchIntent } from '../src/web-search-contract.ts';
-import { transaction } from './storage.mjs';
+import { COMPARE_SEARCH_TIMEOUT, COMPARE_SOURCE_LIMIT, EXA_RELAY_PATH, WEB_QUERY_LIMIT, WEB_RESULT_LIMIT, WEB_SEARCH_LIMIT_MAX, WEB_SEARCH_TIMEOUT, safeSourceUrl, webSearchIntent } from '../src/web-search-contract.ts';
+import { transaction, WorkspaceError } from './storage.mjs';
 
-const SEARCHES_PER_ACCOUNT_PER_DAY = 5;
-const SEARCHES_PER_WORKSPACE_PER_DAY = 20;
-const SEARCHES_PER_WORKSPACE_PER_MONTH = 300;
+const MAX_COMPARE_PRODUCTS = 5;
 const marker = /\[\[S?(\d{1,3})\]\]|\[\[\d{1,3}\]\(<?(https?:\/\/[^<>()\s]+)>?\)\]/giu;
 
 export function createExaSearch(key) {
@@ -24,14 +22,33 @@ export function createExaSearch(key) {
   };
 }
 
+function searchSettings(db) {
+  return db.prepare('SELECT accountDaily, workspaceDaily, workspaceMonthly FROM web_search_settings WHERE id = 1').get();
+}
+
+export function webSearchAnalytics(db, configured) {
+  const day = new Date().toISOString().slice(0, 10);
+  const count = db.prepare('SELECT requests FROM web_search_limits WHERE bucket = ? AND period = ?');
+  return { ...searchSettings(db), configured,
+    today: count.get('workspace:day', day)?.requests ?? 0, month: count.get('workspace:month', day.slice(0, 7))?.requests ?? 0 };
+}
+
+export function updateWebSearchSettings(db, body, configured) {
+  for (const [key, max] of Object.entries(WEB_SEARCH_LIMIT_MAX)) {
+    if (!Number.isSafeInteger(body[key]) || body[key] < 0 || body[key] > max) throw new WorkspaceError(400, 'invalid_web_search_limit');
+  }
+  db.prepare('UPDATE web_search_settings SET accountDaily = ?, workspaceDaily = ?, workspaceMonthly = ? WHERE id = 1')
+    .run(body.accountDaily, body.workspaceDaily, body.workspaceMonthly);
+  return webSearchAnalytics(db, configured);
+}
+
 function reserveSearch(db, subject, requests) {
   const day = new Date().toISOString().slice(0, 10);
-  const counters = [
-    ['account:' + subject, day, SEARCHES_PER_ACCOUNT_PER_DAY],
-    ['workspace:day', day, SEARCHES_PER_WORKSPACE_PER_DAY],
-    ['workspace:month', day.slice(0, 7), SEARCHES_PER_WORKSPACE_PER_MONTH],
-  ];
   return transaction(db, () => {
+    const { accountDaily, workspaceDaily, workspaceMonthly } = searchSettings(db);
+    if (!accountDaily || !workspaceDaily || !workspaceMonthly) return { notice: 'Web searches are paused by a workspace administrator.' };
+    const counters = [['account:' + subject, day, accountDaily], ['workspace:day', day, workspaceDaily],
+      ['workspace:month', day.slice(0, 7), workspaceMonthly]];
     const count = db.prepare('SELECT requests FROM web_search_limits WHERE bucket = ? AND period = ?');
     const remaining = counters.map(([bucket, period, limit]) => limit - (count.get(bucket, period)?.requests ?? 0));
     if (remaining[2] <= 0) return { notice: 'The workspace’s monthly web search limit has been reached. It resets on the first day of next month at 00:00 UTC.' };
@@ -54,7 +71,7 @@ function comparisonQueries(query) {
     .replace(/\s+(?:(?:with|including|include|show)\s+(?:all\s+)?(?:spec(?:ification)?s|details)|side[ -]by[ -]side).*$/iu, '');
   const products = [...new Set(productList.split(/\s*(?:,|\|)\s*(?:(?:and|oraz)\s+)?|\s+(?:vs\.?|versus|to|with|and|oraz|i)\s+/iu)
     .map((name) => name.replace(/^the\s+/iu, '').trim()).filter(Boolean))];
-  if (products.length < 2 || products.length > SEARCHES_PER_ACCOUNT_PER_DAY || products.some((name) => name.length > 100)) {
+  if (products.length < 2 || products.length > MAX_COMPARE_PRODUCTS || products.some((name) => name.length > 100)) {
     return [{ query }];
   }
   return products.map((product) => ({ product,

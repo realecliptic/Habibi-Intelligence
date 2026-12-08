@@ -207,6 +207,14 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await api('/conversations/' + id, 'DELETE', adminSession)).status, 404);
   assert.deepEqual((await (await api('', 'GET', otherSession)).json()).conversations, []);
   assert.equal((await api('/admin/limits', 'GET', memberSession)).status, 403);
+  const searchSettings = { accountDaily: 8, workspaceDaily: 30, workspaceMonthly: 500 };
+  assert.equal((await api('/admin/web-search', 'PUT', memberSession, searchSettings)).status, 403);
+  assert.equal((await api('/admin/web-search', 'PUT', adminSession, { ...searchSettings, accountDaily: 101 })).status, 400);
+  const searchUpdate = await api('/admin/web-search', 'PUT', adminSession, searchSettings);
+  assert.equal(searchUpdate.status, 200);
+  assert.deepEqual(await searchUpdate.json(), { ...searchSettings, configured: false, today: 0, month: 0 });
+  assert.deepEqual((await (await api('/admin/overview', 'GET', adminSession)).json()).webSearch,
+    { ...searchSettings, configured: false, today: 0, month: 0 });
   const updateLimits = { provider: 'Gemini', perMinute: 1, daily: 1, monthly: 2, globalMonthly: 2 };
   assert.equal((await api('/admin/limits', 'PUT', adminSession, updateLimits)).status, 200);
   assert.equal((await api('/admin/limits', 'PUT', adminSession, { ...updateLimits, daily: -1 })).status, 400);
@@ -549,7 +557,7 @@ test('v1 conversations and messages survive the Gemma schema upgrade', async () 
     previous.close();
     const updated = openWorkspace(path);
     try {
-      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 16);
+      assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 17);
       assert.equal(updated.prepare("SELECT paused FROM provider_limits WHERE provider = 'Gemma'").get().paused, 0);
       assert.equal(updated.prepare('SELECT provider FROM conversations').get().provider, 'Gemini');
       assert.equal(updated.prepare('SELECT text FROM messages').get().text, 'Keep this message');

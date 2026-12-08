@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { createServer as createVite } from 'vite';
 import { openWorkspace } from '../backend/storage.mjs';
-import { citeWebSources, createExaSearch, searchForReply, webCitationStream } from '../backend/web-search.mjs';
+import { citeWebSources, createExaSearch, searchForReply, updateWebSearchSettings, webCitationStream, webSearchAnalytics } from '../backend/web-search.mjs';
 import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
 import { EXA_RELAY_PATH, webSearchIntent } from '../src/web-search-contract.ts';
 
@@ -83,6 +83,25 @@ test('Compare searches an ordinary product prompt and keeps private text away fr
   } });
   assert.equal(partial.sources.length, 3);
   assert.match(partial.context, /No usable results for these search targets: \["iPhone 16 Pro Max/u);
+});
+
+test('admin search limits take effect immediately without resetting existing usage', async (t) => {
+  const db = openWorkspace(':memory:');
+  t.after(() => db.close());
+  const options = { text: 'Search the web for: current weather in London', subject: 'member',
+    signal: new AbortController().signal, budget: 2200, search: async () => ({ sources: [source] }) };
+  assert.equal(webSearchAnalytics(db, true).accountDaily, 5);
+  assert.ok((await searchForReply(db, options)).sources.length);
+  const limits = { accountDaily: 1, workspaceDaily: 2, workspaceMonthly: 3 };
+  assert.deepEqual(updateWebSearchSettings(db, limits, true), { ...limits, configured: true, today: 1, month: 1 });
+  assert.match((await searchForReply(db, options)).notice, /daily/);
+  assert.ok((await searchForReply(db, { ...options, subject: 'other' })).sources.length);
+  assert.match((await searchForReply(db, { ...options, subject: 'new' })).notice, /daily/);
+  updateWebSearchSettings(db, { ...limits, workspaceDaily: 3, workspaceMonthly: 2 }, true);
+  assert.match((await searchForReply(db, { ...options, subject: 'new' })).notice, /monthly/);
+  updateWebSearchSettings(db, { ...limits, workspaceDaily: 0 }, true);
+  assert.match((await searchForReply(db, { ...options, subject: 'new' })).notice, /paused/);
+  assert.equal(webSearchAnalytics(db, true).month, 2);
 });
 
 test('inline citations only resolve supplied numbers and stream correctly across split markers', () => {

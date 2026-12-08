@@ -1,6 +1,7 @@
 import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
 import type { GeneratedFile } from './generated-file-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
+import type { WebSearchAnalytics } from './web-search-contract.ts';
 
 export const API_PATH = '/api/workspace';
 export const BODY_LIMIT = 32 * 1024;
@@ -186,6 +187,7 @@ export interface AdminOverview {
   providers: AdminProviderSummary[];
   activity?: AdminActivityRow[];
   images?: ImageAnalytics;
+  webSearch?: WebSearchAnalytics;
 }
 
 export interface AdminActivityTotals {
