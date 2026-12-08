@@ -1,6 +1,6 @@
 import { messageWithAttachments } from '../src/attachment-contract.ts';
 import { randomUUID } from 'node:crypto';
-import { CHAT_CONTEXT_MESSAGES, CUSTOM_INSTRUCTIONS_LIMIT, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
+import { CHAT_CONTEXT_MESSAGES, COMPARE_GENERATION_TIMEOUT, CUSTOM_INSTRUCTIONS_LIMIT, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { COMPARE_MAX_OUTPUT, GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_REQUEST_CHARS, recentGemmaContext } from '../src/gemma-relay-contract.ts';
 import { transaction, count, attachGeneratedFiles, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
@@ -242,7 +242,7 @@ async function streamGeneration(db, response, {
   active.set(activeKey, { controller, attemptId, provider, finished: finished.promise });
   const disconnect = () => controller.abort();
   if (!keepOnDisconnect && (!file || temporary)) response.once('close', disconnect);
-  const deadline = AbortSignal.timeout(TIMEOUT);
+  const deadline = AbortSignal.timeout(compare ? COMPARE_GENERATION_TIMEOUT : TIMEOUT);
   const signal = AbortSignal.any([controller.signal, deadline]);
   openStream(response);
   event({ type: 'progress' });

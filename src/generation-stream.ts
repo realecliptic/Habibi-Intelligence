@@ -1,6 +1,6 @@
 import type { ImageAttachment } from './attachment-contract';
 import { FILE_JOB_LIMIT } from './generated-file-contract';
-import { API_PATH, GENERATION_CONTENT_TYPE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
+import { API_PATH, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
 
 const STREAM_IDLE_MS = 22_000;
 const RECOVERY_MS = 65_000;
@@ -19,7 +19,7 @@ export async function streamReply(
   } catch (error) {
     if (signal.aborted || !(error instanceof GenerationError) || !['generation_connection_lost', 'generation_in_progress', 'storage_unavailable'].includes(error.code)) throw error;
     onRecover?.();
-    const deadline = AbortSignal.timeout(RECOVERY_MS);
+    const deadline = AbortSignal.timeout(tone === 'compare' ? GENERATION_LEASE_AGE : RECOVERY_MS);
     const checkSignal = AbortSignal.any([signal, deadline]);
     let misses = 0;
     for (;;) {
