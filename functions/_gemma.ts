@@ -1,5 +1,5 @@
 import {
-  GEMMA_REQUEST_CHARS, GEMMA_MAX_OUTPUT, GEMMA_MODEL, KNOWLEDGE_IMAGE_BYTES, KNOWLEDGE_IMAGE_TYPES,
+  GEMMA_REQUEST_CHARS, COMPARE_MAX_OUTPUT, GEMMA_MODEL, KNOWLEDGE_IMAGE_BYTES, KNOWLEDGE_IMAGE_TYPES,
   verifyGemmaRequest, type GemmaMessage, type KnowledgeImage,
 } from '../src/gemma-relay-contract';
 import { workspaceError } from './_workspace';
@@ -58,7 +58,7 @@ function validInput(data: unknown): data is {
   };
   if (!Array.isArray(messages) || messages.length < 2 || messages.length > 17 ||
       typeof max_tokens !== 'number' || !Number.isInteger(max_tokens) || max_tokens < 1 ||
-      max_tokens > GEMMA_MAX_OUTPUT || typeof stream !== 'boolean' ||
+      max_tokens > COMPARE_MAX_OUTPUT || typeof stream !== 'boolean' ||
       (reasoning !== undefined && typeof reasoning !== 'boolean') || (image !== undefined && !validImage(image))) return false;
   let size = 0;
   for (const [index, message] of messages.entries()) {

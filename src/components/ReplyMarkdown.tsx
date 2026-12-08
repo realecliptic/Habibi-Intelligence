@@ -40,7 +40,7 @@ const components: Components = {
     return <div className="markdown-table-scroll" role="region" aria-label={t('Comparison or data table')} tabIndex={0}><table {...props} /></div>;
   },
   a({ node, children, href, ...props }) {
-    const url = typeof children === 'string' && /^Source [1-4]$/u.test(children) && safeSourceUrl(href);
+    const url = typeof children === 'string' && /^Source (?:[1-9]|10)$/u.test(children) && safeSourceUrl(href);
     return url
       ? <a href={url} className="source-citation" target="_blank" rel="noopener noreferrer" title={new URL(url).hostname}>{children}</a>
       : <a href={href} {...props}>{children}</a>;

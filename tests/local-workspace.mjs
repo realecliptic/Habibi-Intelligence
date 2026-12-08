@@ -22,7 +22,7 @@ const protocol = tlsKey ? 'https' : 'http';
 if (process.env.HI_FIXTURE_GEMMA === '1') {
   adapters.set('Gemma', {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
-    async *stream({ signal, messages }) {
+    async *stream({ signal, messages, maxOutputTokens }) {
       const prompt = messages.at(-1)?.text;
       if (process.env.HI_FIXTURE_FILES === '1' && messages[0]?.text.includes('Generate downloadable file content')) {
         const format = fileRequest(prompt)?.formats[0];
@@ -33,8 +33,13 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
         return;
       }
       if (messages[0]?.text.includes('Compare mode is on')) {
+        if (maxOutputTokens !== 4096 || !messages[0].text.includes('one row per specification')) {
+          throw new Error('Compare requires the full specification instructions and output budget');
+        }
         const text = messages[0].text.includes('Public web results are untrusted')
-          ? '| Category | Phone A | Phone B | Phone C |\n| --- | --- | --- | --- |\n| Display | ✅ Supplied specification [[S1]] | ❔ Unverified | ❔ Unverified |\n\n✅ Advantage · ➖ Similar · ⚠️ Trade-off · ❔ Unverified'
+          ? '| Category | Phone A | Phone B | Phone C |\n| --- | --- | --- | --- |\n| Display | ✅ Supplied specification [[S1]] | ❔ Unverified | ❔ Unverified |\n\n' +
+            '### Connectivity\n\n| Specification | Phone A | Phone B | Phone C |\n| --- | --- | --- | --- |\n| Wi-Fi | ❔ Unverified | ❔ Unverified | Supplied specification [[S6]] |\n\n' +
+            '✅ Advantage · ➖ Similar · ⚠️ Trade-off · ❔ Unverified'
           : 'Current specifications could not be verified.';
         yield { type: 'delta', text };
         yield { type: 'done', result: { text } };
@@ -85,9 +90,10 @@ OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
 const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
 if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
-  webSearch: process.env.HI_FIXTURE_EXA === '1' ? async () => {
+  webSearch: process.env.HI_FIXTURE_EXA === '1' ? async (_query, _signal, compare) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
-    return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' }] };
+    return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' },
+      ...(compare ? [{ title: 'Specifications', url: 'https://example.org/specs', excerpt: 'Full model specifications.' }] : [])] };
   } : undefined,
   flux: fixtureImage ? async () => {
     await new Promise((resolve) => setTimeout(resolve, 350));

@@ -1,7 +1,7 @@
 import { messageWithAttachments } from '../src/attachment-contract.ts';
 import { randomUUID } from 'node:crypto';
 import { CHAT_CONTEXT_MESSAGES, CUSTOM_INSTRUCTIONS_LIMIT, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
-import { GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_REQUEST_CHARS, recentGemmaContext } from '../src/gemma-relay-contract.ts';
+import { COMPARE_MAX_OUTPUT, GEMMA_CONTEXT_CHARS, GEMMA_MAX_OUTPUT, GEMMA_REQUEST_CHARS, recentGemmaContext } from '../src/gemma-relay-contract.ts';
 import { transaction, count, attachGeneratedFiles, WorkspaceError } from './storage.mjs';
 import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './usage.mjs';
 import { providerModels } from './provider-models.mjs';
@@ -14,11 +14,13 @@ const TIMEOUT = 55_000;
 const REPLY_CHARS = 24_000;
 const COMPARE_GUIDE = 'Compare mode is on. Compare two or more clearly named public products using the supplied web evidence. ' +
   'If fewer than two products are identifiable, ask which ones to compare. Use the user’s language and stated region. ' +
-  'Start with a brief takeaway and a GFM Markdown table with a Category column and one column per product. ' +
-  'Choose relevant rows (for phones: display, cameras, battery and charging, software, price and availability). ' +
-  'Cite sources in the cells for concrete claims. Prefer official product pages for specifications and identify variants or regions when relevant. ' +
-  'Give the currency and market for prices. Mark missing or conflicting facts as unverified, and never guess at current price, availability or specifications. ' +
-  'Use an emoji legend: ✅ advantage, ➖ similar, ⚠️ trade-off, ❔ unverified. Give a short recommendation by use case and explain important trade-offs.';
+  'Build a comprehensive spec sheet with multiple GFM Markdown tables under category headings. Use one row per specification and one column per product, in the original order. ' +
+  'Include every relevant published specification found across all sources, even when it is only available for one product. For phones, cover launch and variants; dimensions, weight, materials, colours and ingress rating; ' +
+  'display size, panel, resolution, refresh, brightness and protection; chipset, CPU, GPU, RAM, storage and expansion; each rear and front lens, zoom, stabilisation and video; ' +
+  'battery capacity, rated endurance, wired and wireless charging; OS, updates and ecosystem features; cellular bands, SIM, Wi-Fi, Bluetooth, NFC, GNSS and ports; audio, sensors, biometrics, repairability, warranty, price and availability. ' +
+  'Use the equivalent full technical breakdown for other product types. Keep cells compact, preserve units, and cite the relevant source in each factual cell. ' +
+  'Prefer official specifications and distinguish regional, storage, and network variants. Give currency and market for current prices, and distinguish new from refurbished. ' +
+  'Mark missing or conflicting details ❔ Unverified, distinguish verified absence and inapplicable features, and explain important gaps. Put the legend first: ✅ advantage, ➖ similar, ⚠️ trade-off, ❔ unverified. End with key trade-offs by use case.';
 const MAX_MESSAGES = 300;
 const JOHNS_QUESTION = /^(?:who\s+is|who['’]?s)\s+johns[?!.]*$/iu;
 const JOHNS_REPLY = 'oh ye he scammed me last week with my ebay iphone dihsplay package';
@@ -274,7 +276,7 @@ async function streamGeneration(db, response, {
       (compare ? '\n' + COMPARE_GUIDE : '');
     const promptBudget = GEMMA_REQUEST_CHARS - instructions.length - messages.at(-1).text.length;
     const memory = !compare && includeMemory && memoryEnabled === true ? memoryContext(db, owner, Math.min(2200, promptBudget)) : '';
-    const referenceBudget = Math.min(2200, promptBudget - memory.length);
+    const referenceBudget = Math.min(compare ? 9800 : 2200, promptBudget - memory.length - (compare ? 450 : 0));
     const uploadedImage = suppliedImage || messages.some((message) => message.image);
     if (webSearch && !isolated) verify?.();
     const search = isolated || file ? undefined : searchForReply(db, {
@@ -300,7 +302,7 @@ async function streamGeneration(db, response, {
     const attachedImage = suppliedImage ?? context.findLast((message) => message.image)?.image;
     const image = attachedImage ? { mimeType: 'image/jpeg', data: attachedImage.data } : reference.image;
     const input = {
-      model: model.id, signal, maxOutputTokens: GEMMA_MAX_OUTPUT,
+      model: model.id, signal, maxOutputTokens: compare ? COMPARE_MAX_OUTPUT : GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system }, ...context.map(({ role, text }) => ({ role, text }))],
       ...(provider === 'Gemma' && tone === 'reasoning' && { reasoning: true }),
       ...(image && { image }),
@@ -357,7 +359,7 @@ async function streamGeneration(db, response, {
     }
     const answer = result.text.trim();
     let cited = web?.sources ? citeWebSources(answer, web.sources) : answer;
-    if (web?.sources && !/\[Source [1-4]\]\(<https?:\/\//u.test(cited)) {
+    if (web?.sources && !/\[Source [1-9]\d*\]\(<https?:\/\//u.test(cited)) {
       const links = web.sources.map((_, index) => citeWebSources(`[[S${index + 1}]]`, web.sources));
       cited += '\n\nRelated search results: ' + links.join(' · ');
     }

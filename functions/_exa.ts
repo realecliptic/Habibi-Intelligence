@@ -1,5 +1,5 @@
 import { verifyGemmaRequest } from '../src/gemma-relay-contract';
-import { WEB_HIGHLIGHT_LIMIT, WEB_QUERY_LIMIT, WEB_RESULT_LIMIT, WEB_SEARCH_TIMEOUT, safeSourceUrl, webSnippet, type WebSource } from '../src/web-search-contract';
+import { COMPARE_EXCERPT_LIMIT, COMPARE_SEARCH_TIMEOUT, COMPARE_SOURCE_LIMIT, WEB_HIGHLIGHT_LIMIT, WEB_QUERY_LIMIT, WEB_RESULT_LIMIT, WEB_SEARCH_TIMEOUT, safeSourceUrl, webSnippet, type WebSource } from '../src/web-search-contract';
 import { workspaceError } from './_workspace';
 
 async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number) {
@@ -31,14 +31,17 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
     if (!await verifyGemmaRequest(relayKey, time, signature, 'exa:' + body)) return workspaceError(404, 'route_not_found');
     const data = JSON.parse(body);
     const query = data?.query;
+    const compare = data?.compare === true;
     if (typeof query !== 'string' || webSnippet(query, WEB_QUERY_LIMIT) !== query || query.length < 3 ||
-        Object.keys(data).length !== 1) return workspaceError(400, 'invalid_body');
+        Object.keys(data).length !== (compare ? 2 : 1)) return workspaceError(400, 'invalid_body');
     if (!apiKey) return workspaceError(503, 'web_search_unavailable');
 
+    const numResults = compare ? COMPARE_SOURCE_LIMIT : WEB_RESULT_LIMIT;
     const result = await fetch('https://api.exa.ai/search', {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(WEB_SEARCH_TIMEOUT)]),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(compare ? COMPARE_SEARCH_TIMEOUT : WEB_SEARCH_TIMEOUT)]),
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
-      body: JSON.stringify({ query, type: 'auto', numResults: WEB_RESULT_LIMIT, contents: { highlights: true } }),
+      body: JSON.stringify({ query, type: 'auto', numResults,
+        contents: compare ? { highlights: { maxCharacters: COMPARE_EXCERPT_LIMIT } } : { highlights: true } }),
     });
     if ([402, 429].includes(result.status)) return workspaceError(429, 'web_search_limit');
     if (!result.ok) {
@@ -52,10 +55,10 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
     for (const entry of results) {
       const url = safeSourceUrl(entry?.url);
       const excerpt = Array.isArray(entry?.highlights)
-        ? webSnippet(entry.highlights.filter((line: unknown) => typeof line === 'string').join(' '), WEB_HIGHLIGHT_LIMIT) : '';
+        ? webSnippet(entry.highlights.filter((line: unknown) => typeof line === 'string').join(' '), compare ? COMPARE_EXCERPT_LIMIT : WEB_HIGHLIGHT_LIMIT) : '';
       if (!url || !excerpt || sources.has(url)) continue;
       sources.set(url, { url, title: webSnippet(entry.title, 100) || new URL(url).hostname, excerpt });
-      if (sources.size === WEB_RESULT_LIMIT) break;
+      if (sources.size === numResults) break;
     }
     return Response.json({ sources: [...sources.values()] }, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   } catch (error) {

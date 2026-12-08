@@ -52,17 +52,33 @@ test('search budgeting is persistent across attempts and failed lookups cannot c
 test('Compare searches an ordinary product prompt and keeps private text away from Exa', async (t) => {
   const db = openWorkspace(':memory:');
   t.after(() => db.close());
-  const text = 'Compare iPhone 16 Pro Max, Pura X Max, and Pixel 9 Pro XL';
+  const products = ['iPhone 16 Pro Max (1TB)', 'iPhone 14 Pro (256GB)', 'iPhone 12 Mini (64GB)', 'Samsung Galaxy S20 FE (128GB)'];
+  const text = `Compare ${products[0]} vs. ${products[1]}, ${products[2]}, and ${products[3]} in the UK. Compare every spec.`;
   const queries = [];
-  const options = { text, compare: true, subject: 'member', signal: new AbortController().signal, budget: 2200,
-    search: async (query) => { queries.push(query); return { sources: [source] }; } };
+  const options = { text, compare: true, subject: 'member', signal: new AbortController().signal, budget: 9800,
+    search: async (query, _, compare) => {
+      assert.equal(compare, true);
+      queries.push(query);
+      return { sources: [{ ...source, excerpt: 'specification '.repeat(180) }] };
+    } };
   assert.equal(searchForReply(db, { ...options, compare: false }), undefined);
-  assert.deepEqual((await searchForReply(db, options)).sources, [source]);
+  const reply = await searchForReply(db, options);
+  assert.equal(reply.sources.length, 4);
+  assert.ok(reply.context.length > 6000 && reply.context.length <= options.budget);
+  assert.match(reply.context, /\[\[S4\]\]/u);
+  assert.match((await searchForReply(db, options)).notice, /allowance/);
   assert.match((await searchForReply(db, { ...options, text: `${text} for private@example.org` })).notice, /public query/);
   assert.match((await searchForReply(db, { ...options, hasAttachments: true })).notice, /attachments/);
   assert.match((await searchForReply(db, { ...options, search: undefined })).notice, /unavailable/);
   assert.equal(searchForReply(db, { ...options, text: `${text} without searching` }), undefined);
-  assert.deepEqual(queries, [text]);
+  assert.deepEqual(queries, products.map((name) => `${name} official full technical specifications datasheet hardware features release date price availability UK`));
+  assert.equal(db.prepare("SELECT requests FROM web_search_limits WHERE bucket = 'workspace:day'").get().requests, 4);
+  const partial = await searchForReply(db, { ...options, subject: 'other', search: async (query) => {
+    if (query.startsWith(products[0])) throw Error('One target timed out');
+    return { sources: [source] };
+  } });
+  assert.equal(partial.sources.length, 3);
+  assert.match(partial.context, /No usable results for these search targets: \["iPhone 16 Pro Max/u);
 });
 
 test('inline citations only resolve supplied numbers and stream correctly across split markers', () => {
@@ -90,12 +106,14 @@ test('the Pi signs a bounded Worker relay and Exa only receives the search query
   const env = { EXA_API_KEY: 'worker-test-secret', HI_BACKEND_KEY: key };
   let calls = 0;
   let responseStatus = 200;
+  let compare = false;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     if (input === url) return worker.fetch(new Request(url, init), env);
     assert.equal(input, 'https://api.exa.ai/search');
     assert.equal(init.redirect, 'manual');
     assert.equal(init.headers['x-api-key'], env.EXA_API_KEY);
-    assert.deepEqual(JSON.parse(init.body), { query: 'current weather in London', type: 'auto', numResults: 4, contents: { highlights: true } });
+    assert.deepEqual(JSON.parse(init.body), { query: 'current weather in London', type: 'auto', numResults: compare ? 2 : 4,
+      contents: { highlights: compare ? { maxCharacters: 3000 } : true } });
     calls++;
     return Response.json({ results: [
       { title: source.title, url: source.url, highlights: [source.excerpt], favicon: 'https://example.org/icon' },
@@ -116,9 +134,12 @@ test('the Pi signs a bounded Worker relay and Exa only receives the search query
   assert.equal(calls, 0);
   const search = createExaSearch(key);
   assert.deepEqual(await search('current weather in London', new AbortController().signal), { sources: [source] });
+  compare = true;
+  assert.deepEqual(await search('current weather in London', new AbortController().signal, true), { sources: [source] });
+  compare = false;
   responseStatus = 429;
   assert.deepEqual(await search('current weather in London', new AbortController().signal), { limited: true });
   responseStatus = 302;
   await assert.rejects(search('current weather in London', new AbortController().signal), /Web search failed/);
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 });

@@ -4,6 +4,9 @@ export const WEB_QUERY_LIMIT = 320;
 export const WEB_RESULT_LIMIT = 4;
 export const WEB_HIGHLIGHT_LIMIT = 400;
 export const WEB_SEARCH_TIMEOUT = 4000;
+export const COMPARE_SOURCE_LIMIT = 2;
+export const COMPARE_EXCERPT_LIMIT = 3000;
+export const COMPARE_SEARCH_TIMEOUT = 7000;
 
 export type WebSource = { url: string; title: string; excerpt: string };
 
