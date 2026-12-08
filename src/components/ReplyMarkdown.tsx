@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Nodes, Root } from 'mdast';
 import { safeSourceUrl } from '../web-search-contract';
+import { useCopy } from '../workspace-language';
 import 'katex/dist/katex.min.css';
 
 function displayStandaloneMath() {
@@ -34,6 +35,10 @@ const languageLabels: Record<string, string> = {
 };
 
 const components: Components = {
+  table({ node, ...props }) {
+    const t = useCopy();
+    return <div className="markdown-table-scroll" role="region" aria-label={t('Comparison or data table')} tabIndex={0}><table {...props} /></div>;
+  },
   a({ node, children, href, ...props }) {
     const url = typeof children === 'string' && /^Source [1-4]$/u.test(children) && safeSourceUrl(href);
     return url

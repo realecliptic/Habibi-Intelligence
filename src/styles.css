@@ -1071,7 +1071,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 
 .markdown-content { color: var(--text-2); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .markdown-content > :where(h1, h2, h3, h4, h5, h6) { color: var(--text); line-height: 1.35; }
-.markdown-content > :where(h1, h2, h3, h4, h5, h6, p, ol, ul, blockquote, pre, table, hr) { margin: 0 0 0.8em; }
+.markdown-content > :where(h1, h2, h3, h4, h5, h6, p, ol, ul, blockquote, pre, .markdown-table-scroll, hr) { margin: 0 0 0.8em; }
 .markdown-content > :last-child { margin-bottom: 0; }
 .markdown-content :where(ol, ul) { padding-inline-start: 1.6em; }
 .markdown-content blockquote { padding-inline-start: 0.9em; border-inline-start: 3px solid var(--line-strong); }
@@ -1101,7 +1101,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .generated-file small { display: block; color: var(--muted); font-size: 11px; }
 .generated-file small[role="alert"] { grid-column: 2 / -1; }
 .markdown-content pre,
-.markdown-content table,
+.markdown-table-scroll,
 .markdown-content .katex-display {
   max-width: 100%;
   overflow-x: auto;
@@ -1141,8 +1141,11 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   --text-2: #f3e8fb; --muted: #dfccea; --faint: #d2bedf; --line: #aa94b6; --line-soft: #8c729a;
 }
 :root[data-high-contrast] :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.markdown-content table { display: block; border-spacing: 0; }
-.markdown-content :where(th, td) { border: 1px solid var(--line); padding: 0.35rem 0.65rem; text-align: start; }
+.markdown-table-scroll { border: 1px solid var(--line); border-radius: 9px; }
+.markdown-table-scroll table { width: 100%; border-collapse: collapse; }
+.markdown-table-scroll :where(th, td) { min-width: 8em; padding: 0.55rem 0.75rem; text-align: start; vertical-align: top; }
+.markdown-table-scroll :where(th, td) + :where(th, td) { border-inline-start: 1px solid var(--line); }
+.markdown-table-scroll :is(tbody tr, tr + tr) { border-top: 1px solid var(--line); }
 .markdown-content th { background: var(--surface-2); }
 .markdown-content .katex { overflow-wrap: normal; }
 .markdown-content .katex-display { padding-block: 0.3rem; }

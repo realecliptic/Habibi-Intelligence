@@ -482,6 +482,7 @@ export default function App() {
             {!sharedTarget && <ResponseModePicker
               mode={responseMode}
               reasoningAvailable={displayedModel === 'Gemma' && canGenerate && !guest}
+              compareAvailable={workspace.mode === 'ready' && Boolean(workspace.account?.webSearch || responseMode === 'compare')}
               open={modeOpen}
               onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
               onClose={() => setModeOpen(false)}

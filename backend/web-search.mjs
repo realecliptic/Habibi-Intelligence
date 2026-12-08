@@ -42,10 +42,10 @@ function reserveSearch(db, subject) {
   });
 }
 
-export function searchForReply(db, { text, subject, hasAttachments, search, signal, budget }) {
+export function searchForReply(db, { text, subject, hasAttachments, search, signal, budget, compare = false }) {
   // Temporary attachment text is combined client-side. Keep it away from Exa
   // even for explicit requests in case a client supplied it as the prompt.
-  const intent = webSearchIntent(text, hasAttachments);
+  const intent = webSearchIntent(text, hasAttachments, compare);
   if (!intent) return;
   if (hasAttachments) return { notice: 'Web search is unavailable for a reply with attachments.' };
   if (!intent.query) return { notice: 'Web search needs a short public query.' };

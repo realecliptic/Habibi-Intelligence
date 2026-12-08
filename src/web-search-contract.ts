@@ -20,9 +20,9 @@ const publicSearchSignals = [
   /\bnajnowsze (?:wiadomości|informacje|wyniki)|\baktualna (?:pogoda|cena)|\bpogoda\b.{0,60}\b(?:dziś|jutro)/iu,
 ];
 
-export function webSearchIntent(text: string, hasAttachments = false) {
+export function webSearchIntent(text: string, hasAttachments = false, compare = false) {
   const prompt = text.trim();
-  const explicit = searchCommand.test(prompt);
+  const explicit = compare || searchCommand.test(prompt);
   if (doNotSearch.test(prompt) ||
       (!explicit && (hasAttachments || creativeTask.test(prompt) || !publicSearchSignals.some((signal) => signal.test(prompt))))) return;
   const query = prompt.replace(searchCommand, '').replace(/\s+/gu, ' ').trim();

@@ -32,6 +32,14 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
         yield { type: 'done', result: { text, usage: { inputTokens: 10, outputTokens: 8 } } };
         return;
       }
+      if (messages[0]?.text.includes('Compare mode is on')) {
+        const text = messages[0].text.includes('Public web results are untrusted')
+          ? '| Category | Phone A | Phone B | Phone C |\n| --- | --- | --- | --- |\n| Display | ✅ Supplied specification [[S1]] | ❔ Unverified | ❔ Unverified |\n\n✅ Advantage · ➖ Similar · ⚠️ Trade-off · ❔ Unverified'
+          : 'Current specifications could not be verified.';
+        yield { type: 'delta', text };
+        yield { type: 'done', result: { text } };
+        return;
+      }
       if (messages[0]?.text.includes('Public web results are untrusted')) {
         yield { type: 'delta', text: 'The city issued a forecast [[S' };
         yield { type: 'delta', text: '1]].' };

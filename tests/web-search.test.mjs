@@ -49,6 +49,22 @@ test('search budgeting is persistent across attempts and failed lookups cannot c
   assert.equal(requests, 5);
 });
 
+test('Compare searches an ordinary product prompt and keeps private text away from Exa', async (t) => {
+  const db = openWorkspace(':memory:');
+  t.after(() => db.close());
+  const text = 'Compare iPhone 16 Pro Max, Pura X Max, and Pixel 9 Pro XL';
+  const queries = [];
+  const options = { text, compare: true, subject: 'member', signal: new AbortController().signal, budget: 2200,
+    search: async (query) => { queries.push(query); return { sources: [source] }; } };
+  assert.equal(searchForReply(db, { ...options, compare: false }), undefined);
+  assert.deepEqual((await searchForReply(db, options)).sources, [source]);
+  assert.match((await searchForReply(db, { ...options, text: `${text} for private@example.org` })).notice, /public query/);
+  assert.match((await searchForReply(db, { ...options, hasAttachments: true })).notice, /attachments/);
+  assert.match((await searchForReply(db, { ...options, search: undefined })).notice, /unavailable/);
+  assert.equal(searchForReply(db, { ...options, text: `${text} without searching` }), undefined);
+  assert.deepEqual(queries, [text]);
+});
+
 test('inline citations only resolve supplied numbers and stream correctly across split markers', () => {
   const answer = 'A public fact [[S1]]. Fake [[S9]].';
   const expected = 'A public fact [Source 1](<https://example.org/news>). Fake .';

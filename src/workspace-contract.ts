@@ -19,7 +19,7 @@ export const CUSTOM_INSTRUCTIONS_LIMIT = 1500;
 export const MEMORY_NOTE_LIMIT = 200;
 export const MEMORY_CAPACITY = 8;
 export const MEMORY_PATH = '/memory';
-export const RESPONSE_MODES = ['standard', 'playful', 'reasoning'] as const;
+export const RESPONSE_MODES = ['standard', 'playful', 'reasoning', 'compare'] as const;
 export type ResponseMode = (typeof RESPONSE_MODES)[number];
 
 export type MemoryNote = { id: string; text: string; createdAt: string };
