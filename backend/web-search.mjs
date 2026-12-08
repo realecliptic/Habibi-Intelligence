@@ -33,12 +33,16 @@ function reserveSearch(db, subject, requests) {
   ];
   return transaction(db, () => {
     const count = db.prepare('SELECT requests FROM web_search_limits WHERE bucket = ? AND period = ?');
-    if (counters.some(([bucket, period, limit]) => (count.get(bucket, period)?.requests ?? 0) + requests > limit)) return false;
+    const remaining = counters.map(([bucket, period, limit]) => limit - (count.get(bucket, period)?.requests ?? 0));
+    if (remaining[2] <= 0) return { notice: 'The workspace’s monthly web search limit has been reached. It resets on the first day of next month at 00:00 UTC.' };
+    const available = Math.min(...remaining);
+    if (available <= 0) return { notice: 'The daily web search limit has been reached. It resets at 00:00 UTC.' };
+    const reserved = available >= requests ? requests : 1;
     const increment = db.prepare(`INSERT INTO web_search_limits(bucket, period, requests) VALUES (?, ?, ?)
       ON CONFLICT(bucket) DO UPDATE SET period = excluded.period,
         requests = CASE WHEN period = excluded.period THEN requests + excluded.requests ELSE excluded.requests END`);
-    for (const [bucket, period] of counters) increment.run(bucket, period, requests);
-    return true;
+    for (const [bucket, period] of counters) increment.run(bucket, period, reserved);
+    return { reserved };
   });
 }
 
@@ -69,9 +73,11 @@ export function searchForReply(db, { text, subject, hasAttachments, search, sign
 
   async function lookup() {
     signal.throwIfAborted();
-    const queries = compare ? comparisonQueries(intent.query) : [{ query: intent.query }];
-    if (!reserveSearch(db, subject, queries.length)) return { notice: queries.length > 1
-      ? 'There is not enough web search allowance left to research each product.' : 'The web search limit has been reached.' };
+    const planned = compare ? comparisonQueries(intent.query) : [{ query: intent.query }];
+    const reservation = reserveSearch(db, subject, planned.length);
+    if (reservation.notice) return { notice: reservation.notice };
+    const combined = reservation.reserved < planned.length;
+    const queries = combined ? [{ query: intent.query }] : planned;
     try {
       const results = await Promise.allSettled(queries.map(async ({ query }) => search(query, signal, compare)));
       signal.throwIfAborted();
@@ -105,7 +111,8 @@ export function searchForReply(db, { text, subject, hasAttachments, search, sign
           sources.push(candidate);
         }
       }
-      if (sources.length) return { sources, context: guide + coverage + JSON.stringify(passages) };
+      if (sources.length) return { sources, context: guide + coverage + JSON.stringify(passages),
+        ...(combined && { coverageNotice: 'Used one combined web search because the remaining allowance could not cover separate lookups. Some specs may have fewer sources.' }) };
       return { notice: 'There was insufficient room to include the web sources.' };
     } catch {
       signal.throwIfAborted();

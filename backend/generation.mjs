@@ -309,7 +309,8 @@ async function streamGeneration(db, response, {
     };
     let result;
     const replaceCitations = web?.sources ? webCitationStream(web.sources) : undefined;
-    const notice = web?.notice ? `*${web.notice} The reply below has no live web verification.*\n\n` : '';
+    const notice = web?.notice ? `*${web.notice} The reply below has no live web verification.*\n\n`
+      : web?.coverageNotice ? `*${web.coverageNotice}*\n\n` : '';
     if (notice) event({ type: 'delta', text: notice });
     if (adapter.stream) {
       for await (const piece of adapter.stream(input)) {

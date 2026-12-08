@@ -66,13 +66,17 @@ test('Compare searches an ordinary product prompt and keeps private text away fr
   assert.equal(reply.sources.length, 4);
   assert.ok(reply.context.length > 6000 && reply.context.length <= options.budget);
   assert.match(reply.context, /\[\[S4\]\]/u);
-  assert.match((await searchForReply(db, options)).notice, /allowance/);
+  const [combined, exhausted] = await Promise.all([searchForReply(db, options), searchForReply(db, options)]);
+  assert.equal(combined.sources.length, 1);
+  assert.match(combined.coverageNotice, /one combined web search/u);
+  assert.equal(combined.notice, undefined);
+  assert.match(exhausted.notice, /daily web search limit.*00:00 UTC/u);
   assert.match((await searchForReply(db, { ...options, text: `${text} for private@example.org` })).notice, /public query/);
   assert.match((await searchForReply(db, { ...options, hasAttachments: true })).notice, /attachments/);
   assert.match((await searchForReply(db, { ...options, search: undefined })).notice, /unavailable/);
   assert.equal(searchForReply(db, { ...options, text: `${text} without searching` }), undefined);
-  assert.deepEqual(queries, products.map((name) => `${name} official full technical specifications datasheet hardware features release date price availability UK`));
-  assert.equal(db.prepare("SELECT requests FROM web_search_limits WHERE bucket = 'workspace:day'").get().requests, 4);
+  assert.deepEqual(queries, [...products.map((name) => `${name} official full technical specifications datasheet hardware features release date price availability UK`), text]);
+  assert.equal(db.prepare("SELECT requests FROM web_search_limits WHERE bucket = 'workspace:day'").get().requests, 5);
   const partial = await searchForReply(db, { ...options, subject: 'other', search: async (query) => {
     if (query.startsWith(products[0])) throw Error('One target timed out');
     return { sources: [source] };
