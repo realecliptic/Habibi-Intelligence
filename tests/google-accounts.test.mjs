@@ -834,7 +834,9 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
           if (model === FLUX_MODEL) return { image: fluxTestImage.toString('base64') };
           const rejected = body.prompt === 'Fixture rejected prompt' ||
             (body.prompt === 'Fixture rejected image' && Array.isArray(input.messages.at(-1).content));
-          return { response: rejected ? 'DENY' : 'ALLOW' };
+          if (body.prompt === 'Fixture ambiguous screening') return { response: 'Cannot decide.' };
+          if (body.prompt === 'Fixture incomplete screening' && capture.length === 1) return {};
+          return { response: rejected ? 'DENY' : 'ALLOW.' };
         } }, ...overrides },
       });
     };
@@ -850,7 +852,13 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, FLUX_MODEL, GEMMA_MODEL]);
     assert.deepEqual(capture[1].input, { prompt: 'A blue house in snow', steps: 4 });
     assert.equal(capture[2].input.messages.at(-1).content.at(-1).type, 'image_url');
-    await expect(callRelay({ prompt: 'Fixture rejected image' }), 422, 'image_prompt_blocked');
+    await expect(callRelay({ prompt: 'Fixture rejected image' }), 422, 'image_safety_blocked');
+    capture.length = 0;
+    await expect(callRelay({ prompt: 'Fixture ambiguous screening' }), 503, 'image_safety_unavailable');
+    assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, GEMMA_MODEL]);
+    capture.length = 0;
+    assert.equal((await callRelay({ prompt: 'Fixture incomplete screening' })).status, 200);
+    assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, GEMMA_MODEL, FLUX_MODEL, GEMMA_MODEL]);
   });
 
   await t.test('image persistence, guest isolation, sharing, duplicates, retries and charged allowances', async () => {
@@ -899,6 +907,9 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       assert.equal(reply.generatedImage.data, undefined);
       const storedImage = (await expect(api(shared, editor), 200)).messages.at(-1);
       assert.deepEqual(storedImage.generatedImage, reply.generatedImage);
+      const recovered = await expect(api(conversation + '/generation/' + prompt.id, own), 200);
+      assert.equal(recovered.state, 'complete');
+      assert.deepEqual(recovered.message.generatedImage, reply.generatedImage);
       const asset = '/generated-image/' + other.account + '/' + root + '/' + reply.id;
       assert.equal((await expect(post(shared + '/generate-image', request, editor), 200)).id, reply.id);
       const download = await api(asset, editor);

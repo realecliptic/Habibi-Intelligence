@@ -17,8 +17,16 @@ export function fluxAdapter(key) {
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
         'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux:' + body) },
     });
-    if (response.status === 422) fail(422, 'image_prompt_blocked');
+    if (response.status === 422) {
+      const { error } = await response.json().catch(() => ({}));
+      fail(422, error === 'image_safety_blocked' ? error : 'image_prompt_blocked');
+    }
     if (response.status === 429) fail(429, 'image_provider_limit');
+    if (response.status === 502) fail(502, 'image_invalid');
+    if (response.status === 503) {
+      const { error } = await response.json().catch(() => ({}));
+      if (error === 'image_safety_unavailable') fail(503, error);
+    }
     if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg' || !response.body) fail(503, 'image_unavailable');
     const chunks = [];
     let length = 0;
@@ -100,7 +108,7 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
   }
   let reservation;
   try {
-    if (job) checkStorage(db, owner, conversation, FLUX_IMAGE_LIMIT);
+    if (job) checkStorage(db, owner, conversation, 1);
     reservation = reserveUsage(db, subject, FLUX_NAME, undefined, owner, collaboration, { id: attemptId, guest });
     verify();
     const bytes = Buffer.from(await adapter(description));
@@ -128,6 +136,7 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
       if (reservation) finalizeUsage(db, reservation, 'error');
     });
     if (error instanceof WorkspaceError) throw error;
+    if (error?.name === 'TimeoutError') fail(504, 'image_timed_out');
     fail(503, 'image_unavailable');
   }
 }

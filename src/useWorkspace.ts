@@ -5,7 +5,7 @@ import {
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount, type WorkspaceProviderState,
 } from './workspace-contract';
 
-import { GenerationError, streamReply, streamTemporaryReply } from './generation-stream';
+import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply } from './generation-stream';
 import { fileRequest } from './generated-file-contract';
 import { recentGemmaContext } from './gemma-relay-contract';
 
@@ -24,6 +24,11 @@ const messages: Record<string, string> = {
   image_duplicate: 'This image request was already submitted. Refresh the chat to check its result.',
   image_prompt_invalid: 'Describe the image in 1 to 2,048 characters.',
   image_prompt_blocked: 'That prompt did not pass image safety checks. Try a different subject.',
+  image_safety_blocked: 'The image did not pass its safety check. Try describing a different image.',
+  image_safety_unavailable: 'The image safety check could not finish. Try again in a moment.',
+  image_timed_out: 'Image generation timed out. Try again in a moment.',
+  image_rate_limited: 'Too many image requests in a short time. Wait a minute before retrying.',
+  image_connection_lost: 'The connection to image generation was interrupted. Check the chat before retrying.',
   image_edit_unsupported: 'FLUX creates new images from text. It cannot edit an uploaded or generated picture.',
   file_prompt_invalid: 'Describe the files you want to create. A request can create up to five files.',
   file_invalid: 'The model did not produce a complete file. Try a shorter or more specific request.',
@@ -101,6 +106,21 @@ export async function workspaceRequest<T>(path = '', method = 'GET', data?: obje
   } catch (error) {
     if (error instanceof WorkspaceRequestError || signal?.aborted) throw error;
     throw new WorkspaceRequestError('storage_unavailable');
+  }
+}
+
+export async function workspaceImageRequest(path: string, data: object, signal: AbortSignal, saved?: { id: string; promptId: string }) {
+  try {
+    return await workspaceRequest<SavedConversation['messages'][number]>(path, 'POST', data, signal);
+  } catch (error) {
+    if (signal.aborted || !(error instanceof WorkspaceRequestError)) throw error;
+    if (error.code === 'provider_rate_limited') throw new WorkspaceRequestError('image_rate_limited');
+    if (saved && ['storage_unavailable', 'generation_in_progress', 'image_duplicate'].includes(error.code)) {
+      const message = await recoverGeneration(saved.id, saved.promptId, signal, accountHeaders(), 65_000);
+      if (message?.generatedImage) return message;
+    }
+    if (error.code === 'storage_unavailable') throw new WorkspaceRequestError('image_connection_lost');
+    throw error;
   }
 }
 
@@ -311,9 +331,9 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
-      const message = wantsImage ? await workspaceRequest<SavedConversation['messages'][number]>(
-        temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`, 'POST',
-        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: crypto.randomUUID() }, controller.signal)
+      const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
+        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: crypto.randomUUID() }, controller.signal,
+        temporary ? undefined : { id: chat.id, promptId: prompt })
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
           tone, controller.signal, accountHeaders(), onDelta, onSearch)

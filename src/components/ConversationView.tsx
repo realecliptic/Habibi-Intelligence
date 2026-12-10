@@ -4,12 +4,14 @@ import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
 import { ArrowDown, Copy, GitBranch, Image as Picture, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
 import { useReadAloud } from './useReadAloud';
 
-const ReplyMarkdown = lazy(() => import('./ReplyMarkdown'));
+const loadReplyMarkdown = () => import('./ReplyMarkdown');
+const ReplyMarkdown = lazy(loadReplyMarkdown);
+const replyProgress = ['Preparing a response…', 'Looking at it…', 'Pondering…', 'Connecting the dots…', 'Mulling it over…', 'Putting it together…'];
 
 type ConversationViewProps = {
   conversation: string | null;
@@ -225,10 +227,22 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
 
 function PreparingResponse({ searching, filePending }: { searching?: boolean; filePending?: boolean }) {
   const t = useCopy();
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (filePending) return;
+    void loadReplyMarkdown().catch(() => undefined);
+    if (searching) return;
+    const timer = window.setInterval(() => setStep((current) => (current + 1) % replyProgress.length), 3200);
+    return () => window.clearInterval(timer);
+  }, [filePending, searching]);
+  const status = filePending ? 'Creating your file…' : searching ? 'Searching the web…' : 'Preparing a response…';
   return (
     <div className="response-status" role="status">
       <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>{t(filePending ? 'Creating your file…' : searching ? 'Searching the web…' : 'Preparing a response…')}</span>
+      {filePending || searching ? <span>{t(status)}</span> : <>
+        <span className="response-status-accessible">{t(status)}</span>
+        <span aria-hidden="true">{t(replyProgress[step])}</span>
+      </>}
     </div>
   );
 }

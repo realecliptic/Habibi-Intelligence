@@ -266,7 +266,7 @@ export default function App() {
         body: JSON.stringify({ prompt, attemptId: crypto.randomUUID() }),
       });
       const data = await response.json();
-      if (!response.ok) throw new WorkspaceRequestError(data.error);
+      if (!response.ok) throw new WorkspaceRequestError(data.error === 'provider_rate_limited' ? 'image_rate_limited' : data.error);
       const reply: SavedMessage = data;
       setGuestMessages((current) => [...current, reply]);
     } catch (error) {

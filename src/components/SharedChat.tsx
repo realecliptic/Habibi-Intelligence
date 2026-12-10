@@ -2,7 +2,7 @@ import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contrac
 import { fileInstruction, fileRequest } from '../generated-file-contract';
 import { Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { accountHeaders, WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
+import { accountHeaders, WorkspaceRequestError, workspaceImageRequest, workspaceRequest } from '../useWorkspace';
 import { GenerationError, streamGeneration } from '../generation-stream';
 import { type SharedConversationState, type SharedTarget } from '../workspace-contract';
 import { ConversationView } from './ConversationView';
@@ -99,7 +99,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
   async function generate(promptId: string, controller: AbortController, image = false) {
     if (image) {
       setImagePending(true);
-      try { await workspaceRequest(path + '/generate-image', 'POST', { promptId, attemptId: crypto.randomUUID() }, controller.signal); }
+      try { await workspaceImageRequest(path + '/generate-image', { promptId, attemptId: crypto.randomUUID() }, controller.signal); }
       finally { setImagePending(false); }
       return;
     }

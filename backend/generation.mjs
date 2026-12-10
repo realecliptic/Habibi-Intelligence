@@ -46,6 +46,16 @@ export async function stopConversation(owner, id, prompt, attemptId) {
   return { stopped: true };
 }
 
+function savedReply(db, owner, conversation, reply) {
+  const entry = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, i.width, i.height, i.prompt AS promptId
+    FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
+    WHERE m.owner = ? AND m.conversation = ? AND m.id = ?`).get(owner, conversation, reply);
+  if (!entry) return;
+  const { width, height, promptId, ...message } = entry;
+  return attachGeneratedFiles(db, owner, conversation,
+    [{ ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) }])[0];
+}
+
 export function claim(db, owner, conversation, prompt, replace, image = false) {
   return transaction(db, () => {
     const started = Date.now();
@@ -57,15 +67,10 @@ export function claim(db, owner, conversation, prompt, replace, image = false) {
     const previous = db.prepare('SELECT reply, replaced, completed FROM generations WHERE owner = ? AND conversation = ? AND prompt = ?')
       .get(owner, conversation, prompt);
     if (previous?.completed && (!replace || previous.replaced === replace)) {
-      const existing = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, i.width, i.height, i.prompt AS promptId
-        FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
-        WHERE m.owner = ? AND m.conversation = ? AND m.id = ?`).get(owner, conversation, previous.reply);
+      const existing = savedReply(db, owner, conversation, previous.reply);
       if (existing) {
-        const { width, height, promptId, ...message } = existing;
-        if (Boolean(width) !== image) throw new WorkspaceError(409, 'prompt_not_current');
-        const [withFiles] = attachGeneratedFiles(db, owner, conversation,
-          [{ ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) }]);
-        return { message: withFiles };
+        if (Boolean(existing.generatedImage) !== image) throw new WorkspaceError(409, 'prompt_not_current');
+        return { message: existing };
       }
     }
     if (db.prepare('SELECT 1 FROM generations WHERE owner = ? AND conversation = ? AND completed = 0').get(owner, conversation)) {
@@ -156,9 +161,8 @@ export function generationStatus(db, owner, conversation, prompt) {
   const job = db.prepare(`SELECT reply, replaced, completed, started FROM generations
     WHERE owner = ? AND conversation = ? AND prompt = ?`).get(owner, conversation, prompt);
   if (job?.completed) {
-    const message = db.prepare(`SELECT id, role, text, timestamp, finishReason, feedback FROM messages
-      WHERE owner = ? AND conversation = ? AND id = ?`).get(owner, conversation, job.reply);
-    if (message) return { state: 'complete', message: attachGeneratedFiles(db, owner, conversation, [message])[0], replaced: job.replaced };
+    const message = savedReply(db, owner, conversation, job.reply);
+    if (message) return { state: 'complete', message, replaced: job.replaced };
   }
   return { state: job && !job.completed && job.started >= Date.now() - GENERATION_LEASE_AGE ? 'running' : 'idle' };
 }
