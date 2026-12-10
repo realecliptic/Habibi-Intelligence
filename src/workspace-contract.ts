@@ -138,6 +138,7 @@ export interface WorkspaceProviderState {
 }
 
 export interface WorkspaceAccount extends WorkspaceProviderState {
+  activeGeneration?: string;
   profile: GoogleProfile;
   role: 'member' | 'admin';
   preferences: Partial<Preferences>;

@@ -28,6 +28,9 @@ import { getDraft, setDraft, useWorkspace, workspaceRequest, WorkspaceRequestErr
 import { type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, WorkspaceLanguage } from './workspace-language';
+import { useDeviceExperience } from './device-experience';
+import { NotificationOnboarding } from './components/DevicePermissions';
+import { notificationTarget } from './notification-contract';
 
 const MOBILE_NAV_QUERY = '(max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse)';
 
@@ -95,6 +98,49 @@ export default function App() {
   const sharing = workspace.account?.sharingSupported === true;
   const sharedTarget = activeShare ?? (sharing && active && owner && (active.shared || ownedShares.includes(active.id))
     ? { owner, id: active.id } : undefined);
+  const viewedChat = view === 'chat' && (sharedTarget?.id ?? (!temporary && active?.id));
+  const device = useDeviceExperience(owner, viewedChat ? '/workspace?conversation=' + viewedChat +
+    (sharedTarget && sharedTarget.owner !== owner ? '&owner=' + sharedTarget.owner : '') : '/workspace');
+  const [incomingLink, setIncomingLink] = useState(() => notificationTarget(window.location.pathname + window.location.search));
+  const reconnect = useEffectEvent(() => { if (workspace.mode === 'unavailable') workspace.retry(); });
+  useEffect(() => {
+    const handle = () => reconnect();
+    window.addEventListener('online', handle);
+    return () => window.removeEventListener('online', handle);
+  }, []);
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.source !== navigator.serviceWorker.controller || event.data?.type !== 'hi-notification-open') return;
+      setIncomingLink(notificationTarget(event.data.path));
+    };
+    navigator.serviceWorker?.addEventListener('message', receive);
+    const clearBadge = () => { if (!document.hidden) void navigator.clearAppBadge?.().catch(() => {}); };
+    clearBadge();
+    document.addEventListener('visibilitychange', clearBadge);
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', receive);
+      document.removeEventListener('visibilitychange', clearBadge);
+    };
+  }, []);
+  const followLink = useEffectEvent((link: string) => {
+    const params = new URL(link, window.location.origin).searchParams;
+    const id = params.get('conversation');
+    const sharedOwner = params.get('owner');
+    const section = params.get('settings');
+    if (section) {
+      setSettingsSection(section === 'security' && !workspace.account?.twoFactorSupported ? 'privacy' : section);
+      setView('settings');
+    } else if (id && sharedOwner && sharedOwner !== owner) {
+      setActiveShare({ owner: sharedOwner, id });
+      setView('chat');
+    } else if (id) { void openSaved(id); }
+  });
+  useEffect(() => {
+    if (!owner || !incomingLink || workspace.busy) return;
+    followLink(incomingLink);
+    setIncomingLink(undefined);
+    if (window.location.search) history.replaceState(null, '', '/workspace');
+  }, [owner, incomingLink, workspace.busy]);
   const attachments = useAttachmentDraft(input, JSON.stringify([owner, workspace.mode, view, temporary, active?.id, sharedTarget]));
   const chatTools = workspace.account?.conversationTools === true;
   const folders = workspace.account?.folders ?? [];
@@ -159,6 +205,7 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15101d' : '#f8f5fc');
     root.dataset.accent = appearance.accentColor;
     root.dataset.chatText = appearance.chatTextSize;
     root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
@@ -300,6 +347,7 @@ export default function App() {
 
   async function submit(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    if (!device.online || workspace.replyDraft?.restored) return;
     if (workspace.busy || guestImageBusy.current || attachments.loading) return;
     const text = input.trim();
     if (workspace.account?.webSearch && text === t(WEB_SEARCH_PREFIX)) {
@@ -407,8 +455,8 @@ export default function App() {
       onKeyDown={onKeyDown}
       inputRef={inputRef}
       loading={workspace.busy || guestGenerating}
-      onStop={workspace.replyDraft !== null && !workspace.replyDraft.image ? workspace.stopReply : undefined}
-      readOnly={workspace.busy || guestGenerating}
+      onStop={workspace.replyDraft !== null && !workspace.replyDraft.image && (!workspace.replyDraft.restored || workspace.replyDraft.stoppable) ? workspace.stopReply : undefined}
+      readOnly={workspace.busy || guestGenerating || !device.online || workspace.replyDraft?.restored === true}
       maxLength={imageSelected ? FLUX_PROMPT_LIMIT : attachments.remaining}
       imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
       onWebSearch={workspace.account?.webSearch && canGenerate && !active?.shared && !attachments.files.length ? () => {
@@ -526,11 +574,12 @@ export default function App() {
             </a>
           </div>
         </header>
+        {!device.online && <div className="device-offline-banner" role="status">You’re offline. AI tools need a connection. <a href="/pwa/offline.html">Open offline copies</a></div>}
 
         {view === 'settings' ? (
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
-            onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} />
+            onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device} />
         ) : sharedTarget ? (
           <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} onLeave={() => {
             setIncomingShares((current) => current.filter((chat) => chat.id !== sharedTarget.id || chat.owner !== sharedTarget.owner));
@@ -571,7 +620,7 @@ export default function App() {
             onContinue={active && canGenerate && !workspace.busy ? () => {
               void workspace.save('Continue your previous answer from where it stopped.', active.provider, responseMode, () => undefined);
             } : undefined}
-            onRetry={!workspace.busy && !guestGenerating && displayedMessages.at(-1)?.role === 'user'
+            onRetry={!workspace.busy && !workspace.replyDraft?.restored && !guestGenerating && displayedMessages.at(-1)?.role === 'user'
               && (displayedMessages.at(-1)?.imagePrompt ? imageEnabled : canGenerate && workspace.mode !== 'guest')
               ? () => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.text);
                 else workspace.retryReply(responseMode); } : undefined}
@@ -581,6 +630,7 @@ export default function App() {
         )}
         {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
       </main>
+      {owner && <NotificationOnboarding device={device} />}
       {chatMenu && menuChat && <ConversationActions key={(incomingMenu?.owner ?? '') + '/' + menuChat.id}
         target={{ ...chatMenu, chat: menuChat }} busy={workspace.busy} folders={folders} onClose={closeChatMenu}
         rename={(title) => workspace.rename(menuChat.id, title)} remove={() => workspace.remove(menuChat.id)}

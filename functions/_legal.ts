@@ -28,6 +28,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Image generation.</strong> When you ask for a generated image, Cloudflare Workers AI screens the description and generates the image with FLUX.1 Schnell. The moderation service also checks the result. Saved image replies are stored with the chat and included in backups, exports and sharing. Guest and temporary image replies remain in the open tab. Guest image limits use a server-generated pseudonymous value based on the requesting IP address.</li>
       <li><strong>Generated files.</strong> Your selected AI provider receives the request and relevant chat context. The workspace creates the download on its backend. Files in saved conversations follow the chat’s retention and sharing permissions, including anyone links. Account exports include the content needed to rebuild those files. Temporary files remain in the open chat.</li>
       <li><strong>Dictation and read aloud.</strong> If you choose to use these controls, your browser or device processes microphone audio for dictation and reply text for playback. It may use a remote speech service under its own privacy terms. Habibi Intelligence does not receive or store the audio. Dictated text stays in the draft until you send it, then follows the same handling as a typed message.</li>
+      <li><strong>Device notifications and offline copies.</strong> If you enable notifications, we store browser delivery details and the device label with your session. The browser’s push service delivers encrypted notifications. Notifications use generic wording by default. You can disable notifications, change preview settings or remove devices in Privacy. If you choose to save an offline conversation, its encrypted text copy stays in this browser and needs your separate passphrase.</li>
       <li><strong>Habibi Land knowledge.</strong> For relevant questions, your selected AI provider receives public references and, where configured, excerpts from an approved read-only Google Drive folder. For visual questions, it can also receive one matching image. We keep a short-lived in-memory index of approved sources. Replies that describe or quote these sources can be kept in saved chats like other replies.</li>
       <li><strong>Public web search.</strong> When the feature is enabled, we send the text of the current search query to Exa to retrieve relevant web pages. This can happen automatically for questions that need up-to-date sources, including in temporary chats. We send the query without your workspace profile, chat history, attachments, saved memory, or Google Drive content. Your selected AI provider can receive excerpts from the results, and links to cited pages stay with saved replies. We store search counts to enforce limits.</li>
       <li><strong>Personal API keys.</strong> If you connect a provider in Settings, your key is stored encrypted on the backend and used to authenticate requests to that provider. Account exports and database backups exclude API keys. Removing a key here disconnects it from the workspace. You can revoke it with the provider.</li>
@@ -78,6 +79,7 @@ const policies: Record<LegalLink['id'], string> = {
     </ul>
     <h2>Browser storage</h2>
     <p>Browser storage remembers the current tab’s unsent draft and open conversation, and saves the weather widget’s location and temperature unit on this device. Guest personalization preferences stay in the current tab. Clearing site data removes those browser copies. For signed-in users, appearance, language, accessibility, response tone and selected model are saved to the workspace account.</p>
+    <p>The installed app stores a public offline screen and remembers whether it has offered notification setup on this installation. Offline conversation copies are optional and encrypted with a separate passphrase. You can remove them under Settings → Privacy.</p>
     <p>See the <a href="/privacy">Privacy Policy</a> for more information. Questions about cookies can go to ${contact}.</p>
   `,
 };
@@ -102,6 +104,8 @@ export function renderHelpPage() {
     ['support', 'Contact and support'],
   ];
   return renderArticle('Help centre', `
+    <h2>Install Habibi Intelligence</h2>
+    <p>On iPhone or iPad, open Safari’s Share menu and choose <strong>Add to Home Screen</strong>. Open the H.I. icon to sign in. Go to <strong>Settings → Privacy → Device permissions</strong> to manage notifications or save an encrypted offline copy of a personal chat. AI replies still need an internet connection.</p>
     <p class="help-intro">Find your way around Tech Kidz, get unstuck, or learn how to manage your Habibi Intelligence account.</p>
     <nav class="help-topics" aria-label="Help topics">
       ${topics.map(([id, title]) => `<a href="#${id}">${title}</a>`).join('')}

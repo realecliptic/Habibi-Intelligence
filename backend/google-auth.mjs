@@ -186,7 +186,7 @@ export async function signIn(db, { clientId, verify }, { credential }, nonce, ol
       randomUUID(), hash(token), owner, now, now, now + maxAge, Number(twoFactorRequired),
       identity.googleAuthentication.authenticatedAt, identity.googleAuthentication.strength,
     );
-    return { token, maxAge, twoFactorRequired };
+    return { token, maxAge, twoFactorRequired, owner };
   });
 }
 

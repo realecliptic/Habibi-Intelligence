@@ -87,7 +87,7 @@ export function checkImageStorage(db, owner, conversation) {
   checkStorage(db, owner, conversation, 0);
 }
 
-export async function generateImage(db, { adapter, owner, conversation, promptId, prompt, subject, attemptId, guest, verify = () => {}, collaboration }) {
+export async function generateImage(db, { adapter, owner, conversation, promptId, prompt, subject, attemptId, guest, verify = () => {}, collaboration, notify }) {
   if (!adapter) fail(503, 'image_unavailable');
   if (!imageSettings(db, true)[guest ? 'guest' : 'personal']) fail(403, 'image_disabled');
   let job;
@@ -115,7 +115,7 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
     const size = fluxImageSize(bytes);
     if (!size) fail(502, 'image_invalid');
     verify();
-    return transaction(db, () => {
+    const saved = transaction(db, () => {
       let message;
       if (job) {
         checkStorage(db, owner, conversation, bytes.length);
@@ -130,11 +130,15 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
         .run(fluxNeuronEstimate(size), reservation, FLUX_MODEL);
       return { ...message, generatedImage: { ...size, ...(job && { promptId }), ...(!job && { data: bytes.toString('base64') }) } };
     });
+    notify?.('image', saved.id);
+    return saved;
   } catch (error) {
     transaction(db, () => {
       if (job) release(db, owner, conversation, job.reply);
       if (reservation) finalizeUsage(db, reservation, 'error');
     });
+    if (['workers_ai_allowance', 'image_limit'].includes(error.message)) notify?.('usage', 'usage-' + new Date().toISOString().slice(0, 10));
+    else if (reservation && (!(error instanceof WorkspaceError) || error.status >= 500)) notify?.('failure', reservation);
     if (error instanceof WorkspaceError) throw error;
     if (error?.name === 'TimeoutError') fail(504, 'image_timed_out');
     fail(503, 'image_unavailable');

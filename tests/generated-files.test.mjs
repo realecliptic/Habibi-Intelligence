@@ -27,12 +27,13 @@ test('schema upgrades a schema 15 database without losing existing data', async 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = join(directory, 'workspace.sqlite');
   const old = openWorkspace(filename);
-  old.exec(`DROP TABLE web_search_settings; DROP TABLE generated_files; PRAGMA user_version = 15;
+  old.exec(`DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
+    DROP TABLE web_search_settings; DROP TABLE generated_files; PRAGMA user_version = 15;
     INSERT INTO web_search_limits(bucket, period, requests) VALUES ('workspace:month', '2026-12', 3);`);
   old.close();
   const updated = openWorkspace(filename);
   try {
-    assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 17);
+    assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 18);
     assert.equal(updated.prepare('SELECT requests FROM web_search_limits').get().requests, 3);
     assert.equal(updated.prepare('SELECT count(*) AS count FROM generated_files').get().count, 0);
     assert.equal(updated.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');

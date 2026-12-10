@@ -14,7 +14,10 @@ function renderPage(title: string, stylesheet: string, body: string, dark = fals
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="${dark ? 'dark' : 'light dark'}">
   <link rel="icon" href="/favicon.ico?v=hi-purple" sizes="any">
-  <link rel="apple-touch-icon" href="/habibi-intelligence-logo.png?v=hi-purple">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+  <meta name="theme-color" content="#15101d">
+  <script defer src="/pwa/register.js"></script>
   <link rel="stylesheet" href="/${stylesheet}">
   <title>${title}</title>
 </head>

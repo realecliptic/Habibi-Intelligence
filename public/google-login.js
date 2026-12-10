@@ -50,7 +50,8 @@ async function receive({ credential }) {
       channel.postMessage('changed');
       channel.close();
     }
-    window.location.replace(result.twoFactorRequired ? '/two-factor' : '/workspace');
+    const next = window.hiWorkspaceNext?.() ?? '/workspace';
+    window.location.replace(result.twoFactorRequired ? '/two-factor?next=' + encodeURIComponent(next) : next);
   } catch (error) {
     if (error.message === 'access_denied') {
       window.location.replace('/access-denied');

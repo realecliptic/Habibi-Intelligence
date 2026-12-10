@@ -14,6 +14,7 @@ import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
 import { sharedLinkPage } from '../functions/_sharing-page';
 import { relayExa } from '../functions/_exa';
 import { EXA_RELAY_PATH } from './web-search-contract';
+import { notificationTarget } from './notification-contract';
 
 interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
@@ -27,7 +28,9 @@ interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
 const PUBLIC_HOST = 'intelligence.habibiland.org';
 const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
-  '/shared-conversation.css', '/shared-conversation.js']);
+  '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
+  '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png',
+  '/pwa/offline.html', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js']);
 
 function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
   headers.set('Cache-Control', 'private, no-store');
@@ -42,7 +45,7 @@ function documentHeaders(headers: Headers, login: boolean, workspace = false, sh
   ].join('; '));
   headers.set('Cross-Origin-Opener-Policy', login ? 'same-origin-allow-popups' : 'same-origin');
   const identity = login ? 'identity-credentials-get=(self "https://accounts.google.com")' : 'identity-credentials-get=()';
-  headers.set('Permissions-Policy', identity + (workspace ? ', microphone=(self)' : ', microphone=()'));
+  headers.set('Permissions-Policy', identity + (workspace ? ', microphone=(self), camera=(self)' : ', microphone=(), camera=()'));
   headers.set('Referrer-Policy', login ? 'strict-origin-when-cross-origin' : 'same-origin');
   headers.set('X-Content-Type-Options', 'nosniff');
 }
@@ -120,6 +123,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   if (request.method !== 'GET' && request.method !== 'HEAD') return workspaceError(405, 'method_not_allowed');
   const head = request.method === 'HEAD';
   const redirect = (location: string) => new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
+  if (path === '/launch') {
+    if (token) return redirect('/workspace');
+    if (pending) return redirect(TWO_FACTOR_PAGE);
+    return await validGuest(request, env, local) ? redirect('/guest') : redirect('/login');
+  }
   if (path === '/share') {
     const page = html(sharedLinkPage(), 200, false, head);
     documentHeaders(page.headers, false, false, true);
@@ -138,7 +146,17 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
     enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),
   }), 200, true, head, local && url.protocol === 'http:');
   if (path === '/access-denied') return html(googlePage(undefined, 'denied'), 403, false, head);
-  if (publicAssets.has(path)) return env.ASSETS.fetch(request);
+  if (publicAssets.has(path)) {
+    const asset = await env.ASSETS.fetch(request);
+    if (!['/manifest.webmanifest', '/service-worker.js', '/pwa/offline.html'].includes(path)) return asset;
+    const headers = new Headers(asset.headers);
+    if (path === '/pwa/offline.html') documentHeaders(headers, false);
+    else {
+      headers.set('Cache-Control', 'no-cache');
+      if (path === '/manifest.webmanifest') headers.set('Content-Type', 'application/manifest+json; charset=utf-8');
+    }
+    return new Response(asset.body, { status: asset.status, headers });
+  }
 
   if (path === '/guest/session') {
     return await validGuest(request, env, local)
@@ -149,9 +167,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   const workspace = path === '/workspace' || path === '/workspace/' || path === '/index.html';
   const privateAsset = path.startsWith('/assets/') || path.startsWith('/providers/') || path === '/tech-kidz-workspace.jpg';
   if (!workspace && !guestPage && !privateAsset) return new Response('Not found', { status: 404 });
-  const signIn = () => redirect('/login');
+  const next = workspace && url.search ? notificationTarget('/workspace' + url.search) : undefined;
+  const nextQuery = next && next !== '/workspace' ? '?next=' + encodeURIComponent(next) : '';
+  const signIn = () => redirect('/login' + nextQuery);
   if (guestPage && !await validGuest(request, env, local)) return signIn();
-  if (workspace && !token) return pending ? redirect(TWO_FACTOR_PAGE) : signIn();
+  if (workspace && !token) return pending ? redirect(TWO_FACTOR_PAGE + nextQuery) : signIn();
   if (privateAsset && !token && !await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
   // Validate against the Pi on every workspace document load. Bundled assets are
   // static files with no user data. Account data comes only from the protected API.

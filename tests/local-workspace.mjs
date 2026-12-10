@@ -72,7 +72,7 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
       }
       const text = 'This is a streamed Gemma fixture reply.';
       yield { type: 'delta', text: 'This is a streamed ' };
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => setTimeout(resolve, prompt === 'Background generation check' ? 4500 : 400));
       signal.throwIfAborted();
       yield { type: 'delta', text: 'Gemma fixture reply.' };
       yield { type: 'done', result: { text, usage: { inputTokens: 10, outputTokens: 8 } } };
@@ -90,6 +90,7 @@ OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
 const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
 if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
+  push: process.env.HI_FIXTURE_PUSH === '1' ? { publicKey: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url'), async send() {} } : undefined,
   webSearch: process.env.HI_FIXTURE_EXA === '1' ? async (_query, _signal, compare) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' },
@@ -108,6 +109,7 @@ const dist = resolve('dist');
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 };
 const env = {
   GOOGLE_CLIENT_ID: clientId,

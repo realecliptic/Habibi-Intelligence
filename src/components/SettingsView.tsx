@@ -20,6 +20,9 @@ import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } fr
 import { CustomInstructions } from './CustomInstructions';
 import { ProviderIntegrations } from './ProviderIntegrations';
 import { MemorySettings } from './MemorySettings';
+import { DevicePermissions } from './DevicePermissions';
+import type { DeviceExperience } from '../device-experience';
+import { ServiceAnnouncements } from './ServiceAnnouncements';
 
 const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
@@ -52,10 +55,11 @@ type SettingsViewProps = {
   onAppearanceChange: (value: Partial<AppearancePreferences>) => void;
   weatherPreferences: WeatherPreferences;
   onWeatherChange: (value: WeatherPreferences) => void;
+  device: DeviceExperience;
 };
 
 export function SettingsView({ appearance, onAppearanceChange, workspaceMode, available, account, onImport, onProviderState,
-  activeSection, onSectionChange, weatherPreferences, onWeatherChange }: SettingsViewProps) {
+  activeSection, onSectionChange, weatherPreferences, onWeatherChange, device }: SettingsViewProps) {
   const t = useCopy();
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
@@ -141,6 +145,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
               <ShieldCheck size={17} />
               <p>{workspaceMode === 'guest' ? 'Your messages stay in this tab until you reload or leave the guest workspace.' : 'Your account keeps saved conversations and synced preferences. Unsent drafts stay in the current tab. The provider you choose processes your message and recent conversation context.'}</p>
             </div>
+            {selected === 'privacy' && <DevicePermissions device={device} owner={account?.profile.id} chats={account?.conversations ?? []} />}
             {account && <AccountPrivacy onImport={onImport} />}
             <nav className="policy-links" aria-label="Legal">
               {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{title}</a>)}
@@ -187,6 +192,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
           <section className="settings-section" id="whats-new" hidden={selected !== 'whats-new'}>
             <div className="setting-title"><div><h2>{t('What’s new')}</h2><p>{t('Recent updates to Habibi Intelligence.')}</p></div></div>
             <WhatsNew />
+            {account && selected === 'whats-new' && <ServiceAnnouncements />}
           </section>
 
           <section className="settings-section about-section" id="about" hidden={selected !== 'about'}>

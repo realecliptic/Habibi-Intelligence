@@ -28,6 +28,7 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "web-push": "4.0.0",
     "write-excel-file": "4.1.8",
     "yaml": "2.9.1"
   },

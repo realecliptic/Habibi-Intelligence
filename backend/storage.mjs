@@ -30,8 +30,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 17) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 18) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -48,9 +48,10 @@ export function openWorkspace(filename) {
       if (version < 14) db.exec(readFileSync(new URL('./schema-v14.sql', import.meta.url), 'utf8'));
       if (version < 15) db.exec(readFileSync(new URL('./schema-v15.sql', import.meta.url), 'utf8'));
       if (version < 16) db.exec(readFileSync(new URL('./schema-v16.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v17.sql', import.meta.url), 'utf8'));
+      if (version < 17) db.exec(readFileSync(new URL('./schema-v17.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v18.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 17');
+      db.exec('PRAGMA user_version = 18');
     });
     db.exec('PRAGMA foreign_keys = ON');
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());

@@ -8,6 +8,7 @@ import { ProviderAvailability, ProviderMark } from './ModelPicker';
 import { ImageAdmin } from './ImageAdmin';
 import { AdminAnalytics } from './AdminAnalytics';
 import { WebSearchAdmin } from './WebSearchAdmin';
+import { ServiceAnnouncements } from './ServiceAnnouncements';
 
 const formatCount = new Intl.NumberFormat();
 const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
@@ -123,6 +124,7 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
         reload();
       }} />}
       {data.webSearch && <WebSearchAdmin key={data.checkedAt} analytics={data.webSearch} />}
+      <ServiceAnnouncements admin />
       {data.activity && <AdminAnalytics rows={data.activity} checkedAt={data.checkedAt} providers={data.providers} />}
       <div className="admin-dashboard-toolbar admin-provider-heading">
         <div><h3>Providers</h3><p>Daily and monthly totals use UTC. {canCheckProviders && 'A connectivity check uses one AI request.'}</p></div>

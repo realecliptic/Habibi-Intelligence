@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15101d">
+  <link rel="stylesheet" href="/pwa/offline.css">
+  <script src="/pwa/offline.js" type="module"></script>
+  <title>Offline · Habibi Intelligence</title>
+</head>
+<body>
+  <main>
+    <img src="/pwa/icon-192.png" alt="" width="44" height="44">
+    <h1>Habibi Intelligence is offline</h1>
+    <p>An internet connection is needed to sign in, sync chats or generate replies.</p>
+    <a href="/launch">Try reconnecting</a>
+    <form hidden>
+      <label for="passphrase">Unlock saved offline conversations</label>
+      <input id="passphrase" type="password" required autocomplete="off" placeholder="Offline passphrase">
+      <button>Unlock copies</button>
+    </form>
+    <p role="status" id="status"></p>
+    <section id="copies" aria-label="Offline copies"></section>
+  </main>
+</body>
+</html>

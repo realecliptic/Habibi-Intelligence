@@ -1,7 +1,7 @@
 import { messageWithAttachments, type ChatAttachment } from './attachment-contract';
 import { useEffect, useRef, useState } from 'react';
 import {
-  API_PATH, CHAT_CONTEXT_MESSAGES, type ChatFolder, type ConversationOrganization, type ModelUsage, type ReplyFeedback,
+  API_PATH, CHAT_CONTEXT_MESSAGES, GENERATION_LEASE_AGE, type ChatFolder, type ConversationOrganization, type ModelUsage, type ReplyFeedback,
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount, type WorkspaceProviderState,
 } from './workspace-contract';
 
@@ -141,6 +141,15 @@ export function clearWorkspaceTab() {
 
 const DRAFT_STORAGE_KEY = 'hi-composer-draft-v1';
 
+function setOfflineAccount(owner?: string) {
+  try {
+    const key = 'hi-offline-owner-v1';
+    if (localStorage.getItem(key) !== owner) localStorage.removeItem('hi-offline-vault-v1');
+    if (owner) localStorage.setItem(key, owner);
+    else localStorage.removeItem(key);
+  } catch { /* browser storage is optional */ }
+}
+
 export function getDraft(owner: string) {
   try { return sessionStorage.getItem(DRAFT_STORAGE_KEY + ':' + owner) ?? ''; }
   catch { return ''; }
@@ -155,6 +164,7 @@ export function setDraft(owner: string, value: string) {
 
 export function notifySessionChange() {
   endingSessionHere = true;
+  setOfflineAccount();
   if (!('BroadcastChannel' in window)) return;
   const channel = new BroadcastChannel('habibi-account-session');
   channel.postMessage('changed');
@@ -179,8 +189,9 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; file?: boolean; recovering?: boolean; searching?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; file?: boolean; recovering?: boolean; searching?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
+  const restoredGeneration = useRef<{ controller: AbortController; chatId: string; promptId: string; attemptId?: string } | null>(null);
 
   useEffect(() => () => generation.current?.controller.abort(), []);
   const lock = useRef(false);
@@ -205,6 +216,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
           const response = await fetch('/guest/session', { signal, cache: 'no-store' });
           if (signal.aborted) return;
           if (!response.ok) throw new WorkspaceRequestError(response.status === 401 ? 'sign_in_required' : 'storage_unavailable');
+          setOfflineAccount();
           setMode('guest');
           return;
         }
@@ -212,11 +224,13 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         let remembered: string | null = null;
         if (signal.aborted) return;
         accountId = latest.profile.id;
+        setOfflineAccount(accountId);
         try { remembered = sessionStorage.getItem(ACTIVE_KEY + ':' + latest.profile.id); } catch { /* optional browser storage */ }
         let restored = null;
-        if (remembered && latest.conversations.some(({ id }) => id === remembered)) {
+        const resume = remembered ?? latest.activeGeneration;
+        if (resume && latest.conversations.some(({ id }) => id === resume)) {
           try {
-            restored = await workspaceRequest<SavedConversation>('/conversations/' + remembered, 'GET', undefined, signal);
+            restored = await workspaceRequest<SavedConversation>('/conversations/' + resume, 'GET', undefined, signal);
           } catch (error) {
             if (!(error instanceof WorkspaceRequestError) || error.code !== 'conversation_not_found') throw error;
           }
@@ -230,6 +244,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         if (signal.aborted) return;
         setAccount(null);
         const code = error instanceof WorkspaceRequestError ? error.code : '';
+        if (code === 'sign_in_required') setOfflineAccount();
         setMode(code === 'sign_in_required' ? 'expired' : 'unavailable');
       }
     }
@@ -237,9 +252,46 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     return () => controller.abort();
   }, [reload, guest]);
 
+  const activeId = active?.id;
+  const tail = active?.messages.at(-1);
+  const replacing = account?.activeGeneration === activeId && tail?.role === 'assistant' ? tail.id : undefined;
+  const lastPrompt = active?.messages.at(replacing ? -2 : -1);
+  useEffect(() => {
+    if (mode !== 'ready' || temporary || !activeId || lastPrompt?.role !== 'user' || !lastPrompt.id || busy) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const prompt = lastPrompt.id;
+    const resume = async () => {
+      const status = await workspaceRequest<{ state: string; stoppable?: boolean; attemptId?: string }>('/conversations/' + activeId + '/generation/' + prompt, 'GET', undefined, signal);
+      if (signal.aborted || status.state === 'idle') return;
+      if (status.stoppable) restoredGeneration.current = { controller, chatId: activeId, promptId: prompt, attemptId: status.attemptId };
+      setReplyDraft({ text: '', recovering: true, restored: true, stoppable: status.stoppable, ...(lastPrompt.imagePrompt && { image: true }) });
+      const message = await recoverGeneration(activeId, prompt, signal, accountHeaders(), GENERATION_LEASE_AGE, replacing);
+      if (message && !signal.aborted) {
+        const chat = await workspaceRequest<SavedConversation>('/conversations/' + activeId, 'GET', undefined, signal);
+        if (!signal.aborted) updateConversation(chat);
+      }
+    };
+    const check = () => {
+      if (!document.hidden && navigator.onLine) void resume().catch(() => undefined).finally(() => {
+        if (!signal.aborted && !generation.current) setReplyDraft(null);
+      });
+    };
+    check();
+    window.addEventListener('online', check);
+    return () => {
+      controller.abort();
+      if (restoredGeneration.current?.controller === controller) restoredGeneration.current = null;
+      setReplyDraft((draft) => draft?.restored ? null : draft);
+      window.removeEventListener('online', check);
+    };
+    // The effect is keyed to the visible chat and its tail. API requests always
+    // use the current account header and are abandoned when the chat changes.
+  }, [mode, activeId, lastPrompt, replacing, temporary, busy]);
+
   useEffect(() => {
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('habibi-account-session') : null;
-    const leave = () => { if (!endingSessionHere) window.location.replace('/login'); };
+    const leave = () => { if (!endingSessionHere) { setOfflineAccount(); window.location.replace('/login'); } };
     const recheck = () => {
       if (document.visibilityState !== 'visible') return;
       if (guest) {
@@ -287,6 +339,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   function handleError(error: unknown) {
     if (error instanceof WorkspaceRequestError) {
       if (error.code === 'sign_in_required') {
+        setOfflineAccount();
         resetActive();
         setAccount(null);
         setMode('expired');
@@ -390,6 +443,19 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
 
   function stopReply() {
     const current = generation.current;
+    const restored = restoredGeneration.current;
+    if (!current && restored) {
+      restoredGeneration.current = null;
+      restored.controller.abort();
+      setReplyDraft(null);
+      void run(async () => {
+        await workspaceRequest('/conversations/' + restored.chatId + '/stop', 'POST', {
+          promptId: restored.promptId, attemptId: restored.attemptId,
+        });
+        updateConversation(await workspaceRequest<SavedConversation>('/conversations/' + restored.chatId));
+      });
+      return;
+    }
     if (!current || current.stopping) return;
     if (current.temporary) {
       current.controller.abort();

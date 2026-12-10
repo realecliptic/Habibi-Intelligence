@@ -164,11 +164,15 @@ export function generationStatus(db, owner, conversation, prompt) {
     const message = savedReply(db, owner, conversation, job.reply);
     if (message) return { state: 'complete', message, replaced: job.replaced };
   }
-  return { state: job && !job.completed && job.started >= Date.now() - GENERATION_LEASE_AGE ? 'running' : 'idle' };
+  if (job && !job.completed && job.started >= Date.now() - GENERATION_LEASE_AGE) {
+    const current = active.get(`${owner}/${conversation}/${prompt}`);
+    return { state: 'running', stoppable: Boolean(current), attemptId: current?.attemptId };
+  }
+  return { state: 'idle' };
 }
 
 export async function respondToConversation(db, response, {
-  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, collaboration, keepOnDisconnect = false, verify,
+  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, collaboration, keepOnDisconnect = false, verify, notify,
 }) {
   const chat = db.prepare(`SELECT c.provider, EXISTS(SELECT 1 FROM conversation_shares s
     WHERE s.owner = c.owner AND s.conversation = c.id) AS shared
@@ -184,7 +188,7 @@ export async function respondToConversation(db, response, {
   }
   return streamGeneration(db, response, {
     owner, subject, provider: chat.provider, adapter, tone, messages: job.messages, knowledge, includeMemory: true,
-    isolated: Boolean(chat.shared), webSearch, collaboration, keepOnDisconnect, verify,
+    isolated: Boolean(chat.shared), webSearch, collaboration, keepOnDisconnect, verify, notify,
     activeKey: `${owner}/${id}/${prompt}`, attemptId,
     complete: (text, finishReason, files) => {
       const message = commitReply(db, owner, id, job.reply, replace, text, finishReason);
@@ -207,7 +211,7 @@ export async function respondToTemporaryChat(db, response, { owner, subject, pro
 
 async function streamGeneration(db, response, {
   owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge, includeMemory,
-  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, temporary,
+  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, temporary, notify,
 }) {
   const latest = messages.at(-1);
   const file = fileRequest(latest.originalText ?? latest.text);
@@ -238,6 +242,9 @@ async function streamGeneration(db, response, {
     reservation = reserveUsage(db, subject, provider, undefined, owner, collaboration);
   } catch (error) {
     discard?.();
+    if (['workers_ai_allowance', 'provider_quota_reached', 'provider_daily_allowance'].includes(error.message)) {
+      notify?.('usage', 'usage-' + new Date().toISOString().slice(0, 10));
+    }
     throw error;
   }
 
@@ -344,6 +351,7 @@ async function streamGeneration(db, response, {
         finalizeUsage(db, reservation, 'success', metered);
         return recorded;
       });
+      notify?.('file', message.id);
       if (temporary) {
         message.generatedFiles = files.map(fileMetadata);
         const chunkSize = 24 * 1024;
@@ -373,6 +381,7 @@ async function streamGeneration(db, response, {
       finalizeUsage(db, reservation, 'success', result.usage);
       return recorded;
     });
+    notify?.('response', message.id);
     event({ type: 'done', message });
   } catch (error) {
     transaction(db, () => {
@@ -380,6 +389,7 @@ async function streamGeneration(db, response, {
       discard?.();
     });
     const code = deadline.aborted ? 'generation_timed_out' : error instanceof WorkspaceError ? error.message : providerError(adapter, error).message;
+    if (!controller.signal.aborted && (deadline.aborted || !(error instanceof WorkspaceError) || error.status >= 500)) notify?.('failure', reservation);
     event({ type: 'error', code });
   } finally {
     if (active.get(activeKey)?.controller === controller) active.delete(activeKey);

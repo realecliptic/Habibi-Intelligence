@@ -1,7 +1,7 @@
 import { FLUX_NAME } from '../src/flux-contract.ts';
 import { fluxAdapter, generateImage, imageAnalytics, imagePrompt, imageSettings, sendGeneratedImage, updateImageSettings } from './flux.mjs';
 import { createServer } from 'node:http';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +9,7 @@ import { ACCOUNT_SECURITY, GOOGLE_CHALLENGE, GOOGLE_PENDING, GOOGLE_SESSION, IMP
 import { accountRoute, exportAccount } from './account-routes.mjs';
 import { enforceAuthLimit, googleVerifier, issueChallenge, pruneGoogleAuth, readSession, signIn } from './google-auth.mjs';
 import {
-  ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS,
+  ACCENT_COLORS, BODY_LIMIT, CHAT_CONTEXT_MESSAGES, CHAT_TEXT_SIZES, CUSTOM_INSTRUCTIONS_LIMIT, FOLDER_COLORS, FOLDER_ICONS, GENERATION_LEASE_AGE,
   KEY_PROVIDERS, MEMORY_PATH, MESSAGE_LIMIT, PROVIDER_CHECK_PATH, RESPONSE_MODES, SAVE_PROVIDERS, SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT,
   TEMPORARY_GENERATION_PATH, THEME_MODES, WORKSPACE_LANGUAGES,
 } from '../src/workspace-contract.ts';
@@ -37,6 +37,8 @@ import {
 import { adapters } from './provider-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { createExaSearch, updateWebSearchSettings, webSearchAnalytics } from './web-search.mjs';
+import { configuredNotifications, notificationRoute, queueNotification, startPushDelivery } from './notifications.mjs';
+import { NOTIFICATIONS_PATH } from '../src/notification-contract.ts';
 import { sendGeneratedFile } from './generated-files.mjs';
 import { adminOverview } from './admin-overview.mjs';
 import { checkProvider } from './provider-connectivity.mjs';
@@ -163,6 +165,8 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
       role: admin ? 'admin' : 'member',
       preferences: JSON.parse(account.preferences),
       conversations: listConversations(db, owner),
+      activeGeneration: db.prepare('SELECT conversation FROM generations WHERE owner = ? AND completed = 0 AND started >= ? ORDER BY started DESC LIMIT 1')
+        .get(owner, Date.now() - GENERATION_LEASE_AGE)?.conversation,
       folders: listFolders(db, owner),
       conversationTools: true,
       customInstructionsSupported: true,
@@ -301,7 +305,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  knowledge = createHabibiKnowledge(), flux, webSearch, lessonSchedule = () => null }) {
+  knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -361,6 +365,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           const credential = await readJson(request, 20_000);
           const session = await signIn(db, auth, credential, request.headers['x-hi-nonce'], token);
           const pending = session.twoFactorRequired;
+          if (!pending && push) queueNotification(db, session.owner, 'security', randomUUID(), '/workspace?settings=security');
           send(response, 200, pending ? { twoFactorRequired: true } : { signedIn: true }, {
             'Set-Cookie': [authCookie(pending ? GOOGLE_PENDING : GOOGLE_SESSION, session.token, session.maxAge),
               authCookie(GOOGLE_CHALLENGE, '', 0), authCookie(pending ? GOOGLE_SESSION : GOOGLE_PENDING, '', 0)],
@@ -372,6 +377,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const body = await readJson(request);
         const identity = readSession(db, token, true);
         const session = verifyPendingTwoFactor(db, mfaKey, identity, subjectFor(identity.owner), body.code);
+        if (push) queueNotification(db, identity.owner, 'security', randomUUID(), '/workspace?settings=security');
         send(response, 200, { signedIn: true }, {
           'Set-Cookie': [authCookie(GOOGLE_SESSION, session.token, session.maxAge), authCookie(GOOGLE_PENDING, '', 0)],
         });
@@ -395,6 +401,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === NOTIFICATIONS_PATH || path.startsWith(NOTIFICATIONS_PATH + '/')) {
+        send(response, 200, await notificationRoute(db, push, identity, method, path, body));
+        return;
+      }
       const replyStatus = /^\/conversations\/([^/]+)\/generation\/([^/]+)$/u.exec(path);
       if (replyStatus && method === 'GET') {
         send(response, 200, generationStatus(db, owner, identifier(replyStatus[1]), identifier(replyStatus[2])));
@@ -422,8 +432,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       const imageAction = /^\/conversations\/([^/]+)\/generate-image$/u.exec(path);
       if (imageAction && method === 'POST') {
-        send(response, 200, await generateImage(db, { adapter: flux, owner, subject, conversation: identifier(imageAction[1]),
-          promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify: () => readSession(db, token) }));
+        const id = identifier(imageAction[1]);
+        send(response, 200, await generateImage(db, { adapter: flux, owner, subject, conversation: id,
+          promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify: () => readSession(db, token),
+          notify: push && ((kind, event) => queueNotification(db, owner, kind, event, '/workspace?conversation=' + id)) }));
         return;
       }
       if (path === '/sharing/incoming' && method === 'GET') {
@@ -434,8 +446,18 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const manageShare = /^\/sharing\/manage\/([^/]+)$/u.exec(path);
       if (manageShare) {
         const id = identifier(manageShare[1]);
+        const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const before = push && email && db.prepare('SELECT role, requestLimit FROM conversation_collaborators WHERE owner = ? AND conversation = ? AND email = ?')
+          .get(owner, id, email);
         const state = method === 'GET' ? sharingState(db, owner, id, usageKey)
           : changeShare(db, identity, id, usageKey, method, body);
+        if (push && email && ['PUT', 'DELETE'].includes(method)) {
+          const recipient = db.prepare('SELECT owner FROM google_accounts WHERE email = ?').get(email)?.owner;
+          const after = state.collaborators.find((record) => record.email === email);
+          if (recipient && (before?.role !== after?.role || before?.requestLimit !== after?.requestLimit)) {
+            queueNotification(db, recipient, 'shared', randomUUID(), after ? '/workspace?conversation=' + id + '&owner=' + owner : '/workspace');
+          }
+        }
         send(response, 200, state);
         return;
       }
@@ -455,7 +477,9 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           send(response, 200, { removed: true });
         } else if (operation === 'messages' && method === 'POST' && !target) {
           accessToShare(db, identity, sharedOwner, id, true);
-          appendMessage(db, sharedOwner, id, { ...message(body), actor: owner });
+          const entry = message(body);
+          appendMessage(db, sharedOwner, id, { ...entry, actor: owner });
+          if (push && owner !== sharedOwner) queueNotification(db, sharedOwner, 'collaboration', entry.id, '/workspace?conversation=' + id);
           const { role } = accessToShare(db, identity, sharedOwner, id);
           send(response, 200, sharedConversation(db, sharedOwner, id, identity, role, undefined,
             Boolean(flux) && imageSettings(db, true).personal));
@@ -467,6 +491,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           const verify = () => accessToShare(db, readSession(db, token), sharedOwner, id, true);
           send(response, 200, await generateImage(db, { adapter: flux, owner: sharedOwner, subject: subjectFor(sharedOwner),
             conversation: id, promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify,
+            notify: push && ((kind, event) => queueNotification(db, owner, kind, event,
+              '/workspace?conversation=' + id + (owner === sharedOwner ? '' : '&owner=' + sharedOwner))),
             ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }) }));
         } else if (operation === 'stop' && !target && method === 'POST') {
           accessToShare(db, identity, sharedOwner, id, true);
@@ -484,7 +510,9 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
             owner: sharedOwner, subject: subjectFor(sharedOwner), id, prompt: identifier(body.promptId), tone: 'standard',
             attemptId: body.attemptId === undefined ? undefined : identifier(body.attemptId),
             adapterFor: (provider) => personalAdapterFor(db, sharedOwner, provider, providerKey),
-            verify,
+            verify, keepOnDisconnect: true,
+            notify: push && ((kind, event) => queueNotification(db, owner, kind, event,
+              '/workspace?conversation=' + id + (owner === sharedOwner ? '' : '&owner=' + sharedOwner))),
             ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }),
           });
         } else fail(405, 'method_not_allowed');
@@ -536,6 +564,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const action = path.endsWith('/enable') ? enableTwoFactor : disableTwoFactor;
         const status = action(db, mfaKey, identity, subject, body.code);
         stopAccountGenerations(owner);
+        if (push) queueNotification(db, owner, 'security', randomUUID(), '/workspace?settings=security');
         send(response, 200, status);
         return;
       }
@@ -583,7 +612,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
         await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch,
-          keepOnDisconnect: true, verify: () => readSession(db, token) });
+          keepOnDisconnect: true, verify: () => readSession(db, token),
+          notify: push && ((kind, event) => queueNotification(db, owner, kind, event, '/workspace?conversation=' + id)) });
         return;
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body, flux, webSearch });
@@ -623,6 +653,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const verifyGoogle = googleVerifier(process.env.GOOGLE_CLIENT_ID);
   const db = openWorkspace(file);
+  const push = configuredNotifications();
+  const stopPush = startPushDelivery(db, push);
   const prune = () => { pruneUsage(db); pruneGoogleAuth(db); };
   prune();
   const retention = setInterval(prune, 60 * 60 * 1000);
@@ -632,13 +664,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     knowledge: configuredHabibiKnowledge(process.env),
     flux: process.env.HI_WORKERS_FREE_VERIFIED === 'true' && process.env.HI_FLUX_ENABLED === 'true'
       ? fluxAdapter(process.env.HI_BACKEND_KEY) : undefined,
-    webSearch: process.env.HI_WEB_SEARCH_ENABLED === 'true' ? createExaSearch(process.env.HI_BACKEND_KEY) : undefined,
+    webSearch: process.env.HI_WEB_SEARCH_ENABLED === 'true' ? createExaSearch(process.env.HI_BACKEND_KEY) : undefined, push,
     lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));
   });
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => server.close(() => db.close()));
+    process.once(signal, () => { stopPush?.(); server.close(() => db.close()); });
   }
 }

@@ -37,7 +37,7 @@ form.addEventListener('submit', async (event) => {
     const result = await response.json();
     if (response.ok && result.signedIn) {
       code.value = '';
-      window.location.replace('/workspace');
+      window.location.replace(window.hiWorkspaceNext?.() ?? '/workspace');
       return;
     }
     status.textContent = {
