@@ -29,6 +29,8 @@ import { type AppearancePreferences, type ConversationSearchHit, type IncomingSh
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, WorkspaceLanguage } from './workspace-language';
 
+const MOBILE_NAV_QUERY = '(max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse)';
+
 function formatTime(date: Date) {
   return [date.getHours(), date.getMinutes(), date.getSeconds()]
     .map((part) => String(part).padStart(2, '0'))
@@ -142,7 +144,7 @@ export default function App() {
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const mobile = window.matchMedia('(max-width: 800px)');
+    const mobile = window.matchMedia(MOBILE_NAV_QUERY);
     const closeOnDesktop = (event: MediaQueryListEvent) => {
       if (!event.matches) setMobileOpen(false);
     };
@@ -616,7 +618,7 @@ export default function App() {
         busy={workspace.busy} onClose={() => setFoldersOpen(false)} onOpen={(id) => {
           setHistoryScope(id);
           setFoldersOpen(false);
-          if (window.matchMedia('(max-width: 800px)').matches) setMobileOpen(true);
+          if (window.matchMedia(MOBILE_NAV_QUERY).matches) setMobileOpen(true);
         }} onSave={(folder, create) => workspace.changeFolder(create ? 'POST' : 'PATCH', folder.id, folder)}
         onRemove={async (id) => {
           if (!await workspace.changeFolder('DELETE', id)) return false;

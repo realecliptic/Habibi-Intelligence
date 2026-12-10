@@ -224,6 +224,15 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
   .home-preview { padding-inline: 0; }
 }
 
+@media (max-width: 600px) and (hover: none) and (pointer: coarse) {
+  .home-shell { padding-inline: 18px; }
+  .home-header { gap: 10px; }
+  .home-hero h1 { font-size: clamp(2.8rem, 13.5vw, 4.2rem); line-height: .97; }
+  .home-actions { gap: 10px 18px; }
+  .home-footer .legal-links { gap: 2px 16px; }
+  .home-footer .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .home-hero { animation: home-enter 260ms cubic-bezier(.2, .7, .25, 1); }
   @keyframes home-enter {

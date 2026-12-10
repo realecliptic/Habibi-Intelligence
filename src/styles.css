@@ -651,6 +651,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .settings-heading h1 { margin: 0 0 4px; font-size: clamp(24px, 4vw, 34px); line-height: 1.1; letter-spacing: -.04em; }
 .settings-heading p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
 .settings-layout { display: grid; grid-template-columns: 164px minmax(0, 1fr); gap: 21px; padding-top: 20px; align-items: start; }
+.settings-mobile-nav { display: none; }
 .settings-nav {
   position: sticky; top: 5px; display: grid; align-content: start; gap: 3px; padding: 7px;
   border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface);
@@ -828,7 +829,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   .welcome-break { display: none; }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .sidebar { position: fixed; inset: 0 auto 0 0; width: min(290px, 86vw); overflow-y: auto; visibility: hidden; transform: translateX(-105%); box-shadow: none; }
   .sidebar > * { flex-shrink: 0; }
   .sidebar-history { flex: 0 0 auto; overflow: visible; }
@@ -1426,7 +1427,131 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 @media (pointer: coarse) {
   .chat-context-menu button { min-height: 44px; }
 }
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .sidebar { transition: transform var(--motion-panel), visibility 0s linear 220ms; }
   .mobile-open .sidebar { transition-delay: 0s; }
+}
+
+@media (max-width: 600px) and (hover: none) and (pointer: coarse) {
+  .app-shell { --phone-toolbar-height: 112px; min-height: 0; }
+  .topbar, .topbar:has(.has-lessons) {
+    display: grid;
+    flex-basis: var(--phone-toolbar-height);
+    height: var(--phone-toolbar-height);
+    grid-template: "navigation mode model theme help" 44px "widgets widgets widgets widgets widgets" 44px / 44px auto minmax(0, 1fr) 44px 44px;
+    gap: 7px 6px;
+    padding: 8px 12px;
+  }
+  .topbar-actions { display: contents; }
+  .topbar-left { grid-area: navigation; }
+  .topbar .breadcrumbs, .topbar-divider { display: none; }
+  .topbar .mobile-menu { flex-basis: 44px; width: 44px; height: 44px; margin: 0; }
+  .topbar .theme-button { grid-area: theme; width: 44px; height: 44px; }
+  .topbar .help-button { grid-area: help; width: 44px; }
+  .mode-wrap { grid-area: mode; }
+  .mode-trigger { width: auto; min-width: 44px; justify-content: center; padding-inline: 8px; }
+  .mode-trigger > span { display: block; font-size: 12px; }
+  .model-wrap { grid-area: model; min-width: 0; }
+  .model-trigger { width: 100%; padding-inline: 8px; }
+  .model-trigger .model-name { flex: 1; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; font-size: 13px; }
+  .topbar-widgets, .topbar-widgets.has-lessons {
+    grid-area: widgets;
+    justify-content: flex-start;
+    gap: 4px;
+    min-width: 0;
+    padding-inline: 4px;
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .topbar-widgets .live-clock { min-width: 0; gap: 5px; padding-inline: 6px; font-size: 12px; }
+  .topbar-widgets .live-clock > svg { display: block; flex-shrink: 0; }
+  .topbar-widgets .weather-trigger { min-height: 44px; }
+  .topbar-widgets .weather-wrap { min-width: 0; }
+  .clock-seconds { display: none; }
+  .topbar :is(.model-menu, .mode-menu, .weather-panel) {
+    position: fixed;
+    inset: calc(var(--phone-toolbar-height) + 6px) 12px auto;
+    width: auto;
+    max-height: calc(100dvh - var(--phone-toolbar-height) - 18px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+  .mode-option, .model-option { min-height: 52px; }
+  .mode-option-copy strong, .model-option-name strong { font-size: 14px; }
+  .mode-option-copy small, .model-option-name small { font-size: 12px; }
+
+  .sidebar { padding-inline: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .sidebar :is(.history-item, .nav-item) { min-height: 46px; font-size: 13px; }
+  .sidebar .history-menu-trigger { width: 44px; height: 44px; }
+  .sidebar .sidebar-history { margin-block: 12px; }
+
+  .welcome-view, .settings-view { padding: 20px 16px 28px; }
+  .welcome-content { gap: 22px; }
+  .welcome-hero { padding-bottom: 24px; }
+  .welcome-subtitle { font-size: 14px; }
+  .preview-status, .disclaimer { font-size: 12px; }
+  .suggestion { min-height: 54px; padding-inline: 10px; }
+  .suggestion-title { font-size: 13px; }
+  .composer { padding: 12px; }
+  .composer textarea { min-height: 52px; max-height: min(180px, 30dvh); font-size: 16px; }
+  .composer-bottom { gap: 8px; }
+  .composer-hint { display: none; }
+  .composer-bottom .voice-button { flex-basis: 44px; height: 44px; margin-inline-start: auto; }
+  .composer-bottom .send-button { height: 44px; }
+  .attach-button { padding-inline: 8px; }
+  .attachment-options { gap: 4px; max-height: min(52dvh, 420px); overflow-y: auto; }
+  .attachment-option, .file-format-grid button { min-height: 44px; }
+
+  .conversation-scroll { padding: 20px 15px 22px; }
+  .conversation-composer-wrap { padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
+  .conversation-title h1 { font-size: 17px; }
+  .messages { gap: 29px; }
+  .message { gap: 8px; }
+  .message-assistant .message-body { flex: 1; max-width: none; }
+  .message-user .message-body { max-width: 92%; padding: 10px 12px; }
+  .message-body p, .markdown-content p { font-size: 16px; line-height: 1.6; }
+  .message-label { gap: 5px 8px; flex-wrap: wrap; font-size: 12px; }
+  .message-tools { gap: 2px 8px; }
+  .message-tools button, .image-tools a { min-height: 44px; padding-inline: 4px; font-size: 12px; }
+  .reply-feedback button { width: 44px; }
+  .image-generating { width: min(330px, 100%); }
+
+  .settings-layout { padding-top: 20px; }
+  .settings-nav { display: none; }
+  .settings-mobile-nav {
+    display: block;
+    appearance: none;
+    width: 100%;
+    min-height: 46px;
+    margin-bottom: 16px;
+    padding: 0 38px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 18px center / 5px 5px no-repeat,
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%) right 13px center / 5px 5px no-repeat var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+  .settings-section { padding: 16px; }
+  .settings-section .setting-row { gap: 10px; padding-block: 12px; }
+  .settings-section :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 16px; }
+  .settings-section .workspace-action { min-height: 44px; }
+  .toast { top: calc(var(--phone-toolbar-height) + 8px); bottom: auto; font-size: 13px; }
+  .toast > button { width: 44px; height: 44px; flex-basis: 44px; }
+}
+
+@media (max-width: 405px) and (hover: none) and (pointer: coarse) {
+  .mode-trigger > span { display: none; }
+}
+
+@media (min-width: 601px) and (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .app-shell { min-height: 0; }
+  .composer textarea { font-size: 16px; max-height: 30dvh; }
+  .composer-hint { display: none; }
+  .voice-button { margin-inline-start: auto; }
+  .topbar :is(.icon-button, .model-trigger, .mode-trigger, .weather-trigger, .help-button),
+  .composer-bottom :is(.attach-button, .voice-button, .send-button) { min-height: 44px; }
+  .topbar .mobile-menu, .composer-bottom :is(.voice-button, .send-button) { width: 44px; flex-basis: 44px; }
+  .topbar .help-button, .topbar .theme-button { min-width: 44px; }
 }

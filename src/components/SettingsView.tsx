@@ -77,6 +77,10 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
       </header>
 
       <div className="settings-layout">
+        <select className="settings-mobile-nav" aria-label={t('Settings sections')} value={selected}
+          onChange={(event) => selectSection(event.currentTarget.value)}>
+          {sections.map(({ id, label }) => <option key={id} value={id}>{t(label)}</option>)}
+        </select>
         <nav className="settings-nav" aria-label={t('Settings sections')}>
           {sections.map(({ id, label, icon: Icon }) => (
             <button type="button" className={selected === id ? 'current' : ''} aria-current={selected === id ? 'true' : undefined}

@@ -253,6 +253,14 @@ input:focus-visible, a:focus-visible {
 }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: #e3caff35; }
 
+@media (max-width: 600px) and (hover: none) and (pointer: coarse) {
+  body { padding-inline: 12px; }
+  .access { padding-inline: clamp(18px, 5.5vw, 34px); }
+  .legal-links { gap: 0 14px; margin-top: 18px; font-size: 13px; }
+  .legal-links a, .factor-links :is(a, button), .login-help a { display: inline-flex; align-items: center; min-height: 44px; }
+  .login-help { margin-top: 4px; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .access { animation: access-enter 220ms cubic-bezier(.2, .7, .25, 1); }
   @keyframes access-enter {
