@@ -1,12 +1,17 @@
 import type { ImageAttachment } from './attachment-contract';
-import { FILE_JOB_LIMIT } from './generated-file-contract';
-import { API_PATH, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract';
+import { FILE_JOB_LIMIT } from './generated-file-contract.ts';
+import { API_PATH, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract.ts';
 
 const STREAM_IDLE_MS = 22_000;
 const RECOVERY_MS = 65_000;
 
 export class GenerationError extends Error {
-  constructor(readonly code: string) { super(code); }
+  readonly code: string;
+
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
 }
 
 export async function streamReply(
@@ -29,24 +34,24 @@ export async function streamReply(
 export async function recoverGeneration(id: string, promptId: string, signal: AbortSignal, headers: Record<string, string>,
   timeout: number, replaced?: string): Promise<SavedMessage | undefined> {
   const checkSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
-  let misses = 0;
+  let idleChecks = 0;
   while (!checkSignal.aborted) {
     try {
       const response = await fetch(`${API_PATH}/conversations/${id}/generation/${promptId}`, {
         headers, cache: 'no-store', signal: AbortSignal.any([checkSignal, AbortSignal.timeout(5000)]),
       });
       if (response.status === 401) throw new GenerationError('sign_in_required');
-      if (response.status === 404) break;
+      if (response.status === 403 || response.status === 404) break;
       if (response.ok) {
         const result = await response.json() as { state: 'complete' | 'running' | 'idle'; message?: SavedMessage; replaced?: string | null };
         if (result.state === 'complete' && result.message && (result.replaced ?? undefined) === replaced) return result.message;
-        misses = result.state === 'running' ? 0 : misses + 1;
-      } else misses += 1;
+        idleChecks = result.state === 'running' ? 0 : idleChecks + 1;
+      }
     } catch (failure) {
       if (failure instanceof GenerationError) throw failure;
-      misses += 1;
+      // A failed check cannot tell us whether the reply was saved.
     }
-    if (misses >= 3) break;
+    if (idleChecks >= 3 || checkSignal.aborted) break;
     await new Promise<void>((resolve) => {
       const finish = () => { clearTimeout(timer); checkSignal.removeEventListener('abort', finish); resolve(); };
       const timer = setTimeout(finish, 1500);

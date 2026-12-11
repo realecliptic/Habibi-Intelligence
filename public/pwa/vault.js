@@ -1,5 +1,6 @@
 const storageKey = 'hi-offline-vault-v1';
 const accountKey = 'hi-offline-owner-v1';
+const maxCopies = 15;
 const encode = (bytes) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
 const decode = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 const text = new TextEncoder();
@@ -43,7 +44,9 @@ export async function saveCopy(owner, password, chat) {
   const copies = await openVault(password, owner);
   const entry = { id: chat.id, title: chat.title, saved: Date.now(),
     messages: chat.messages.slice(-100).map(({ role, text }) => ({ role, text })) };
-  const data = text.encode(JSON.stringify([entry, ...copies.filter(({ id }) => id !== chat.id)].slice(0, 15)));
+  const updated = [entry, ...copies.filter(({ id }) => id !== chat.id)];
+  if (updated.length > maxCopies) throw new Error('You can save up to 15 offline copies. Remove the offline copies to make room for another chat.');
+  const data = text.encode(JSON.stringify(updated));
   if (data.length > 512 * 1024) throw new Error('This offline vault is full. Remove its copies and save fewer chats.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));

@@ -189,7 +189,7 @@ export function DevicePermissions({ device, owner, chats }: { device: DeviceExpe
           <button type="button" className="workspace-action" disabled={busy} onClick={() => void action(async () => { setData(await device.remove(entry.id)); })}>Remove device</button>
         </li>)}</ul>}
       <h3>Offline conversations</h3>
-      <p>Save an encrypted, read-only text copy on this device with a separate passphrase. Copies expire after seven days. Attachments and shared chats stay online.</p>
+      <p>Save up to 15 encrypted, read-only chat copies on this device with a separate passphrase. Copies expire after seven days. Attachments and shared chats stay online.</p>
       <form className="device-vault-form" onSubmit={(event) => { void saveOffline(event); }}>
         <label>Conversation <select aria-label="Conversation" value={selectedChat} onChange={(event) => setSelectedChat(event.target.value)} required>
           <option value="" disabled>Choose a saved conversation</option>
