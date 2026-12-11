@@ -14,7 +14,7 @@ Offline copies are read-only. Save a fresh copy to refresh it, or remove all cop
 
 ## Enable server-driven notifications
 
-Install dependencies on the Raspberry Pi using the release lockfile. In the release checkout, generate one VAPID pair and keep it across deployments. A protected temporary file avoids printing the private key.
+Production already loads its VAPID pair from the root-only `/etc/habibi-intelligence/push.env` through the `70-web-push.conf` systemd drop-in. Reuse that pair across deployments. For a new environment, install dependencies using the release lockfile and generate one pair in the release checkout. A protected temporary file avoids printing the private key.
 
 ```sh
 umask 077
@@ -61,4 +61,4 @@ Test on a physical iPhone and iPad with the app in the foreground, background, c
 | Backend and data | `backend/notifications.mjs`, `backend/schema-v18.sql`, `backend/storage.mjs`, `backend/backup.mjs`, `backend/server.mjs`, `backend/google-auth.mjs`, `backend/generation.mjs`, and `backend/flux.mjs` |
 | Setup and testing | `.env.example`, `.gitignore`, `package.json` and `package-lock.json` for `web-push@4.0.0`, `functions/_legal.ts`, `PROJECT_STATUS.md`, and `tests/notifications.test.mjs`, `tests/local-workspace.mjs`, `tests/generated-files.test.mjs`, and `tests/stage2.test.mjs` |
 
-The production build, Cloudflare Worker dry run and all 64 automated tests passed locally. Chromium and mobile WebKit verified real service-worker registration, the encrypted offline vault, and account isolation. Chromium additionally verified offline launch and reconnection, completed a saved reply after closing the generating tab, and exercised the onboarding states, registration, and test endpoint with a simulated browser push subscription. The VAPID test exercised encryption and signing without sending traffic to a browser push gateway. Physical device installation and delivery, Google popup and 2FA within the installed app, and production rollout remain to be verified.
+The production build, Cloudflare Worker dry run and all 64 automated tests passed locally. Chromium and mobile WebKit verified real service-worker registration, the encrypted offline vault, and account isolation. Chromium additionally verified offline launch and reconnection, completed a saved reply after closing the generating tab, and exercised the onboarding states, registration, and test endpoint with a simulated browser push subscription. The VAPID test exercised encryption and signing without sending traffic to a browser push gateway. The production Pi runs schema 18, its VAPID configuration was validated, and a post-migration backup completed. A Chromium check on the production domain confirmed the manifest, service worker activation, offline launch and reconnection. Physical device installation and delivery, Google popup and 2FA within the installed app remain to be verified.
