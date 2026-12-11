@@ -1,5 +1,5 @@
-const CACHE = 'hi-offline-v1';
-const shell = ['/pwa/offline.html', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png'];
+const CACHE = 'hi-offline-v2';
+const shell = ['/pwa/offline', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png'];
 const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 const targetPattern = new RegExp('^(?:/workspace(?:\\?conversation=' + uuid + '(?:&owner=' + uuid + ')?)?|/workspace\\?settings=(?:security|whats-new|usage))$');
 
@@ -14,7 +14,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate' && ['/', '/launch', '/login', '/two-factor', '/guest', '/guest/', '/workspace', '/workspace/'].includes(url.pathname)) {
-    event.respondWith(fetch(request).catch(async () => (await caches.match('/pwa/offline.html')) ?? Response.error()));
+    event.respondWith(fetch(request).catch(async () => (await caches.match('/pwa/offline')) ?? Response.error()));
   } else if (shell.includes(url.pathname) && !url.search) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);

@@ -30,7 +30,7 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
   '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
   '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png',
-  '/pwa/offline.html', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js']);
+  '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js']);
 
 function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
   headers.set('Cache-Control', 'private, no-store');
@@ -146,11 +146,12 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
     enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),
   }), 200, true, head, local && url.protocol === 'http:');
   if (path === '/access-denied') return html(googlePage(undefined, 'denied'), 403, false, head);
+  if (path === '/pwa/offline.html') return redirect('/pwa/offline');
   if (publicAssets.has(path)) {
     const asset = await env.ASSETS.fetch(request);
-    if (!['/manifest.webmanifest', '/service-worker.js', '/pwa/offline.html'].includes(path)) return asset;
+    if (!['/manifest.webmanifest', '/service-worker.js', '/pwa/offline'].includes(path)) return asset;
     const headers = new Headers(asset.headers);
-    if (path === '/pwa/offline.html') documentHeaders(headers, false);
+    if (path === '/pwa/offline') documentHeaders(headers, false);
     else {
       headers.set('Cache-Control', 'no-cache');
       if (path === '/manifest.webmanifest') headers.set('Content-Type', 'application/manifest+json; charset=utf-8');

@@ -4,7 +4,7 @@ const form = document.querySelector('form');
 const passphrase = document.querySelector('#passphrase');
 const status = document.querySelector('#status');
 const copies = document.querySelector('#copies');
-if (location.pathname === '/pwa/offline.html' && navigator.onLine) document.querySelector('h1').textContent = 'Offline conversations';
+if (location.pathname === '/pwa/offline' && navigator.onLine) document.querySelector('h1').textContent = 'Offline conversations';
 try { form.hidden = !vaultExists(); } catch { status.textContent = 'Offline storage is unavailable.'; }
 
 form.addEventListener('submit', async (event) => {

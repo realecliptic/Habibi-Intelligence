@@ -129,7 +129,8 @@ const env = {
   ASSETS: {
     async fetch(request) {
       const path = new URL(request.url).pathname;
-      const asset = resolve(dist, '.' + (path.startsWith('/workspace') ? '/index.html' : path));
+      const assetPath = path === '/pwa/offline' ? '/pwa/offline.html' : path;
+      const asset = resolve(dist, '.' + (path.startsWith('/workspace') ? '/index.html' : assetPath));
       if (!asset.startsWith(dist + '/')) return new Response(null, { status: 404 });
       try {
         const content = await readFile(asset);

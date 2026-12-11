@@ -198,7 +198,7 @@ export function DevicePermissions({ device, owner, chats }: { device: DeviceExpe
         <label>Offline passphrase <input type="password" name="offline-passphrase" minLength={12} maxLength={160} required autoComplete="new-password" /></label>
         <button type="submit" className="workspace-action">Save offline copy</button>
       </form>
-      {copies && <div className="device-actions"><a className="workspace-action" href="/pwa/offline.html">Open offline copies</a>
+      {copies && <div className="device-actions"><a className="workspace-action" href="/pwa/offline">Open offline copies</a>
         <button type="button" className="workspace-action" onClick={() => void action(async () => { (await vault()).clearVault(); setCopies(false); setResult('Offline copies removed.'); })}>Remove offline copies</button></div>}
     </div>}
     {(result || device.error) && <p role="status">{result || device.error}</p>}

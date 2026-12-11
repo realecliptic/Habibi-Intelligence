@@ -574,7 +574,7 @@ export default function App() {
             </a>
           </div>
         </header>
-        {!device.online && <div className="device-offline-banner" role="status">You’re offline. AI tools need a connection. <a href="/pwa/offline.html">Open offline copies</a></div>}
+        {!device.online && <div className="device-offline-banner" role="status">You’re offline. AI tools need a connection. <a href="/pwa/offline">Open offline copies</a></div>}
 
         {view === 'settings' ? (
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
