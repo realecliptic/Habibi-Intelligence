@@ -1,5 +1,5 @@
 import { relayFlux, type FluxBinding } from '../functions/_flux';
-import { FLUX_RELAY_PATH } from './flux-contract';
+import { FLUX_RELAY_PATH, LEGACY_FLUX_RELAY_PATH } from './flux-contract';
 import { relayGemma, type GemmaBinding } from '../functions/_gemma';
 import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
 import { googlePage, twoFactorPage } from '../functions/_google-pages';
@@ -66,7 +66,9 @@ function cookie(request: Request, name: string) {
 
 async function handle(request: Request, env: WorkerEnvironment, url: URL, local: boolean) {
   const path = url.pathname;
-  if (path === FLUX_RELAY_PATH) return relayFlux(request, env.HI_BACKEND_KEY, env.AI, env.HI_WORKERS_FREE_VERIFIED === 'true');
+  if (path === FLUX_RELAY_PATH || path === LEGACY_FLUX_RELAY_PATH) {
+    return relayFlux(request, env.HI_BACKEND_KEY, env.AI, env.HI_WORKERS_FREE_VERIFIED === 'true', path === LEGACY_FLUX_RELAY_PATH);
+  }
   if (path === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
   if (path === EXA_RELAY_PATH) return relayExa(request, env.HI_BACKEND_KEY, env.EXA_API_KEY);
 

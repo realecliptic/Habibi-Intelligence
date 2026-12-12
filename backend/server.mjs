@@ -1,4 +1,4 @@
-import { FLUX_NAME } from '../src/flux-contract.ts';
+import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
 import { fluxAdapter, generateImage, imageAnalytics, imagePrompt, imageSettings, sendGeneratedImage, updateImageSettings } from './flux.mjs';
 import { createServer } from 'node:http';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -283,7 +283,7 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
       return providerState(db, owner);
     }
     if (path === '/admin/limits' && method === 'GET') {
-      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits WHERE provider <> ? ORDER BY provider').all(FLUX_NAME) };
+      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits WHERE provider <> ? ORDER BY provider').all(FLUX_USAGE_PROVIDER) };
     }
     if (path === '/admin/limits' && method === 'PUT') {
       const selected = provider(body.provider);

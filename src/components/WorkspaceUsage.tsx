@@ -1,3 +1,4 @@
+import { FLUX_NAME } from '../flux-contract';
 import { Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchUsage, workspaceRequest, type WorkspaceMode } from '../useWorkspace';
@@ -58,7 +59,7 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
           </div>
         ))}
       {images && <div className="setting-row usage-row"><div className="setting-row-copy">
-        <strong>FLUX.1 Schnell</strong><small>{images.requests} of {images.limit} image requests today</small>
+        <strong>{FLUX_NAME}</strong><small>{images.requests} of {images.limit} image requests today</small>
       </div></div>}
       {models.length > 0 && <><h3 className="account-subtitle">Model usage this month</h3><ModelActivity rows={models} /></>}
       {admin && <ProviderLimits onSaved={() => setRefresh((value) => value + 1)} />}

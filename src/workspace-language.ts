@@ -13,6 +13,7 @@ const polish: Readonly<Record<string, string>> = {
   'Creating your image…': 'Tworzenie obrazu…',
   'Generated image': 'Wygenerowany obraz',
   'Generated with FLUX.1 Schnell': 'Wygenerowano za pomocą FLUX.1 Schnell',
+  'Generated with FLUX.2 Klein 4B': 'Wygenerowano za pomocą FLUX.2 Klein 4B',
   'Download': 'Pobierz',
   'Expand': 'Powiększ',
   'Regenerate': 'Wygeneruj ponownie',

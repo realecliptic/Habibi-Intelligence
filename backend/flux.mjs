@@ -1,6 +1,6 @@
 import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
 import {
-  FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_NAME, FLUX_RELAY_PATH, fluxImageSize, fluxNeuronEstimate, validFluxPrompt,
+  FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_RELAY_PATH, fluxImageSize, fluxNeuronEstimate, validFluxPrompt,
 } from '../src/flux-contract.ts';
 import { claim, commitReply, release } from './generation.mjs';
 import { finalizeUsage, periods, reserveUsage } from './usage.mjs';
@@ -15,7 +15,7 @@ export function fluxAdapter(key) {
     const response = await fetch('https://intelligence.habibiland.org' + FLUX_RELAY_PATH, {
       method: 'POST', body, signal: AbortSignal.timeout(55_000), redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
-        'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux:' + body) },
+        'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux2:' + body) },
     });
     if (response.status === 422) {
       const { error } = await response.json().catch(() => ({}));
@@ -56,7 +56,7 @@ export function updateImageSettings(db, config, configured) {
 
 export function personalImageUsage(db, subject) {
   const used = db.prepare(`SELECT count(*) AS requests FROM usage
-    WHERE subject = ? AND provider = ? AND timestamp >= ? AND status <> 'disabled'`).get(subject, FLUX_NAME, periods().day);
+    WHERE subject = ? AND provider = ? AND timestamp >= ? AND status <> 'disabled'`).get(subject, FLUX_USAGE_PROVIDER, periods().day);
   return { ...used, limit: imageSettings(db, true).daily };
 }
 
@@ -66,7 +66,7 @@ export function imageAnalytics(db, configured) {
     count(*) AS month, count(CASE WHEN status = 'error' THEN 1 END) AS failed,
     count(CASE WHEN workspace = 'guest' AND timestamp >= ? THEN 1 END) AS guestToday,
     coalesce(sum(CASE WHEN timestamp >= ? THEN estimatedNeurons END),0) AS neurons
-    FROM usage WHERE timestamp >= ? AND provider = ? AND status <> 'disabled'`).get(day, day, day, month, FLUX_NAME);
+    FROM usage WHERE timestamp >= ? AND provider = ? AND status <> 'disabled'`).get(day, day, day, month, FLUX_USAGE_PROVIDER);
   const sharedNeurons = db.prepare('SELECT coalesce(sum(estimatedNeurons),0) AS n FROM usage WHERE timestamp >= ?').get(day).n;
   return { ...imageSettings(db, configured), ...counts, sharedNeurons };
 }
@@ -109,7 +109,7 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
   let reservation;
   try {
     if (job) checkStorage(db, owner, conversation, 1);
-    reservation = reserveUsage(db, subject, FLUX_NAME, undefined, owner, collaboration, { id: attemptId, guest });
+    reservation = reserveUsage(db, subject, FLUX_USAGE_PROVIDER, undefined, owner, collaboration, { id: attemptId, guest });
     verify();
     const bytes = Buffer.from(await adapter(description));
     const size = fluxImageSize(bytes);
@@ -120,15 +120,15 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
       if (job) {
         checkStorage(db, owner, conversation, bytes.length);
         message = commitReply(db, owner, conversation, job.reply, undefined, 'Generated image', null);
-        db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(owner, conversation, message.id, promptId, size.width, size.height, bytes);
+        db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(owner, conversation, message.id, promptId, size.width, size.height, bytes, FLUX_MODEL);
       } else {
         message = { id: attemptId, role: 'assistant', text: 'Generated image', timestamp: new Date().toISOString() };
       }
       finalizeUsage(db, reservation, 'success');
       db.prepare('UPDATE usage SET estimatedNeurons = ? WHERE id = ? AND model = ?')
         .run(fluxNeuronEstimate(size), reservation, FLUX_MODEL);
-      return { ...message, generatedImage: { ...size, ...(job && { promptId }), ...(!job && { data: bytes.toString('base64') }) } };
+      return { ...message, generatedImage: { ...size, model: FLUX_MODEL, ...(job && { promptId }), ...(!job && { data: bytes.toString('base64') }) } };
     });
     notify?.('image', saved.id);
     return saved;

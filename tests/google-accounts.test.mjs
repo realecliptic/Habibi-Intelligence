@@ -1,4 +1,4 @@
-import { FLUX_MODEL, FLUX_NAME, FLUX_RELAY_PATH, WORKERS_NEURON_BUDGET } from '../src/flux-contract.ts';
+import { FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_RELAY_PATH, LEGACY_FLUX_MODEL, LEGACY_FLUX_RELAY_PATH, WORKERS_NEURON_BUDGET } from '../src/flux-contract.ts';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
-import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
+import { createConversation, getConversation, openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 import { approveAccount, approveMembers } from '../backend/google-auth.mjs';
 import { totpAtStep } from '../backend/two-factor.mjs';
 import { adapters } from '../backend/provider-contract.ts';
@@ -26,6 +26,32 @@ const source = () => '2001:db8:' + randomBytes(2).toString('hex') + '::1';
 const key = () => randomBytes(32).toString('hex');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
+test('schema 18 keeps legacy FLUX images and their usage when model attribution is added', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'hi-flux-migration-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = join(directory, 'workspace.sqlite');
+  const old = openWorkspace(filename);
+  const owner = randomUUID(), id = randomUUID(), message = randomUUID();
+  const original = readFileSync(new URL('./fixtures/upload.jpg', import.meta.url));
+  const timestamp = new Date().toISOString();
+  old.prepare('INSERT INTO accounts (id) VALUES (?)').run(owner);
+  createConversation(old, owner, { id, title: 'Legacy image', provider: 'Gemma' });
+  old.prepare('INSERT INTO messages (owner, conversation, id, role, text, timestamp) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(owner, id, message, 'assistant', 'Generated image', timestamp);
+  old.prepare('INSERT INTO generated_images (owner, conversation, message, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(owner, id, message, 24, 16, original);
+  old.prepare('INSERT INTO usage (id, subject, provider, timestamp, status, model, estimatedNeurons) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), 'test-subject', FLUX_USAGE_PROVIDER, timestamp, 'success', LEGACY_FLUX_MODEL, 83);
+  old.exec('ALTER TABLE generated_images DROP COLUMN model; PRAGMA user_version = 18');
+  old.close();
+  const updated = openWorkspace(filename);
+  try {
+    assert.deepEqual(getConversation(updated, owner, id).messages[0].generatedImage, { width: 24, height: 16 });
+    assert.deepEqual(Buffer.from(updated.prepare('SELECT bytes FROM generated_images').get().bytes), original);
+    assert.equal(updated.prepare('SELECT sum(estimatedNeurons) AS total FROM usage WHERE provider = ?').get(FLUX_USAGE_PROVIDER).total, 83);
+  } finally { updated.close(); }
+});
+
 test('Google accounts across the Worker and Pi, with Google certificate verification against fixture keys', async (t) => {
   stubCertificates(t);
   const directory = await mkdtemp(join(tmpdir(), 'hi-google-'));
@@ -35,7 +61,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   const usageKey = key();
   const regularKnowledge = createHabibiKnowledge();
   const visionFixture = { mimeType: 'image/png', data: 'AQID' };
-  const fluxTestImage = readFileSync(new URL('./fixtures/upload.jpg', import.meta.url));
+  const fluxTestImage = readFileSync(new URL('./fixtures/flux-1024.jpg', import.meta.url));
   let imageAdapterCalls = 0;
   let finishImage;
   let lessonSchedule = () => null;
@@ -824,14 +850,14 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   await t.test('FLUX relay validates its schema, moderates twice and stays gated to the verified plan', async () => {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const capture = [];
-    const callRelay = async (body, overrides = {}) => {
+    const callRelay = async (body, overrides = {}, legacy = false) => {
       const raw = JSON.stringify(body);
-      return call(FLUX_RELAY_PATH, {
+      return call(legacy ? LEGACY_FLUX_RELAY_PATH : FLUX_RELAY_PATH, {
         method: 'POST', body, headers: { 'X-HI-Flux-Time': timestamp,
-          'X-HI-Flux-Signature': await signGemmaRequest(transportKey, timestamp, 'flux:' + raw) },
+          'X-HI-Flux-Signature': await signGemmaRequest(transportKey, timestamp, (legacy ? 'flux:' : 'flux2:') + raw) },
         overrides: { HI_WORKERS_FREE_VERIFIED: 'true', AI: { async run(model, input) {
           capture.push({ model, input });
-          if (model === FLUX_MODEL) return { image: fluxTestImage.toString('base64') };
+          if (model === FLUX_MODEL || model === LEGACY_FLUX_MODEL) return { image: fluxTestImage.toString('base64') };
           const rejected = body.prompt === 'Fixture rejected prompt' ||
             (body.prompt === 'Fixture rejected image' && Array.isArray(input.messages.at(-1).content));
           if (body.prompt === 'Fixture ambiguous screening') return { response: 'Cannot decide.' };
@@ -850,7 +876,9 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal(image.headers.get('Content-Type'), 'image/jpeg');
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), fluxTestImage);
     assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, FLUX_MODEL, GEMMA_MODEL]);
-    assert.deepEqual(capture[1].input, { prompt: 'A blue house in snow', steps: 4 });
+    const { body, contentType } = capture[1].input.multipart;
+    const form = await new Response(body, { headers: { 'Content-Type': contentType } }).formData();
+    assert.deepEqual(Object.fromEntries(form), { prompt: 'A blue house in snow', width: '1024', height: '1024' });
     assert.equal(capture[2].input.messages.at(-1).content.at(-1).type, 'image_url');
     await expect(callRelay({ prompt: 'Fixture rejected image' }), 422, 'image_safety_blocked');
     capture.length = 0;
@@ -859,6 +887,10 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     capture.length = 0;
     assert.equal((await callRelay({ prompt: 'Fixture incomplete screening' })).status, 200);
     assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, GEMMA_MODEL, FLUX_MODEL, GEMMA_MODEL]);
+    capture.length = 0;
+    assert.equal((await callRelay({ prompt: 'A blue house in snow' }, {}, true)).status, 200);
+    assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, LEGACY_FLUX_MODEL, GEMMA_MODEL]);
+    assert.deepEqual(capture[1].input, { prompt: 'A blue house in snow', steps: 4 });
   });
 
   await t.test('image persistence, guest isolation, sharing, duplicates, retries and charged allowances', async () => {
@@ -903,7 +935,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       unblock();
       finishImage = undefined;
       const reply = await expect(generated, 200);
-      assert.ok(reply.generatedImage.width);
+      assert.equal(reply.generatedImage.width, 1024);
+      assert.equal(reply.generatedImage.model, FLUX_MODEL);
       assert.equal(reply.generatedImage.data, undefined);
       const storedImage = (await expect(api(shared, editor), 200)).messages.at(-1);
       assert.deepEqual(storedImage.generatedImage, reply.generatedImage);
@@ -921,9 +954,14 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       importedId = db.prepare('SELECT id FROM conversations WHERE owner = ? AND title = ?').get(admin.account, exported.title).id;
       const imported = await expect(api('/conversations/' + importedId, administrator), 200);
       assert.equal(imported.messages[1].generatedImage.promptId, imported.messages[0].id);
+      assert.equal(imported.messages[1].generatedImage.model, FLUX_MODEL);
       await expect(api(asset, administrator), 404, 'conversation_not_found');
       await expect(api(asset, { headers: { Cookie: guestCookie }, overrides: pin }), 401);
-      assert.equal(db.prepare('SELECT subject FROM usage WHERE id = ?').get(request.attemptId).subject, subject);
+      const imageUsage = db.prepare('SELECT subject, provider, model, estimatedNeurons FROM usage WHERE id = ?').get(request.attemptId);
+      assert.equal(imageUsage.subject, subject);
+      assert.equal(imageUsage.provider, FLUX_USAGE_PROVIDER);
+      assert.equal(imageUsage.model, FLUX_MODEL);
+      assert.equal(imageUsage.estimatedNeurons, 130);
       const link = await expect(api('/sharing/manage/' + root, { ...own, method: 'PATCH', body: { mode: 'anyone' } }), 200);
       const linkedAsset = () => call('/api/public-share/image/' + reply.id, { headers: { 'X-HI-Share': link.token } });
       assert.equal((await linkedAsset()).status, 200);
@@ -953,7 +991,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
       finishImage = undefined;
       db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(other.account, root);
       if (importedId) db.prepare('DELETE FROM conversations WHERE owner = ? AND id = ?').run(admin.account, importedId);
-      db.prepare('DELETE FROM usage WHERE provider = ?').run(FLUX_NAME);
+      db.prepare('DELETE FROM usage WHERE provider = ?').run(FLUX_USAGE_PROVIDER);
       await change({ daily: 5 });
       for (const session of [other, member, admin]) {
         const hash = createHmac('sha256', usageKey).update(session.account).digest('hex');

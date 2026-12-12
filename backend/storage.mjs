@@ -30,8 +30,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 18) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 19) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -49,9 +49,10 @@ export function openWorkspace(filename) {
       if (version < 15) db.exec(readFileSync(new URL('./schema-v15.sql', import.meta.url), 'utf8'));
       if (version < 16) db.exec(readFileSync(new URL('./schema-v16.sql', import.meta.url), 'utf8'));
       if (version < 17) db.exec(readFileSync(new URL('./schema-v17.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v18.sql', import.meta.url), 'utf8'));
+      if (version < 18) db.exec(readFileSync(new URL('./schema-v18.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v19.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 18');
+      db.exec('PRAGMA user_version = 19');
     });
     db.exec('PRAGMA foreign_keys = ON');
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
@@ -120,12 +121,12 @@ export function getConversation(db, owner, id) {
   const chat = db.prepare(`${conversationSummary} WHERE c.owner = ? AND c.id = ?`).get(owner, id);
   if (!chat) throw new WorkspaceError(404, 'conversation_not_found');
   const messages = db.prepare(`
-    SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, m.attachments, m.imagePrompt, i.width, i.height, i.prompt AS promptId
+    SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, m.attachments, m.imagePrompt, i.width, i.height, i.prompt AS promptId, i.model AS imageModel
     FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
     WHERE m.owner = ? AND m.conversation = ? ORDER BY m.sequence
-  `).all(owner, id).map(({ attachments, imagePrompt, width, height, promptId, ...entry }) => ({
+  `).all(owner, id).map(({ attachments, imagePrompt, width, height, promptId, imageModel, ...entry }) => ({
     ...entry, ...(attachments !== '[]' && { attachments: JSON.parse(attachments) }),
-    ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }),
+    ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }),
   }));
   return { ...chat, messages: attachGeneratedFiles(db, owner, id, messages) };
 }

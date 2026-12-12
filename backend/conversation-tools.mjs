@@ -100,8 +100,8 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
       WHERE owner = ? AND conversation = ? AND sequence <= ? ORDER BY sequence
     `).run(branchId, owner, sourceId, through.sequence);
     checkAttachmentStorage(db, owner, branchId);
-    db.prepare(`INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes)
-      SELECT i.owner, ?, i.message, i.prompt, i.width, i.height, i.bytes FROM generated_images i
+    db.prepare(`INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes, model)
+      SELECT i.owner, ?, i.message, i.prompt, i.width, i.height, i.bytes, i.model FROM generated_images i
       JOIN messages m ON m.owner = i.owner AND m.conversation = i.conversation AND m.id = i.message
       WHERE i.owner = ? AND i.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
     checkImageStorage(db, owner, branchId);

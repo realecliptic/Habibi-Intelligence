@@ -1,7 +1,7 @@
 import { Download, Maximize, Pencil, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { API_PATH } from '../workspace-contract';
-import type { GeneratedImage } from '../flux-contract';
+import { FLUX_MODEL, type GeneratedImage } from '../flux-contract';
 import { accountHeaders } from '../useWorkspace';
 import { useCopy } from '../workspace-language';
 
@@ -38,7 +38,7 @@ export function ImageReply({ image, file, busy, regenerate, revise }: {
     {src ? <img src={src} width={image.width} height={image.height} alt={t('Generated image')} />
       : <p role="status">{t(failed ? 'This image could not be loaded.' : 'Loading image…')}
         {failed && <button type="button" className="workspace-action" onClick={() => setAttempt(attempt + 1)}>{t('Retry')}</button>}</p>}
-    <figcaption>{t('Generated with FLUX.1 Schnell')}</figcaption>
+    <figcaption>{t(image.model === FLUX_MODEL ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell')}</figcaption>
     <div className="message-tools image-tools">
       {src && <>
         <a href={src} download="habibi-flux-image.jpg"><Download size={15} />{t('Download')}</a>

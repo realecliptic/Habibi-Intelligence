@@ -1,4 +1,4 @@
-import { FLUX_NAME } from '../src/flux-contract.ts';
+import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
 import { adapters } from './provider-contract.ts';
 import { ADMIN_ANALYTICS_DAYS, KEY_PROVIDERS } from '../src/workspace-contract.ts';
 import { periods, providerDailyAllowance } from './usage.mjs';
@@ -20,7 +20,7 @@ export async function adminOverview(db) {
     FROM provider_limits p JOIN usage u ON u.provider = p.provider
       AND u.timestamp >= ? AND u.timestamp <= ? AND p.provider <> ?
     GROUP BY day, u.provider, u.model ORDER BY day, u.provider, u.model
-  `).all(start.toISOString(), iso, FLUX_NAME);
+  `).all(start.toISOString(), iso, FLUX_USAGE_PROVIDER);
   const accounts = db.prepare(`
     SELECT (SELECT count(*) FROM google_accounts) AS registered,
       count(CASE WHEN status = 'approved' THEN 1 END) AS approved,
@@ -36,7 +36,7 @@ export async function adminOverview(db) {
     FROM provider_limits p
     LEFT JOIN usage u ON u.provider = p.provider AND u.timestamp >= $month AND u.status <> 'disabled'
     WHERE p.provider <> $flux GROUP BY p.provider ORDER BY p.provider
-  `).all({ day, month, flux: FLUX_NAME });
+  `).all({ day, month, flux: FLUX_USAGE_PROVIDER });
   const lastResult = db.prepare(`
     SELECT timestamp, status FROM usage
     WHERE provider = ? AND status IN ('success', 'error') ORDER BY timestamp DESC, id DESC LIMIT 1

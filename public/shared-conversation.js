@@ -125,7 +125,8 @@ function renderFile(message, file, token) {
 function renderImage(message, token) {
   const figure = document.createElement('figure');
   const caption = document.createElement('figcaption');
-  caption.textContent = 'Generated with FLUX.1 Schnell';
+  caption.textContent = message.generatedImage.model === '@cf/black-forest-labs/flux-2-klein-4b'
+    ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell';
   const picture = document.createElement('img');
   picture.alt = 'Generated image';
   picture.width = message.generatedImage.width;

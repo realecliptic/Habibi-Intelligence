@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   image_timed_out: 'Image generation timed out. Try again in a moment.',
   image_rate_limited: 'Too many image requests in a short time. Wait a minute before retrying.',
   image_connection_lost: 'The connection to image generation was interrupted. Check the chat before retrying.',
-  image_edit_unsupported: 'FLUX creates new images from text. It cannot edit an uploaded or generated picture.',
+  image_edit_unsupported: 'Create image makes new images from text. Editing images is unavailable in this workspace.',
   file_prompt_invalid: 'Describe the files you want to create. A request can create up to five files.',
   file_invalid: 'The model did not produce a complete file. Try a shorter or more specific request.',
   file_too_large: 'This file request exceeded the generation limit. Split it into smaller requests and try again.',

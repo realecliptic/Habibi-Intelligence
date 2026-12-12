@@ -122,16 +122,16 @@ export function sharedConversation(db, owner, id, identity, role, previousRevisi
   const tail = db.prepare('SELECT count(*) AS count, max(sequence) AS last FROM messages WHERE owner = ? AND conversation = ?').get(owner, id);
   const revision = hash(JSON.stringify([chat.title, updatedAt, role, generating, keyAllowed, imagesEnabled, tail.count, tail.last]));
   if (revision === previousRevision) return { unchanged: true };
-  const messages = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.attachments, m.authorRole, m.imagePrompt, i.width, i.height, i.prompt AS promptId,
+  const messages = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.attachments, m.authorRole, m.imagePrompt, i.width, i.height, i.prompt AS promptId, i.model AS imageModel,
       CASE WHEN m.authorRole = 'owner' THEN ? ELSE m.author END AS sender,
       CASE WHEN g.display_name = g.email THEN NULL ELSE g.display_name END AS name, g.picture
     FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
     LEFT JOIN google_accounts g ON g.owner = CASE WHEN m.authorRole = 'owner' THEN ? ELSE m.author END
     WHERE m.owner = ? AND m.conversation = ? ORDER BY m.sequence`).all(owner, owner, owner, id)
-    .map(({ sender, name, picture, authorRole, attachments, imagePrompt, width, height, promptId, ...message }) => ({
+    .map(({ sender, name, picture, authorRole, attachments, imagePrompt, width, height, promptId, imageModel, ...message }) => ({
       ...message,
       attachments: JSON.parse(attachments),
-      ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }),
+      ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }),
       ...(message.role === 'user' && {
         author: { name: name ?? (authorRole === 'owner' ? 'Conversation owner' : 'Former collaborator'), picture, role: authorRole },
         mine: Boolean(identity && sender === identity.owner),

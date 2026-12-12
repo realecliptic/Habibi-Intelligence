@@ -47,13 +47,13 @@ export async function stopConversation(owner, id, prompt, attemptId) {
 }
 
 function savedReply(db, owner, conversation, reply) {
-  const entry = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, i.width, i.height, i.prompt AS promptId
+  const entry = db.prepare(`SELECT m.id, m.role, m.text, m.timestamp, m.finishReason, m.feedback, i.width, i.height, i.prompt AS promptId, i.model AS imageModel
     FROM messages m LEFT JOIN generated_images i ON i.owner = m.owner AND i.conversation = m.conversation AND i.message = m.id
     WHERE m.owner = ? AND m.conversation = ? AND m.id = ?`).get(owner, conversation, reply);
   if (!entry) return;
-  const { width, height, promptId, ...message } = entry;
+  const { width, height, promptId, imageModel, ...message } = entry;
   return attachGeneratedFiles(db, owner, conversation,
-    [{ ...message, ...(width && { generatedImage: { width, height, ...(promptId && { promptId }) } }) }])[0];
+    [{ ...message, ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }) }])[0];
 }
 
 export function claim(db, owner, conversation, prompt, replace, image = false) {

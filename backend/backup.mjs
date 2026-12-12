@@ -7,7 +7,7 @@ function verify(db) {
   const check = db.prepare('PRAGMA integrity_check').all();
   if (check.length !== 1 || check[0].integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get() ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(db.prepare('PRAGMA user_version').get().user_version)) throw new Error('Invalid workspace database');
 }
 
 async function copy(source, destination) {

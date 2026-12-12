@@ -35,12 +35,12 @@ test('schema 17 upgrades without changing existing accounts, sessions or search 
   const filename = join(directory, 'workspace.sqlite');
   const previous = openWorkspace(filename);
   const user = account(previous, 'member');
-  previous.exec(`DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
+  previous.exec(`ALTER TABLE generated_images DROP COLUMN model; DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
     INSERT INTO web_search_limits VALUES ('workspace:month', '2026-12', 3); PRAGMA user_version = 17;`);
   previous.close();
   const db = openWorkspace(filename);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 18);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 19);
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
     assert.equal(db.prepare('SELECT owner FROM google_sessions WHERE id = ?').get(user.sessionId).owner, user.owner);
     assert.equal(db.prepare('SELECT requests FROM web_search_limits').get().requests, 3);

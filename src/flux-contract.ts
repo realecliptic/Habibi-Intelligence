@@ -1,15 +1,19 @@
-export const FLUX_MODEL = '@cf/black-forest-labs/flux-1-schnell';
-export const FLUX_NAME = 'FLUX.1 Schnell';
-export const FLUX_RELAY_PATH = '/__habibi/ai/flux';
-export const FLUX_STEPS = 4;
+export const LEGACY_FLUX_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+export const FLUX_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+export const FLUX_NAME = 'FLUX.2 Klein 4B';
+// Keep the persisted usage category stable so limits still count both models.
+export const FLUX_USAGE_PROVIDER = 'FLUX.1 Schnell';
+export const LEGACY_FLUX_RELAY_PATH = '/__habibi/ai/flux';
+export const FLUX_RELAY_PATH = '/__habibi/ai/flux-2';
+export const FLUX_OUTPUT_SIZE = 1024;
 export const FLUX_PROMPT_LIMIT = 2048;
 export const FLUX_IMAGE_LIMIT = 2 * 1024 * 1024;
 export const WORKERS_NEURON_BUDGET = 9500;
 export const GEMMA_NEURON_RESERVATION = 200;
-// 16 tiles at the maximum accepted dimensions, four steps and moderation headroom.
+// Reserve for a 1024 × 1024 render plus both moderation checks and rounding.
 export const FLUX_NEURON_RESERVATION = 200;
 
-export type GeneratedImage = { width: number; height: number; promptId?: string; data?: string };
+export type GeneratedImage = { width: number; height: number; model?: typeof FLUX_MODEL; promptId?: string; data?: string };
 export type ImageSettings = { configured: boolean; personal: boolean; guest: boolean; daily: number; guestDaily: number; sharedDaily: number };
 export type ImageAnalytics = ImageSettings & { today: number; month: number; failed: number; guestToday: number; neurons: number; sharedNeurons: number };
 
@@ -50,5 +54,5 @@ export function fluxImageSize(bytes: Uint8Array) {
 }
 
 export function fluxNeuronEstimate({width, height}: {width: number; height: number}) {
-  return Math.ceil(25 + 4.8 * Math.ceil(width / 512) * Math.ceil(height / 512) + 9.6 * FLUX_STEPS);
+  return Math.ceil(25 + 26.05 * Math.ceil(width / 512) * Math.ceil(height / 512));
 }

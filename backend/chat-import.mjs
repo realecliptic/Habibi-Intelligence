@@ -1,4 +1,4 @@
-import { FLUX_IMAGE_LIMIT, fluxImageSize } from '../src/flux-contract.ts';
+import { FLUX_IMAGE_LIMIT, FLUX_MODEL, fluxImageSize } from '../src/flux-contract.ts';
 import { checkImageStorage, imagePrompt } from './flux.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { FOLDER_COLORS, FOLDER_ICONS, SAVE_PROVIDERS } from '../src/workspace-contract.ts';
@@ -66,13 +66,13 @@ export async function importConversation(db, owner, source, verify) {
       throw error;
     }
     if (message.generatedImage !== undefined) {
-      const { data } = message.generatedImage ?? {};
+      const { data, model } = message.generatedImage ?? {};
       if (message.role !== 'assistant' || typeof data !== 'string' || data.length > 4 * Math.ceil(FLUX_IMAGE_LIMIT / 3)) invalid();
       const bytes = Buffer.from(data, 'base64');
       if (bytes.toString('base64') !== data) invalid();
       const size = fluxImageSize(bytes);
       if (!size) invalid();
-      images.push([owner, id, messageId, promptIds.get(message.generatedImage.promptId) ?? null, size.width, size.height, bytes]);
+      images.push([owner, id, messageId, promptIds.get(message.generatedImage.promptId) ?? null, size.width, size.height, bytes, model === FLUX_MODEL ? model : null]);
     }
     if (message.generatedFiles !== undefined) {
       if (message.role !== 'assistant' || message.generatedImage !== undefined) invalid();
@@ -106,7 +106,7 @@ export async function importConversation(db, owner, source, verify) {
     for (const entry of messages) insert.run(...entry);
     checkAttachmentStorage(db, owner, id);
     if (images.length) {
-      const save = db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const save = db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
       for (const image of images) save.run(...image);
       checkImageStorage(db, owner, id);
     }
