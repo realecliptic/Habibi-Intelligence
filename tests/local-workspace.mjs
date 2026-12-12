@@ -24,6 +24,11 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
     async *stream({ signal, messages, maxOutputTokens }) {
       const prompt = messages.at(-1)?.text;
+      if (messages[0]?.text.startsWith('You are a translator.')) {
+        const text = messages[0].text.includes('into Polish') ? 'To jest odpowiedź testowa.' : prompt;
+        yield { type: 'done', result: { text } };
+        return;
+      }
       if (process.env.HI_FIXTURE_FILES === '1' && messages[0]?.text.includes('Generate downloadable file content')) {
         const format = fileRequest(prompt)?.formats[0];
         const text = JSON.stringify({ files: [{ format, name: 'example', text: '# Łódź\n\nA downloadable file.' }] });

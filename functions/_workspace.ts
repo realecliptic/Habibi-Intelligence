@@ -1,6 +1,7 @@
 import { messageBodyLimit } from '../src/attachment-contract';
 import { IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract';
 import { FILE_MIME } from '../src/generated-file-contract';
+import { SPEECH_TRANSLATION_PATH } from '../src/speech-contract';
 import {
   GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT, TEMPORARY_GENERATION_PATH,
 } from '../src/workspace-contract';
@@ -113,7 +114,7 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   const generatesImage = request.method === 'POST' && (path.endsWith('/generate-image') || ['/guest/image', '/temporary/image'].includes(path));
   const imageFile = request.method === 'GET' && /^(?:\/generated-image\/|\/public-share\/image\/)/u.test(path);
   const downloadFile = request.method === 'GET' && /^(?:\/generated-file\/|\/public-share\/file\/)/u.test(path);
-  const timeout = streaming ? GENERATION_LEASE_AGE + 5000 : summarizes || generatesImage || path === '/account/export' ? 70_000
+  const timeout = streaming ? GENERATION_LEASE_AGE + 5000 : summarizes || generatesImage || path === '/account/export' || path === SPEECH_TRANSLATION_PATH ? 70_000
     : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
     const upstream = await fetch(origin, {

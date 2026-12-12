@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { WorkspaceLanguage } from './workspace-language';
+import { SPEECH_TRANSLATION_LIMIT } from './speech-contract';
 
 export const speechActivity = new EventTarget();
 
@@ -55,5 +56,21 @@ export function speechParts(text: string, language: string): string[] {
     // Short utterances avoid browsers stopping partway through long replies.
     parts.push(...(segment.match(/.{1,220}(?:\s|$)|.{1,220}/gu) ?? []).map((part) => part.trim()).filter(Boolean));
   }
+  return parts;
+}
+
+export function speechTranslationParts(text: string): string[] {
+  const parts = [];
+  let remaining = text.trim();
+  while (remaining.length > SPEECH_TRANSLATION_LIMIT) {
+    const limit = remaining.slice(0, SPEECH_TRANSLATION_LIMIT);
+    const newline = limit.lastIndexOf('\n');
+    const space = limit.lastIndexOf(' ');
+    const split = newline >= limit.length * 0.8 ? newline
+      : space >= limit.length * 0.8 ? space : /[\uD800-\uDBFF]$/u.test(limit) ? limit.length - 1 : limit.length;
+    parts.push(remaining.slice(0, split));
+    remaining = remaining.slice(split).trimStart();
+  }
+  if (remaining) parts.push(remaining);
   return parts;
 }

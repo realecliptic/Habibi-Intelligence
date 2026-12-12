@@ -596,6 +596,35 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     } finally { personalFetch = undefined; }
   });
 
+  await t.test('read-aloud translation uses the selected language and normal authenticated usage', async () => {
+    const path = '/speech/translate';
+    const own = { session: other };
+    const perMinute = db.prepare("SELECT perMinute FROM provider_limits WHERE provider = 'Gemma'").get().perMinute;
+    db.prepare("UPDATE provider_limits SET perMinute = 30 WHERE provider = 'Gemma'").run();
+    adapters.set('Gemma', {
+      async *stream({ messages, reasoning }) {
+        assert.equal(reasoning, false);
+        assert.equal(messages.length, 2);
+        const polish = messages[0].text.includes('into Polish');
+        assert.equal(messages[1].text, polish ? 'The mug is blue.' : 'Kubek jest niebieski.');
+        yield { type: 'done', result: { text: polish ? 'Kubek jest niebieski.' : 'The mug is blue.' } };
+      },
+      classifyError: () => 'unavailable',
+    });
+    try {
+      await expect(post(path, { language: 'pl', text: 'The mug is blue.' }), 401, 'sign_in_required');
+      await expect(post(path, { language: 'fr', text: 'Test' }, own), 400, 'invalid_speech_translation');
+      await expect(post(path, { language: 'pl', text: 'x'.repeat(9001) }, own), 400, 'invalid_speech_translation');
+      const existing = db.prepare("SELECT count(*) AS total FROM usage WHERE provider = 'Gemma'").get().total;
+      assert.deepEqual(await expect(post(path, { language: 'pl', text: 'The mug is blue.' }, own), 200), { text: 'Kubek jest niebieski.' });
+      assert.deepEqual(await expect(post(path, { language: 'en', text: 'Kubek jest niebieski.' }, own), 200), { text: 'The mug is blue.' });
+      assert.equal(db.prepare("SELECT count(*) AS total FROM usage WHERE provider = 'Gemma'").get().total, existing + 2);
+    } finally {
+      db.prepare("UPDATE provider_limits SET perMinute = ? WHERE provider = 'Gemma'").run(perMinute);
+      adapters.delete('Gemma');
+    }
+  });
+
   await t.test('saved summaries and opt-in memory remain private to the account', async () => {
     const own = { session: other };
     const wrong = { session: member };

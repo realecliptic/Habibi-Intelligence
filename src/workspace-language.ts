@@ -49,6 +49,8 @@ const polish: Readonly<Record<string, string>> = {
   'This workspace or chat is out of attachment storage. Delete an old chat or start a new one.': 'Brakuje miejsca na załączniki w rozmowie lub obszarze roboczym. Usuń starą rozmowę lub rozpocznij nową.',
   'Read aloud': 'Czytaj na głos',
   'Stop reading': 'Przerwij czytanie',
+  'Preparing audio…': 'Przygotowywanie nagrania…',
+  'Could not prepare this reply in your selected language. Try again later.': 'Nie udało się przygotować odpowiedzi w wybranym języku. Spróbuj ponownie później.',
   'Could not read this reply aloud. Check your sound and try again.': 'Nie udało się przeczytać odpowiedzi. Sprawdź dźwięk i spróbuj ponownie.',
   'Dictate message': 'Podyktuj wiadomość',
   'Stop dictation': 'Zakończ dyktowanie',

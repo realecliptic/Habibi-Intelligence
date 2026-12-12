@@ -171,7 +171,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                       {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
                         onClick={(event) => {
                           const content = event.currentTarget.closest('.message-body')?.querySelector<HTMLElement>('.reply-content');
-                          if (content) speech.toggle(message.id ?? index, content);
+                          if (content) void speech.toggle(message.id ?? index, content);
                         }}>
                         {speech.reading === (message.id ?? index) ? <Square size={12} fill="currentColor" aria-hidden="true" />
                           : <Volume2 size={15} aria-hidden="true" />}
@@ -218,7 +218,10 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
       <div className="conversation-composer-wrap">
         {showLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}><ArrowDown size={15} /> {t('Jump to latest')}</button>}
         {composer}
-        {speech.failed && <p className="speech-status" role="alert">{t('Could not read this reply aloud. Check your sound and try again.')}</p>}
+      {speech.preparing && <p className="speech-status" role="status">{t('Preparing audio…')}</p>}
+      {speech.failed && <p className="speech-status" role="alert">{t(speech.failed === 'translation'
+        ? 'Could not prepare this reply in your selected language. Try again later.'
+        : 'Could not read this reply aloud. Check your sound and try again.')}</p>}
         <div className="disclaimer">{workspaceStatus}</div>
       </div>
     </section>

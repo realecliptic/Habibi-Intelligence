@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { speechActivity, speechParts, spokenText, useSpeechLanguage } from '../speech';
+import { speechActivity, speechParts, speechTranslationParts, spokenText, useSpeechLanguage } from '../speech';
+import { SPEECH_TRANSLATION_PATH } from '../speech-contract';
+import { workspaceRequest } from '../useWorkspace';
 
 export function useReadAloud() {
   const language = useSpeechLanguage();
   const queue = useRef<SpeechSynthesisUtterance[]>([]);
   const activeReply = useRef<string | number | null>(null);
+  const translation = useRef<AbortController | null>(null);
+  const lastTranslation = useRef<{ source: string; language: string; text: string } | null>(null);
   const [reading, setReading] = useState<string | number | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [failed, setFailed] = useState<'translation' | 'playback' | null>(null);
   const supported = typeof window.speechSynthesis?.speak === 'function' && typeof window.SpeechSynthesisUtterance === 'function';
 
   function cancel() {
+    translation.current?.abort();
+    translation.current = null;
     const hadSpeech = queue.current.length > 0;
     queue.current = [];
     activeReply.current = null;
@@ -19,30 +26,71 @@ export function useReadAloud() {
   function stop() {
     cancel();
     setReading(null);
+    setPreparing(false);
   }
 
   useEffect(() => {
-    setReading(null);
+    stop();
+    setFailed(null);
     speechActivity.addEventListener('dictating', stop);
     window.addEventListener('pagehide', stop);
     return () => {
       speechActivity.removeEventListener('dictating', stop);
       window.removeEventListener('pagehide', stop);
       cancel();
+      lastTranslation.current = null;
     };
   }, [language]);
 
-  function toggle(reply: string | number, content: HTMLElement) {
+  async function toggle(reply: string | number, content: HTMLElement) {
     const wasReading = activeReply.current === reply;
-    cancel();
-    setReading(null);
-    setFailed(false);
+    stop();
+    setFailed(null);
     if (wasReading) return;
 
-    const parts = speechParts(spokenText(content), language);
-    if (!parts.length) return;
+    const source = spokenText(content).trim();
+    if (!source) return;
     speechActivity.dispatchEvent(new Event('reading'));
     const synth = window.speechSynthesis;
+    const cached = lastTranslation.current;
+    let text: string;
+    if (cached?.source === source && cached.language === language) {
+      text = cached.text;
+    } else {
+      const controller = new AbortController();
+      translation.current = controller;
+      activeReply.current = reply;
+      setReading(reply);
+      setPreparing(true);
+      try {
+        // WebKit requires a synchronous speech call from the tap before async playback.
+        const silence = new SpeechSynthesisUtterance(' ');
+        silence.lang = language;
+        silence.volume = 0;
+        synth.speak(silence);
+        const translated = [];
+        for (const part of speechTranslationParts(source)) {
+          const result = await workspaceRequest<{ text: string }>(SPEECH_TRANSLATION_PATH, 'POST',
+            { text: part, language: language === 'pl-PL' ? 'pl' : 'en' }, controller.signal);
+          controller.signal.throwIfAborted();
+          if (!result.text?.trim()) throw new Error('Empty translation');
+          translated.push(result.text);
+        }
+        text = translated.join('\n');
+        lastTranslation.current = { source, language, text };
+      } catch {
+        if (!controller.signal.aborted) {
+          stop();
+          setFailed('translation');
+        }
+        return;
+      }
+      translation.current = null;
+      setPreparing(false);
+    }
+
+    const parts = speechParts(text, language);
+    if (!parts.length) { stop(); return; }
     const voices = synth.getVoices().filter((voice) => voice.localService);
     const localVoice = voices.find((voice) => voice.lang === language) ??
       voices.find((voice) => voice.lang.split('-')[0] === language.split('-')[0]);
@@ -56,7 +104,7 @@ export function useReadAloud() {
       if (queue.current !== utterances) return;
       cancel();
       setReading(null);
-      setFailed(true);
+      setFailed('playback');
     };
     utterances.forEach((utterance) => { utterance.onerror = fail; });
     utterances.at(-1)!.onend = () => {
@@ -78,5 +126,5 @@ export function useReadAloud() {
     }
   }
 
-  return { supported, reading, failed, stop, toggle };
+  return { supported, reading, preparing, failed, stop, toggle };
 }

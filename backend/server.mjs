@@ -27,6 +27,8 @@ import { LESSONS_PATH } from '../src/lesson-contract.ts';
 import { configuredLessonSchedule } from './lesson-schedule.mjs';
 import { changeMemory, memoryState } from './account-memory.mjs';
 import { deleteChatSummary, generateChatSummary, getChatSummary } from './chat-summaries.mjs';
+import { translateSpeech } from './speech-translation.mjs';
+import { SPEECH_TRANSLATION_PATH } from '../src/speech-contract.ts';
 import {
   accessToShare, changeShare, changeSharedMessage, linkTarget, removeCollaborator, sharedConversation,
   sharedWithMe, sharingState,
@@ -401,6 +403,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const subject = subjectFor(owner);
       const importing = path === '/conversations/import' && method === 'POST';
       enforceRequestLimit(db, importing ? 'import:' + subject : subject, importing ? 300 : 90);
+      if (path === SPEECH_TRANSLATION_PATH && method === 'POST') {
+        send(response, 200, await translateSpeech(db, response, { owner, subject, body, verify: () => readSession(db, token) }));
+        return;
+      }
       if (path === NOTIFICATIONS_PATH || path.startsWith(NOTIFICATIONS_PATH + '/')) {
         send(response, 200, await notificationRoute(db, push, identity, method, path, body));
         return;
