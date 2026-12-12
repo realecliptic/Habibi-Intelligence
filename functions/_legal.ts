@@ -177,6 +177,7 @@ function renderArticle(title: string, content: string, id?: LegalLink['id'], hel
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=hi-purple">
     <link rel="icon" type="image/png" sizes="256x256" href="/habibi-intelligence-logo.png?v=hi-purple">
     <link rel="apple-touch-icon" href="/habibi-intelligence-logo.png?v=hi-purple">
+    ${help ? '<script defer src="/pwa/register.js"></script>' : ''}
     <title>${title} · Habibi Intelligence</title>
     <style>
       :root {
@@ -228,9 +229,10 @@ function renderArticle(title: string, content: string, id?: LegalLink['id'], hel
       ` : ''}
     </style>
   </head>
-  <body>
+  <body${help ? ' data-mobile-v2-page="help"' : ''}>
     <div class="frame">
       <header>
+        ${help ? '<a data-mobile-v2-only href="/launch" hidden>Back to workspace</a>' : ''}
         <a class="brand" href="/">Habibi Intelligence</a>
         ${renderLegalLinks(id)}
       </header>

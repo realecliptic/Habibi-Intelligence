@@ -31,6 +31,7 @@ import { copyFor, WorkspaceLanguage } from './workspace-language';
 import { useDeviceExperience } from './device-experience';
 import { NotificationOnboarding } from './components/DevicePermissions';
 import { notificationTarget } from './notification-contract';
+import { useMobileUIV2 } from './mobile-ui-v2/useMobileUIV2';
 
 const MOBILE_NAV_QUERY = '(max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse)';
 
@@ -41,6 +42,7 @@ function formatTime(date: Date) {
 }
 
 export default function App() {
+  const mobileV2 = useMobileUIV2();
   const guest = /^\/guest\/?$/u.test(window.location.pathname);
   const [appearance, setAppearance] = useState(() => guest ? getGuestAppearance() : defaultAppearance);
   const t = copyFor(appearance.language);
@@ -192,7 +194,7 @@ export default function App() {
     if (!mobileOpen) return;
     const mobile = window.matchMedia(MOBILE_NAV_QUERY);
     const closeOnDesktop = (event: MediaQueryListEvent) => {
-      if (!event.matches) setMobileOpen(false);
+      if (!mobileV2 && !event.matches) setMobileOpen(false);
     };
     mobile.addEventListener('change', closeOnDesktop);
     mobileCloseRef.current?.focus();
@@ -200,19 +202,20 @@ export default function App() {
       mobile.removeEventListener('change', closeOnDesktop);
       mobileMenuRef.current?.focus();
     };
-  }, [mobileOpen]);
+  }, [mobileOpen, mobileV2]);
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15101d' : '#f8f5fc');
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content',
+      mobileV2 ? (dark ? '#101013' : '#f8f8fa') : (dark ? '#15101d' : '#f8f5fc'));
     root.dataset.accent = appearance.accentColor;
     root.dataset.chatText = appearance.chatTextSize;
     root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
     root.toggleAttribute('data-high-contrast', appearance.highContrast);
     root.lang = appearance.language;
     if (guest) saveGuestAppearance(appearance);
-  }, [appearance, dark, guest]);
+  }, [appearance, dark, guest, mobileV2]);
 
   useEffect(() => {
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -483,8 +486,39 @@ export default function App() {
     <main className="session-expired"><h1>Your session has ended</h1>
       <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
   );
+  const modePicker = (!sharedTarget && <ResponseModePicker
+      mode={responseMode}
+      reasoningAvailable={displayedModel === 'Gemma' && canGenerate && !guest}
+      compareAvailable={workspace.mode === 'ready' && Boolean(workspace.account?.webSearch || responseMode === 'compare')}
+      open={modeOpen}
+      onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
+      onClose={() => setModeOpen(false)}
+      onSelect={chooseResponseMode}
+    />);
+  const widgets = (<div className={owner ? 'topbar-widgets has-lessons' : 'topbar-widgets'}>
+      <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
+        <Clock3 size={14} aria-hidden="true" />
+        <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
+      </time>
+      {owner && <LessonWidget key={owner} now={now} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
+      <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
+        preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
+    </div>);
+  const modelPicker = (view === 'chat' && !sharedTarget && (
+      <ModelPicker
+        currentModel={currentModel}
+        selectedModel={displayedModel}
+        available={available}
+        paused={paused}
+        personalIntegrations={workspace.account?.personalIntegrations}
+        open={modelOpen}
+        onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
+        onClose={() => setModelOpen(false)}
+        onSelect={chooseModel}
+      />
+    ));
   const workspaceView = (
-    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${mobileV2 ? 'mobile-ui-v2' : ''}`}>
       <Sidebar
         view={view}
         activeId={temporary ? undefined : active?.id}
@@ -500,7 +534,8 @@ export default function App() {
         }}
         collapsed={collapsed}
         onNewConversation={clearChat}
-        onOpenSettings={() => { setSettingsSection('appearance'); setView('settings'); setMobileOpen(false); }}
+        onOpenSettings={() => { setSettingsSection(mobileV2 ? 'overview' : 'appearance'); setView('settings'); setMobileOpen(false); }}
+        mobileV2={Boolean(mobileV2)}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
         mobileCloseRef={mobileCloseRef}
@@ -518,7 +553,11 @@ export default function App() {
       {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
 
       <main className="main-panel" inert={mobileOpen}>
-        <header className="topbar">
+        {mobileV2 ? <mobileV2.Header menuRef={mobileMenuRef} menuOpen={mobileOpen}
+          openMenu={() => { setCollapsed(false); setMobileOpen(true); setModeOpen(false); setModelOpen(false); }}
+          newChat={clearChat} busy={workspace.busy || guestGenerating} model={modelPicker} mode={modePicker}
+          widgets={view === 'chat' ? widgets : null}
+          title={view === 'settings' ? t('Settings') : sharedTarget ? t('Shared conversation') : undefined} /> : <header className="topbar">
           <div className="topbar-left">
             <button ref={mobileMenuRef} className="icon-button mobile-menu" aria-label={t('Open navigation')} aria-expanded={mobileOpen} onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
               <Menu size={19} />
@@ -529,37 +568,9 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-actions">
-            {!sharedTarget && <ResponseModePicker
-              mode={responseMode}
-              reasoningAvailable={displayedModel === 'Gemma' && canGenerate && !guest}
-              compareAvailable={workspace.mode === 'ready' && Boolean(workspace.account?.webSearch || responseMode === 'compare')}
-              open={modeOpen}
-              onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
-              onClose={() => setModeOpen(false)}
-              onSelect={chooseResponseMode}
-            />}
-            <div className={owner ? 'topbar-widgets has-lessons' : 'topbar-widgets'}>
-              <time className="live-clock" aria-label={`${t('Local time')} ${currentTime}`} title={t('Local time')}>
-                <Clock3 size={14} aria-hidden="true" />
-                <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
-              </time>
-              {owner && <LessonWidget key={owner} now={now} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
-              <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
-                preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
-            </div>
-            {view === 'chat' && !sharedTarget && (
-              <ModelPicker
-                currentModel={currentModel}
-                selectedModel={displayedModel}
-                available={available}
-                paused={paused}
-                personalIntegrations={workspace.account?.personalIntegrations}
-                open={modelOpen}
-                onToggle={() => { setModelOpen((value) => !value); setModeOpen(false); }}
-                onClose={() => setModelOpen(false)}
-                onSelect={chooseModel}
-              />
-            )}
+            {modePicker}
+            {widgets}
+            {modelPicker}
             <span className="topbar-divider" />
             <button
               className="icon-button theme-button"
@@ -573,20 +584,23 @@ export default function App() {
               <CircleHelp size={16} /><span>{t('Help')}</span>
             </a>
           </div>
-        </header>
+        </header>}
         {!device.online && <div className="device-offline-banner" role="status">You’re offline. AI tools need a connection. <a href="/pwa/offline">Open offline copies</a></div>}
 
         {view === 'settings' ? (
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
-            onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device} />
+            onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device}
+            mobileNavigation={mobileV2?.SettingsNavigation} />
         ) : sharedTarget ? (
           <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} onLeave={() => {
             setIncomingShares((current) => current.filter((chat) => chat.id !== sharedTarget.id || chat.owner !== sharedTarget.owner));
             clearChat();
           }} />
         ) : !temporary && !active && guestMessages.length === 0 ? (
-          <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
+          mobileV2 ? <mobileV2.Welcome composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status}
+            now={now} name={workspace.account?.profile.displayName !== workspace.account?.profile.email ? workspace.account?.profile.displayName : undefined} />
+            : <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
           <ConversationView
             key={active?.id ?? (temporary ? 'temporary' : 'guest')}
@@ -668,7 +682,7 @@ export default function App() {
         busy={workspace.busy} onClose={() => setFoldersOpen(false)} onOpen={(id) => {
           setHistoryScope(id);
           setFoldersOpen(false);
-          if (window.matchMedia(MOBILE_NAV_QUERY).matches) setMobileOpen(true);
+          if (mobileV2 || window.matchMedia(MOBILE_NAV_QUERY).matches) setMobileOpen(true);
         }} onSave={(folder, create) => workspace.changeFolder(create ? 'POST' : 'PATCH', folder.id, folder)}
         onRemove={async (id) => {
           if (!await workspace.changeFolder('DELETE', id)) return false;

@@ -4,6 +4,14 @@ import type { WorkspaceLanguageCode } from './workspace-contract';
 export const WorkspaceLanguage = createContext<WorkspaceLanguageCode>('en');
 
 const polish: Readonly<Record<string, string>> = {
+  'Good morning': 'Dzień dobry',
+  'Good afternoon': 'Dzień dobry',
+  'Good evening': 'Dobry wieczór',
+  'What would you like to work through?': 'Nad czym chcesz popracować?',
+  'All settings': 'Wszystkie ustawienia',
+  'Personalization': 'Personalizacja',
+  'Account and privacy': 'Konto i prywatność',
+  'Support': 'Pomoc',
   'Reconnecting to your reply…': 'Ponowne łączenie z odpowiedzią…',
   'The connection to the reply was interrupted. You can try again.': 'Połączenie z odpowiedzią zostało przerwane. Możesz spróbować ponownie.',
   'Generation timed out. Try a shorter prompt or try again.': 'Przekroczono czas odpowiedzi. Skróć pytanie lub spróbuj ponownie.',

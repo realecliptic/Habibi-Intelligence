@@ -30,7 +30,7 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/home.css',
   '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
   '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png',
-  '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js']);
+  '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js', '/pwa/mobile-ui-v2.css']);
 
 function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
   headers.set('Cache-Control', 'private, no-store');

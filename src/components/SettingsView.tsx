@@ -2,7 +2,7 @@ import {
   Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, FolderOpen, KeyRound, Languages, LayoutDashboard,
   ListChecks, ShieldCheck, Sparkles, Sun, Settings2,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type ComponentType } from 'react';
 import { models } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
 import { type WorkspaceMode } from '../useWorkspace';
@@ -56,10 +56,18 @@ type SettingsViewProps = {
   weatherPreferences: WeatherPreferences;
   onWeatherChange: (value: WeatherPreferences) => void;
   device: DeviceExperience;
+  mobileNavigation?: ComponentType<MobileSettingsNavigationProps>;
+};
+
+export type MobileSettingsNavigationProps = {
+  sections: typeof settingsNavigation;
+  overview: boolean;
+  selected: string;
+  select: (section: string) => void;
 };
 
 export function SettingsView({ appearance, onAppearanceChange, workspaceMode, available, account, onImport, onProviderState,
-  activeSection, onSectionChange, weatherPreferences, onWeatherChange, device }: SettingsViewProps) {
+  activeSection, onSectionChange, weatherPreferences, onWeatherChange, device, mobileNavigation: MobileNavigation }: SettingsViewProps) {
   const t = useCopy();
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
@@ -68,19 +76,22 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
     (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
     (id !== 'integrations' || account?.personalIntegrations) && (id !== 'memory' || account?.memorySupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
+  const overview = Boolean(MobileNavigation && activeSection === 'overview');
   function selectSection(section: string) {
     onSectionChange(section);
     if (scroll.current) scroll.current.scrollTop = 0;
+    if (MobileNavigation) requestAnimationFrame(() => scroll.current?.focus({ preventScroll: true }));
   }
 
   return (
-    <section className="settings-view" ref={scroll} aria-label={t('Workspace settings')}>
+    <section className="settings-view" ref={scroll} aria-label={t('Workspace settings')} tabIndex={MobileNavigation ? -1 : undefined}>
       <header className="settings-heading">
         <span className="settings-heading-icon"><Settings2 size={23} aria-hidden="true" /></span>
         <div><h1>{t('Settings')}</h1><p>{t('Manage your appearance, account and workspace access.')}</p></div>
       </header>
 
       <div className="settings-layout">
+        {MobileNavigation ? <MobileNavigation sections={sections} selected={selected} overview={overview} select={selectSection} /> : <>
         <select className="settings-mobile-nav" aria-label={t('Settings sections')} value={selected}
           onChange={(event) => selectSection(event.currentTarget.value)}>
           {sections.map(({ id, label }) => <option key={id} value={id}>{t(label)}</option>)}
@@ -93,8 +104,9 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
             </button>
           ))}
         </nav>
+        </>}
 
-        <div className="settings-sections">
+        <div className="settings-sections" hidden={overview || undefined}>
           <section className="settings-section" id="appearance" hidden={selected !== 'appearance'}>
             <div className="setting-title">
               <div><h2>{t('Appearance')}</h2><p>{t('Choose how the workspace looks.')} {t(workspaceMode === 'guest' ? 'Your choice applies to this tab.' : 'Your account remembers your choice across devices.')}</p></div>

@@ -1,5 +1,6 @@
-const CACHE = 'hi-offline-v2';
-const shell = ['/pwa/offline', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png'];
+const CACHE = 'hi-offline-v3';
+const shell = ['/pwa/offline', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png',
+  '/pwa/register.js', '/pwa/mobile-ui-v2.css'];
 const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 const targetPattern = new RegExp('^(?:/workspace(?:\\?conversation=' + uuid + '(?:&owner=' + uuid + ')?)?|/workspace\\?settings=(?:security|whats-new|usage))$');
 

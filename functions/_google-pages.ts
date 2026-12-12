@@ -21,7 +21,7 @@ function renderPage(title: string, stylesheet: string, body: string, dark = fals
   <link rel="stylesheet" href="/${stylesheet}">
   <title>${title}</title>
 </head>
-<body>${body}</body>
+<body${stylesheet === 'google-login.css' ? ' data-mobile-v2-page="auth"' : stylesheet === 'google-access.css' ? ' data-mobile-v2-page="access"' : ''}>${body}</body>
 </html>`;
 }
 

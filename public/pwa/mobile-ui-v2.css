@@ -1,0 +1,51 @@
+/* Standalone mobile pages outside the React workspace. */
+html[data-mobile-ui-v2]:has(body[data-mobile-v2-page]) {
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color-scheme: light dark;
+  --pwa-bg: light-dark(#f8f8fa, #101013);
+  --pwa-panel: light-dark(#fff, #1c1c21);
+  --pwa-text: light-dark(#1b1b21, #f3f2f7);
+  --pwa-secondary: light-dark(#53535f, #bcbac8);
+  --pwa-border: light-dark(#dcdce4, #363641);
+  --pwa-accent: light-dark(#7030ad, #d4adff);
+  background: var(--pwa-bg);
+  color: var(--pwa-text);
+}
+[data-mobile-ui-v2] body[data-mobile-v2-page] {
+  min-height: 100dvh;
+  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: var(--pwa-bg);
+  color: var(--pwa-text);
+}
+[data-mobile-ui-v2] body[data-mobile-v2-page] h1 { color: var(--pwa-text); font-size: clamp(1.85rem, 8vw, 2.55rem); letter-spacing: -.045em; line-height: 1.12; }
+[data-mobile-ui-v2] body[data-mobile-v2-page] a { color: var(--pwa-accent); }
+[data-mobile-ui-v2] body[data-mobile-v2-page] :is(input, textarea) { min-height: 44px; font-size: 16px; }
+[data-mobile-ui-v2] body:is([data-mobile-v2-page="auth"], [data-mobile-v2-page="access"]) main {
+  display: block; min-height: auto; width: min(100%, 410px);
+  padding: 0; margin: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] { display: grid; align-content: center; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .artwork,
+[data-mobile-ui-v2] body[data-mobile-v2-page="access"] .mark { display: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access { display: block; padding: 6px; background: transparent; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand { color: var(--pwa-text); margin-bottom: 23px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand img { box-shadow: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access :is(.intro, label, #google-status, .auth-divider) { color: var(--pwa-secondary); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-form input { background: var(--pwa-panel); border-color: var(--pwa-border); color: var(--pwa-text); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-submit { background: #7034bc; border-color: transparent; min-height: 46px; border-radius: 13px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .auth-divider::before,
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .auth-divider::after { background: var(--pwa-border); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .google-button-frame { box-shadow: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-error { color: light-dark(#a12948, #f8a7bc); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="access"] :is(.eyebrow, .description) { color: var(--pwa-secondary); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="access"] a.button { color: #fff; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] { --text: var(--pwa-text); --secondary: var(--pwa-secondary); --line: var(--pwa-border); --code: var(--pwa-panel); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] main { border: 0; background: transparent; padding: 0; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] [data-mobile-v2-only]:not([hidden]) {
+  display: inline-flex; align-items: center; min-height: 44px; font-weight: 650;
+}
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] .help-topics a { border: 0; border-radius: 12px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main { width: min(100%, 500px); padding: 17px 0 0; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main > p { color: var(--pwa-secondary); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] :is(input, button) { border-color: var(--pwa-border); background: var(--pwa-panel); color: var(--pwa-text); }

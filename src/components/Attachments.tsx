@@ -95,7 +95,7 @@ export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch, on
     }
   }
   return <div className="attachment-control" ref={root} onBlur={onBlur}>
-    <button ref={trigger} type="button" className="attach-button" disabled={blocked} aria-expanded={open}
+    <button ref={trigger} type="button" className="attach-button" disabled={blocked} aria-label={t('Attach')} aria-expanded={open}
       aria-controls={open ? panelId : undefined} onClick={toggle}>
       <Plus size={16} aria-hidden="true" /><span>{t('Attach')}</span>
     </button>
