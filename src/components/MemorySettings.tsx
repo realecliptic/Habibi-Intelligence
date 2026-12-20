@@ -59,7 +59,7 @@ export function MemorySettings() {
 
   return <div className="memory-settings">
     <label className="memory-toggle">
-      <input type="checkbox" checked={state.enabled} disabled={busy} onChange={async (event) => {
+      <input type="checkbox" className="settings-switch" checked={state.enabled} disabled={busy} onChange={async (event) => {
         const enabled = event.currentTarget.checked;
         setState({ ...state, enabled });
         if (!await change('PATCH', '', { enabled })) setState(state);
@@ -71,7 +71,7 @@ export function MemorySettings() {
       <input id="memory-note" type="text" value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={MEMORY_NOTE_LIMIT}
         placeholder={t('I’m learning to play the guitar.')} disabled={busy} />
       <div className="context-actions">
-        <button className="workspace-action" type="submit" disabled={busy || !draft.trim() || (!editing && state.notes.length >= MEMORY_CAPACITY)}>
+        <button className="workspace-action is-primary" type="submit" disabled={busy || !draft.trim() || (!editing && state.notes.length >= MEMORY_CAPACITY)}>
           {t(editing ? 'Save changes' : 'Add note')}
         </button>
         {editing && <button className="workspace-action" type="button" onClick={resetDraft}>{t('Cancel')}</button>}

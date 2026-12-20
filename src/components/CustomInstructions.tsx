@@ -79,7 +79,7 @@ export function CustomInstructions() {
       <span id="custom-instructions-count">{draft.length} / {CUSTOM_INSTRUCTIONS_LIMIT} {t('characters')}</span>
     </div>
     <div className="custom-instructions-actions">
-      <button type="submit" className="workspace-action" disabled={saving || draft.trim() === saved}>{t(saving ? 'Saving…' : 'Save instructions')}</button>
+      <button type="submit" className="workspace-action is-primary" disabled={saving || draft.trim() === saved}>{t(saving ? 'Saving…' : 'Save instructions')}</button>
       <button type="button" className="workspace-action" disabled={saving || (!saved && !draft)} onClick={() => {
         if (saved) void save('');
         else { setDraft(''); setFeedback(''); setError(''); }

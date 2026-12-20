@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react';
 import { workspaceRequest } from '../useWorkspace';
 import { SAVE_PROVIDERS, type ManagedAccount, type ModelUsage, type SaveProvider } from '../workspace-contract';
+import { ModelUsageTable, UsageMeter } from './WorkspaceUsage';
 
-export function ModelActivity({ rows }: { rows: ModelUsage[] }) {
-  return rows.length ? <ul className="model-activity">
-    {rows.map((row) => <li key={row.provider + '/' + row.model}>
-      <strong>{row.model ?? row.provider + ' (model unavailable)'}</strong>
-      <span>{row.requests} requests · {row.tokens === null ? 'Token count unavailable' : row.tokens.toLocaleString() + ' reported tokens'} · {row.errors} errors</span>
-    </li>)}
-  </ul> : null;
-}
 
 export function AccountManagement() {
   const [data, setData] = useState<{ accounts: ManagedAccount[]; models: ModelUsage[] }>();
@@ -39,22 +32,33 @@ export function AccountManagement() {
     finally { setBusy(false); }
   }
 
+  const members = data?.accounts.length ?? 0;
   return <>
-    <form className="account-approval" onSubmit={(event) => {
-      event.preventDefault();
-      void manage(email, 'approve');
-    }}>
-      <label>Google Account email<input type="email" value={email} autoComplete="off" required maxLength={254}
-        onChange={(event) => setEmail(event.target.value)} /></label>
-      <button className="workspace-action" disabled={busy} type="submit">Approve member</button>
-    </form>
-    {message && <p role="status" className="account-status">{message}</p>}
+    <div className="settings-group">
+      <div className="settings-group-heading"><h3>Invite a member</h3>
+        <p>Approve a Gmail or Google Workspace address. They can sign in with Google straight away. The workspace has five places.</p></div>
+      <form className="settings-inline-form" onSubmit={(event) => {
+        event.preventDefault();
+        void manage(email, 'approve');
+      }}>
+        <label className="visually-hidden" htmlFor="approve-email">Google Account email</label>
+        <input id="approve-email" type="email" value={email} autoComplete="off" required maxLength={254} placeholder="name@gmail.com"
+          onChange={(event) => setEmail(event.target.value)} />
+        <button className="workspace-action is-primary" disabled={busy} type="submit">Approve member</button>
+      </form>
+      {message && <p role="status" className="settings-status">{message}</p>}
+    </div>
+    <div className="settings-group">
+      <div className="settings-group-heading"><h3>Members{data ? ` · ${members} of 5` : ''}</h3>
+        <p>Open a member to see their usage, change their limits, or suspend their access.</p></div>
     {!data && (message
       ? <button className="workspace-action" onClick={() => { setMessage(''); setRefresh((value) => value + 1); }}>Retry loading accounts</button>
       : <p role="status">Loading accounts…</p>)}
     {data?.accounts.map((account) => (
       <details key={account.email} className="managed-account">
-        <summary><strong>{account.displayName ?? account.email}</strong> <span>{account.role} · {account.status}</span></summary>
+        <summary><strong>{account.displayName ?? account.email}</strong>
+          <span className="settings-badge">{account.role === 'admin' ? 'Admin' : 'Member'}</span>
+          <span className={`settings-badge is-${account.status}`}>{account.status === 'approved' ? 'Active' : account.status[0].toUpperCase() + account.status.slice(1)}</span></summary>
         <p className="managed-account-email">{account.displayName ? account.email + ' · ' : ''}{account.linked ? 'Google Account linked' : 'Awaiting first sign-in'}</p>
         {account.lastSignIn && <p>Last sign-in {new Date(account.lastSignIn * 1000).toLocaleDateString()}</p>}
         {account.role === 'member' && <>
@@ -70,15 +74,20 @@ export function AccountManagement() {
           </div>
           {confirmRemove === account.email && <p>This deletes the member’s saved conversations and revokes every session.</p>}
         </>}
-        {account.usage.length > 0 && <ul className="model-activity">{account.usage.map((row) => (
-          <li key={row.provider}><strong>{row.provider}</strong>
-            <span>{row.daily}/{row.dailyLimit} today · {row.monthly}/{row.monthlyLimit} this month</span>
-          </li>
-        ))}</ul>}
+        {account.usage.some((row) => row.monthly > 0) && <div className="member-usage">{account.usage.filter((row) => row.monthly > 0).map((row) => (
+          <div key={row.provider} className="member-usage-row"><strong>{row.provider}</strong>
+            <UsageMeter label="Today" used={row.daily} limit={row.dailyLimit} />
+            <UsageMeter label="This month" used={row.monthly} limit={row.monthlyLimit} />
+          </div>
+        ))}</div>}
         {account.linked && <MemberQuota account={account} onSave={() => setRefresh((value) => value + 1)} />}
       </details>
     ))}
-    {data?.models.length ? <><h3 className="account-subtitle">Shared model usage this month</h3><ModelActivity rows={data.models} /></> : null}
+    </div>
+    {data?.models.length ? <div className="settings-group">
+      <div className="settings-group-heading"><h3>Workspace model activity this month</h3><p>Everyone’s requests combined.</p></div>
+      <ModelUsageTable rows={data.models} />
+    </div> : null}
   </>;
 }
 
@@ -100,7 +109,7 @@ function MemberQuota({ account, onSave }: { account: ManagedAccount; onSave: () 
     finally { setBusy(false); }
   }
 
-  return <form className="account-approval member-quota" onSubmit={(event) => {
+  return <form className="member-quota" onSubmit={(event) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     void save({ daily: Number(values.get('daily')), monthly: Number(values.get('monthly')) });
@@ -113,7 +122,7 @@ function MemberQuota({ account, onSave }: { account: ManagedAccount; onSave: () 
       <label>Monthly limit<input name="monthly" type="number" min="0" max="10000" required defaultValue={override?.monthly ?? usage?.monthlyLimit} /></label>
     </div>
     <div className="account-actions">
-      <button className="workspace-action" disabled={busy} type="submit">Save account limits</button>
+      <button className="workspace-action is-primary" disabled={busy} type="submit">Save account limits</button>
       {override && <button className="workspace-action" disabled={busy} type="button" onClick={() => { void save({ reset: true }); }}>Restore defaults</button>}
     </div>
     {message && <p role="status">{message}</p>}

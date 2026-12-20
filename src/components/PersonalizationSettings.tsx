@@ -88,6 +88,14 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('A cleaner workspace')}</h3>
+      <p>{t('Attach and Tools now have their own buttons, replies use the full width on phones, and every Settings page has been tidied up.')}</p></li>
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('An app for your phone')}</h3>
+      <p>{t('Add Habibi Intelligence to your Home Screen for an app layout, notifications and encrypted offline copies of chats.')}</p></li>
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('Read aloud in Polish')}</h3>
+      <p>{t('Read aloud now speaks in the language your workspace uses.')}</p></li>
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('Images, files and the web')}</h3>
+      <p>{t('Create images with FLUX.2, download Word, PowerPoint, Excel and PDF files, search the web with sources, and compare products spec by spec.')}</p></li>
     <li><h3>{t('Integrations')}</h3>
       <p>{t('Connect your own Gemini, OpenAI, or Claude API key.')}</p></li>
     <li><h3>{t('Custom instructions')}</h3>

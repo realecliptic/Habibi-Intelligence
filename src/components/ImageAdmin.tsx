@@ -31,7 +31,7 @@ export function ImageAdmin({ images, onSaved }: { images: ImageAnalytics; onSave
         onChange={(event) => setSettings({ ...settings, guest: event.target.checked })} /> Enable for Guest workspace</label>
       {limits.map(([key, label]) => <label key={key}>{label}<input type="number" min={0} max={100} step={1} required
         disabled={busy} value={settings[key]} onChange={(event) => setSettings({ ...settings, [key]: Number(event.target.value) })} /></label>)}
-      <button className="workspace-action" disabled={busy}>Save image settings</button>
+      <button className="workspace-action is-primary" disabled={busy}>Save image settings</button>
       {error && <p role="alert">{error}</p>}
     </form>
   </section>;

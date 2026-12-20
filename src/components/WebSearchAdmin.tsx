@@ -40,7 +40,7 @@ export function WebSearchAdmin({ analytics }: { analytics: WebSearchAnalytics })
           disabled={busy} defaultValue={saved[key]} />
       </label>)}
       <p>Set any limit to zero to pause web searches.</p>
-      <button className="workspace-action" disabled={busy}>{busy ? 'Saving…' : 'Save search limits'}</button>
+      <button className="workspace-action is-primary" disabled={busy}>{busy ? 'Saving…' : 'Save search limits'}</button>
       {status === 'saved' && <p role="status">Search limits saved.</p>}
       {status === 'error' && <p role="alert">Search limits could not be saved.</p>}
     </form>

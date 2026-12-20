@@ -209,7 +209,16 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
 
           <section className="settings-section about-section" id="about" hidden={selected !== 'about'}>
             <div className="setting-title"><div><h2>{t('About Habibi Intelligence')}</h2><p>{t('A considered space to work with AI, built for the Habibi Land community.')}</p></div></div>
-            <div className="about-footer"><span>{t('Preview')}</span><a href="https://habibiland.org" target="_blank" rel="noreferrer">Habibi Land <ExternalLink size={13} /></a></div>
+            <dl className="about-facts">
+              <div><dt>{t('Version')}</dt><dd>{t('Private release · December 2026')}</dd></div>
+              <div><dt>{t('Built-in models')}</dt><dd>Gemma 4 · FLUX.2 Klein 4B</dd></div>
+              <div><dt>{t('Made by')}</dt><dd>Habibi Land</dd></div>
+            </dl>
+            <nav className="about-links" aria-label={t('About Habibi Intelligence')}>
+              <a href="/help">{t('Help centre')} <ExternalLink size={13} aria-hidden="true" /></a>
+              {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{t(title)} <ExternalLink size={13} aria-hidden="true" /></a>)}
+              <a href="https://habibiland.org" target="_blank" rel="noreferrer">Habibi Land <ExternalLink size={13} aria-hidden="true" /></a>
+            </nav>
           </section>
         </div>
       </div>
