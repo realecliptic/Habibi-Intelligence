@@ -148,16 +148,16 @@ export function DevicePermissions({ device, owner, chats }: { device: DeviceExpe
     <h3 id="device-permissions"><Smartphone size={18} aria-hidden="true" /> Device permissions</h3>
     <p>{device.installed ? 'Installed app' : 'Browser tab'}{system.system ? ' · ' + system.system : ''}</p>
     <ul className="device-permissions-list">
-      <li><Bell size={18} aria-hidden="true" /><div><strong>Notifications</strong><small>Alerts for completed work and important updates.</small></div><span>{notification}</span></li>
+      <li><Bell size={18} aria-hidden="true" /><div><strong>Notifications</strong><small>Alerts for completed work and important updates.</small></div><span className={`settings-badge is-${String(notification).toLowerCase().replace(/\W+/g, '-')}`}>{notification}</span></li>
       {(['camera', 'microphone'] as const).map((name) => {
         const Icon = name === 'camera' ? Camera : Mic;
         const state = media[name] ?? 'Unable to determine';
         return <li key={name}><Icon size={18} aria-hidden="true" /><div><strong>{name === 'camera' ? 'Camera' : 'Microphone'}</strong>
-          <small>{name === 'camera' ? 'Capture photos to attach to a chat.' : 'Dictate messages where supported.'}</small></div><span>{state}</span>
+          <small>{name === 'camera' ? 'Capture photos to attach to a chat.' : 'Dictate messages where supported.'}</small></div><span className={`settings-badge is-${String(state).toLowerCase().replace(/\W+/g, '-')}`}>{state}</span>
           {['Not requested', 'Unable to determine'].includes(state) && <button type="button" className="workspace-action" onClick={() => { void requestMedia(name); }}>Test {name}</button>}
         </li>;
       })}
-      <li><HardDrive size={18} aria-hidden="true" /><div><strong>Persistent storage</strong><small>Helps the browser retain offline copies.</small></div><span>{media.storage ?? 'Unable to determine'}</span>
+      <li><HardDrive size={18} aria-hidden="true" /><div><strong>Persistent storage</strong><small>Helps the browser retain offline copies.</small></div><span className={`settings-badge is-${String(media.storage ?? 'Unable to determine').toLowerCase().replace(/\W+/g, '-')}`}>{media.storage ?? 'Unable to determine'}</span>
         {media.storage === 'Not requested' && navigator.storage?.persist && <button type="button" className="workspace-action" onClick={() => void action(async () => {
           const retained = await navigator.storage.persist();
           setMedia((old) => ({ ...old, storage: retained ? 'Allowed' : 'Denied' }));
@@ -166,11 +166,14 @@ export function DevicePermissions({ device, owner, chats }: { device: DeviceExpe
     </ul>
     {(notification === 'Denied' || Object.values(media).some((state) => state === 'Denied' || state === 'Restricted')) && <p>{manual}</p>}
     {system.appleMobile && !device.installed && <p>To receive push notifications, open Safari’s Share menu and add Habibi Intelligence to your Home Screen.</p>}
-    <p>Web Push {device.permissionSupported ? 'supported' : 'unavailable'} · Service worker {worker.toLowerCase()} · Subscription {current ? 'registered' : 'not registered'}</p>
-    <button type="button" className="workspace-action" onClick={() => { void check(); }}><RefreshCw size={14} aria-hidden="true" /> Refresh permissions</button>
-    {checked && <small> Last checked {checked.toLocaleTimeString()}</small>}
+    <div className="device-refresh">
+      <button type="button" className="workspace-action" onClick={() => { void check(); }}><RefreshCw size={14} aria-hidden="true" /> Refresh permissions</button>
+      {checked && <small>Last checked {checked.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>}
+    </div>
+    <p className="settings-footnote">Web Push {device.permissionSupported ? 'supported' : 'unavailable'} · Service worker {worker.toLowerCase()} · Subscription {current ? 'registered' : 'not registered'}</p>
     {owner && <div className="device-subsection">
       <h3>Notifications</h3>
+      <p>Choose what this account is notified about on every device you enable.</p>
       {!data?.publicKey && <p>Web Push needs server configuration before devices can be registered.</p>}
       <div className="device-actions">
         {current ? <button type="button" className="workspace-action" disabled={busy} onClick={() => void action(async () => { setData(await device.remove(current.id)); })}>Turn off this device</button>
@@ -196,7 +199,7 @@ export function DevicePermissions({ device, owner, chats }: { device: DeviceExpe
           {chats.map((chat) => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
         </select></label>
         <label>Offline passphrase <input type="password" name="offline-passphrase" minLength={12} maxLength={160} required autoComplete="new-password" /></label>
-        <button type="submit" className="workspace-action">Save offline copy</button>
+        <button type="submit" className="workspace-action is-primary">Save offline copy</button>
       </form>
       {copies && <div className="device-actions"><a className="workspace-action" href="/pwa/offline">Open offline copies</a>
         <button type="button" className="workspace-action" onClick={() => void action(async () => { (await vault()).clearVault(); setCopies(false); setResult('Offline copies removed.'); })}>Remove offline copies</button></div>}

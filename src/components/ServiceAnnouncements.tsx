@@ -35,7 +35,7 @@ export function ServiceAnnouncements({ admin = false }: { admin?: boolean }) {
         <option value="service">Important service notice</option><option value="updates">Feature or application update</option>
       </select></label>
       <label>Announcement <input value={message} required maxLength={280} onChange={(event) => setMessage(event.target.value)} /></label>
-      <button className="workspace-action" disabled={busy || !message.trim()}>Publish and notify</button>
+      <button className="workspace-action is-primary" disabled={busy || !message.trim()}>Publish and notify</button>
       {status && <p role="status">{status}</p>}
     </form>}
     {Boolean(rows.length) && <ul className="settings-updates">
