@@ -1,11 +1,12 @@
 import { COMPARE_MAX_OUTPUT, GEMMA_MODEL } from '../src/gemma-relay-contract.ts';
 import { SPEECH_TRANSLATION_LIMIT } from '../src/speech-contract.ts';
+import { LANGUAGE_DETAILS } from '../src/workspace-contract.ts';
 import { WorkspaceError } from './storage.mjs';
 import { generate } from './usage.mjs';
 
 export async function translateSpeech(db, response, { owner, subject, body, verify }) {
   const { language, text } = body ?? {};
-  const name = language === 'en' ? 'English' : language === 'pl' ? 'Polish' : null;
+  const name = Object.hasOwn(LANGUAGE_DETAILS, language) ? LANGUAGE_DETAILS[language].english : null;
   if (!name || typeof text !== 'string' || !text.trim() || text.length > SPEECH_TRANSLATION_LIMIT) {
     throw new WorkspaceError(400, 'invalid_speech_translation');
   }

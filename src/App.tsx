@@ -25,9 +25,9 @@ import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
-import { type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
+import { LANGUAGE_DETAILS, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
-import { copyFor, WorkspaceLanguage } from './workspace-language';
+import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-language';
 import { useDeviceExperience } from './device-experience';
 import { NotificationOnboarding } from './components/DevicePermissions';
 import { notificationTarget } from './notification-contract';
@@ -45,7 +45,8 @@ export default function App() {
   const mobileV2 = useMobileUIV2();
   const guest = /^\/guest\/?$/u.test(window.location.pathname);
   const [appearance, setAppearance] = useState(() => guest ? getGuestAppearance() : defaultAppearance);
-  const t = copyFor(appearance.language);
+  const language = useLanguagePack(appearance.language);
+  const t = copyFor(language);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   const dark = appearance.theme === 'system' ? systemDark : appearance.theme === 'dark';
   const [collapsed, setCollapsed] = useState(false);
@@ -207,6 +208,7 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
+    root.lang = LANGUAGE_DETAILS[appearance.language].locale;
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content',
       mobileV2 ? (dark ? '#101013' : '#f8f8fa') : (dark ? '#15101d' : '#f8f5fc'));
     root.dataset.accent = appearance.accentColor;
@@ -437,7 +439,7 @@ export default function App() {
   const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
   const displayedMessages = active?.messages.filter(({ id }) => id !== workspace.replyDraft?.replace).map((message) => ({
-    ...message, timestamp: new Date(message.timestamp).toLocaleString(appearance.language === 'pl' ? 'pl-PL' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }),
+    ...message, timestamp: new Date(message.timestamp).toLocaleString(LANGUAGE_DETAILS[language].locale, { dateStyle: 'short', timeStyle: 'short' }),
   })) ?? guestMessages;
   const status = temporary ? t('Temporary chat. Messages clear when you leave this chat or refresh. AI requests still count towards usage limits.') : workspace.mode === 'guest' ? (
     <>Guest messages stay in this tab. <a href="/login">Sign in with Google</a> for saved chats and AI replies.</>
@@ -692,5 +694,5 @@ export default function App() {
         }} />}
     </div>
   );
-  return <WorkspaceLanguage value={appearance.language}>{workspaceView}</WorkspaceLanguage>;
+  return <WorkspaceLanguage value={language}>{workspaceView}</WorkspaceLanguage>;
 }

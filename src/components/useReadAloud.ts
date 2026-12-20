@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { WorkspaceLanguage } from '../workspace-language';
 import { speechActivity, speechParts, speechTranslationParts, spokenText, useSpeechLanguage } from '../speech';
 import { SPEECH_TRANSLATION_PATH } from '../speech-contract';
 import { workspaceRequest } from '../useWorkspace';
 
 export function useReadAloud() {
   const language = useSpeechLanguage();
+  const languageCode = useContext(WorkspaceLanguage);
   const queue = useRef<SpeechSynthesisUtterance[]>([]);
   const activeReply = useRef<string | number | null>(null);
   const translation = useRef<AbortController | null>(null);
@@ -71,7 +73,7 @@ export function useReadAloud() {
         const translated = [];
         for (const part of speechTranslationParts(source)) {
           const result = await workspaceRequest<{ text: string }>(SPEECH_TRANSLATION_PATH, 'POST',
-            { text: part, language: language === 'pl-PL' ? 'pl' : 'en' }, controller.signal);
+            { text: part, language: languageCode }, controller.signal);
           controller.signal.throwIfAborted();
           if (!result.text?.trim()) throw new Error('Empty translation');
           translated.push(result.text);
