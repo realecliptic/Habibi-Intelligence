@@ -43,11 +43,12 @@ type ConversationViewProps = {
   onDeleteMessage?: (id: string) => void;
   onBranch?: (id: string) => Promise<boolean>;
   onFeedback?: (id: string, feedback: ReplyFeedback | null) => Promise<boolean>;
+  pendingNote?: ReactNode;
 };
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -167,19 +168,20 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   </div>}
                   {message.role === 'assistant' && !message.generatedImage ? (
                     <div className="message-tools">
-                      <button onClick={() => copyMessage(message.text)}><Copy size={14} />{t(copied ? 'Copied' : 'Copy')}</button>
+                      <button onClick={() => copyMessage(message.text)} title={t(copied ? 'Copied' : 'Copy')}><Copy size={14} aria-hidden="true" /><span className="tool-label">{t(copied ? 'Copied' : 'Copy')}</span></button>
                       {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
+                        title={t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}
                         onClick={(event) => {
                           const content = event.currentTarget.closest('.message-body')?.querySelector<HTMLElement>('.reply-content');
                           if (content) void speech.toggle(message.id ?? index, content);
                         }}>
                         {speech.reading === (message.id ?? index) ? <Square size={12} fill="currentColor" aria-hidden="true" />
                           : <Volume2 size={15} aria-hidden="true" />}
-                        {t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}
+                        <span className="tool-label">{t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}</span>
                       </button>}
                       {onRegenerate && index === messages.length - 1 &&
-                        <button type="button" onClick={() => { speech.stop(); onRegenerate(); }}><RotateCcw size={14} />{t('Regenerate reply')}</button>}
-                      {onBranch && message.id && <button type="button" disabled={busy} onClick={() => void onBranch(message.id!)}><GitBranch size={14} />{t('Branch from here')}</button>}
+                        <button type="button" title={t('Regenerate reply')} onClick={() => { speech.stop(); onRegenerate(); }}><RotateCcw size={14} aria-hidden="true" /><span className="tool-label">{t('Regenerate reply')}</span></button>}
+                      {onBranch && message.id && <button type="button" disabled={busy} title={t('Branch from here')} onClick={() => void onBranch(message.id!)}><GitBranch size={14} aria-hidden="true" /><span className="tool-label">{t('Branch from here')}</span></button>}
                       {onFeedback && message.id && <div className="reply-feedback" role="group" aria-label={t('Response feedback')}>
                         <button type="button" disabled={busy} aria-label={t('Helpful reply')} title={t('Helpful reply')} aria-pressed={message.feedback === 'up'}
                           onClick={() => void onFeedback(message.id!, message.feedback === 'up' ? null : 'up')}><ThumbsUp size={15} /></button>
@@ -209,6 +211,8 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 </div>
               </article>
             )}
+            {pendingNote && partialReply === null && !imagePending && !onRetry && messages.at(-1)?.role === 'user'
+              && <p className="conversation-note" role="note">{pendingNote}</p>}
             {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
               {t(messages.at(-1)?.imagePrompt ? 'Retry image' : 'Try reply again')}
             </button>}

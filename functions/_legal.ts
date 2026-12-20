@@ -97,6 +97,7 @@ export function renderLegalPage({ id, title }: LegalLink) {
 export function renderHelpPage() {
   const topics = [
     ['access', 'Sign-in and guest access'],
+    ['install', 'Install on your phone'],
     ['chats', 'Chats and Gemma 4'],
     ['troubleshooting', 'Fix a problem'],
     ['security', 'Account security'],
@@ -104,8 +105,6 @@ export function renderHelpPage() {
     ['support', 'Contact and support'],
   ];
   return renderArticle('Help centre', `
-    <h2>Install Habibi Intelligence</h2>
-    <p>On iPhone or iPad, open Safari’s Share menu and choose <strong>Add to Home Screen</strong>. Open the H.I. icon to sign in. Go to <strong>Settings → Privacy → Device permissions</strong> to manage notifications or save an encrypted offline copy of a personal chat. AI replies still need an internet connection.</p>
     <p class="help-intro">Find your way around Tech Kidz, get unstuck, or learn how to manage your Habibi Intelligence account.</p>
     <nav class="help-topics" aria-label="Help topics">
       ${topics.map(([id, title]) => `<a href="#${id}">${title}</a>`).join('')}
@@ -118,6 +117,11 @@ export function renderHelpPage() {
         <li>If you enabled Advanced Account Security, enter the current code from your authenticator app.</li>
       </ol>
       <p>If your administrator gave you a guest PIN, enter it under <strong>Guest PIN</strong> and choose <strong>Open guest workspace</strong>. Guests can try the message composer. Guest messages clear when you refresh or close the tab. Live AI replies and synced history require an approved Google Account.</p>
+    </section>
+    <section id="install" class="help-section">
+      <h2>Install on your phone</h2>
+      <p>On iPhone or iPad, open Safari’s Share menu and choose <strong>Add to Home Screen</strong>. On Android, open Chrome’s menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. Open the H.I. icon to sign in.</p>
+      <p>In the installed app, go to <strong>Settings → Privacy → Device permissions</strong> to manage notifications or save an encrypted offline copy of a personal chat. AI replies still need an internet connection.</p>
     </section>
     <section id="chats" class="help-section">
       <h2>Chats and Gemma 4</h2>
@@ -197,7 +201,8 @@ function renderArticle(title: string, content: string, id?: LegalLink['id'], hel
       body { margin: 0; padding: clamp(16px, 5vw, 64px); }
       .frame { width: min(100%, 780px); margin: 0 auto; }
       header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; margin-bottom: 20px; }
-      .brand { color: var(--text); font-weight: 650; text-decoration: none; }
+      .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 650; text-decoration: none; }
+      .brand img { border-radius: 8px; }
       .legal-links { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
       a { color: var(--accent); text-underline-offset: 3px; }
       .legal-links a[aria-current="page"] { color: var(--text); font-weight: 650; }
@@ -233,7 +238,7 @@ function renderArticle(title: string, content: string, id?: LegalLink['id'], hel
     <div class="frame">
       <header>
         ${help ? '<a data-mobile-v2-only href="/launch" hidden>Back to workspace</a>' : ''}
-        <a class="brand" href="/">Habibi Intelligence</a>
+        <a class="brand" href="/"><img src="/habibi-intelligence-logo.png" width="30" height="30" alt="">Habibi Intelligence</a>
         ${renderLegalLinks(id)}
       </header>
       <main>

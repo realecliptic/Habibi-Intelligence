@@ -39,6 +39,8 @@ function documentHeaders(headers: Headers, login: boolean, workspace = false, sh
     "script-src 'self'" + (login ? ' https://accounts.google.com/gsi/client' : ''),
     "style-src 'self' 'unsafe-inline'" + (login ? ' https://accounts.google.com/gsi/style' : ''),
     "img-src 'self' https://lh3.googleusercontent.com" + (workspace ? " blob: data:" : shared ? " blob: data:" : ""),
+    // KaTeX ships one small maths font inlined as a data: URL in the reply stylesheet.
+    "font-src 'self'" + (workspace || shared ? " data:" : ""),
     "connect-src 'self'" + (login ? ' https://accounts.google.com/gsi/' : ''),
     "frame-src " + (login ? 'https://accounts.google.com/gsi/' : "'none'"),
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",

@@ -1,6 +1,6 @@
 import {
-  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, FolderOpen, KeyRound, Languages, LayoutDashboard,
-  ListChecks, ShieldCheck, Sparkles, Sun, Settings2,
+  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, KeyRound, Languages, LayoutDashboard,
+  ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
 } from 'lucide-react';
 import { useRef, type ComponentType } from 'react';
 import { models } from '../design';
@@ -31,15 +31,15 @@ const settingsNavigation = [
   { id: 'language', label: 'Language', icon: Languages },
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
   { id: 'weather', label: 'Weather', icon: CloudSun },
-  { id: 'account', label: 'Account', icon: FolderOpen },
+  { id: 'account', label: 'Account', icon: UserRound },
   { id: 'security', label: 'Security', icon: ShieldCheck },
-  { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
+  { id: 'privacy', label: 'Privacy', icon: Lock },
   { id: 'usage', label: 'Usage', icon: Activity },
   { id: 'administration', label: 'Admin', icon: LayoutDashboard },
-  { id: 'management', label: 'Access', icon: ShieldCheck },
-  { id: 'providers', label: 'Providers', icon: Sparkles },
+  { id: 'management', label: 'Access', icon: UsersRound },
+  { id: 'providers', label: 'Providers', icon: Plug },
   { id: 'integrations', label: 'Integrations', icon: KeyRound },
-  { id: 'whats-new', label: 'What’s new', icon: Sparkles },
+  { id: 'whats-new', label: 'What’s new', icon: Megaphone },
   { id: 'about', label: 'About', icon: CircleHelp },
 ];
 
