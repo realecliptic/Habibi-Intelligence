@@ -365,7 +365,7 @@ const polish: Readonly<Record<string, string>> = {
   'Built-in models': 'Wbudowane modele',
   'Made by': 'Twórca',
   'Help centre': 'Centrum pomocy',
-  'Private release · December 2026': 'Wydanie prywatne · grudzień 2026',
+  'Release 1.4 · December 2026': 'Wydanie 1.4 · grudzień 2026',
   'Attachments will be available in a later stage.': 'Załączniki będą dostępne w przyszłości.',
   'Shift + Enter for a new line': 'Shift + Enter wstawia nowy wiersz',
   'Stop reply': 'Zatrzymaj odpowiedź',
