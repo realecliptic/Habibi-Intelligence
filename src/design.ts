@@ -3,7 +3,7 @@ import type { ChatAttachment } from './attachment-contract';
 import type { GeneratedFile } from './generated-file-contract';
 import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
 
-export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.jpg' };
+export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.png' };
 
 import type { ReplyFeedback, SaveProvider, SharedAuthor } from './workspace-contract';
 
