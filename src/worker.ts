@@ -170,7 +170,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   }
   const guestPage = path === '/guest' || path === '/guest/';
   const workspace = path === '/workspace' || path === '/workspace/' || path === '/index.html';
-  const privateAsset = path.startsWith('/assets/') || path.startsWith('/providers/') || path === '/tech-kidz-workspace.jpg';
+  const privateAsset = path.startsWith('/assets/') || path.startsWith('/providers/') || path === '/tech-kidz-workspace.png';
   if (!workspace && !guestPage && !privateAsset) return new Response('Not found', { status: 404 });
   const next = workspace && url.search ? notificationTarget('/workspace' + url.search) : undefined;
   const nextQuery = next && next !== '/workspace' ? '?next=' + encodeURIComponent(next) : '';
