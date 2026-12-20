@@ -80,12 +80,16 @@ export function useAttachmentDraft(input: string, scope: string) {
 
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>;
 
-export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch, onFileFormat }: {
-  draft?: AttachmentDraft; disabled: boolean; onCreateImage?: () => void; onWebSearch?: () => void; onFileFormat?: (format: FileFormat) => void;
+export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage, onWebSearch, onFileFormat }: {
+  kind?: 'files' | 'tools'; draft?: AttachmentDraft; disabled: boolean;
+  onCreateImage?: () => void; onWebSearch?: () => void; onFileFormat?: (format: FileFormat) => void;
 }) {
+  const tools = kind === 'tools';
+  const label = tools ? 'Tools' : 'Attach';
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
   const blocked = disabled || draft?.loading;
+  if (tools ? !(onCreateImage || onWebSearch || onFileFormat) : !draft) return null;
   function change(event: ChangeEvent<HTMLInputElement>, kind: 'image' | 'document') {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
@@ -95,23 +99,23 @@ export function AttachmentMenu({ draft, disabled, onCreateImage, onWebSearch, on
     }
   }
   return <div className="attachment-control" ref={root} onBlur={onBlur}>
-    <button ref={trigger} type="button" className="attach-button" disabled={blocked} aria-label={t('Attach')} aria-expanded={open}
-      aria-controls={open ? panelId : undefined} onClick={toggle}>
-      <Plus size={16} aria-hidden="true" /><span>{t('Attach')}</span>
+    <button ref={trigger} type="button" className={`attach-button${tools ? ' tools-button' : ''}`} disabled={blocked} aria-label={t(label)}
+      aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={toggle}>
+      {tools ? <Sparkles size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}<span>{t(label)}</span>
     </button>
     {open && <div id={panelId} className="attachment-options">
-      {onCreateImage && <button type="button" className="attachment-option" disabled={blocked}
+      {tools && onCreateImage && <button type="button" className="attachment-option" disabled={blocked}
         onClick={() => { close(); onCreateImage(); }}><Sparkles size={16} aria-hidden="true" />{t('Create image')}</button>}
-      {onWebSearch && <button type="button" className="attachment-option" disabled={blocked}
+      {tools && onWebSearch && <button type="button" className="attachment-option" disabled={blocked}
         onClick={() => { close(); onWebSearch(); }}><Globe size={16} aria-hidden="true" />{t('Search the web')}</button>}
-      {onFileFormat && <details className="file-format-picker">
+      {tools && onFileFormat && <details className="file-format-picker">
         <summary className="attachment-option"><FilePlus size={16} aria-hidden="true" />{t('Create file')}</summary>
         <div className="file-format-grid">
           {FILE_FORMATS.map((format) => <button key={format} type="button" disabled={blocked}
             onClick={() => { close(); onFileFormat(format); }}>.{format}</button>)}
         </div>
       </details>}
-      {draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
+      {!tools && draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
         <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
       </label>
       <label className="attachment-option"><ImagePlus size={16} aria-hidden="true" />{t('Choose images')}

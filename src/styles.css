@@ -589,10 +589,10 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 /* Conversation */
 .conversation-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .conversation-scroll { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 34px 24px 24px; }
-.conversation-title { display: flex; align-items: center; gap: 12px; width: min(760px, 100%); margin: 0 auto 30px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.conversation-title { display: flex; align-items: center; gap: 12px; width: min(800px, 100%); margin: 0 auto 30px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 .conversation-title h1 { flex: 1; min-width: 0; margin: 0; color: var(--text); font-size: 17px; font-weight: 570; letter-spacing: -.02em; }
 .preview-label { flex: 0 0 auto; color: var(--brand); font-size: 11px; font-weight: 600; }
-.messages { display: grid; gap: 27px; width: min(760px, 100%); margin: 0 auto; }
+.messages { display: grid; gap: 27px; width: min(800px, 100%); margin: 0 auto; }
 .message { display: flex; gap: 12px; min-width: 0; }
 .message-user { justify-content: flex-end; }
 .message-body { min-width: 0; max-width: 89%; }
@@ -628,8 +628,8 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .response-dots i:nth-child(3) { animation-delay: .36s; }
 @keyframes response-pulse { from { opacity: .4; } to { opacity: 1; } }
 .conversation-composer-wrap { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 24px 17px; }
-.conversation-composer-wrap .composer { width: min(880px, 100%); }
-.conversation-composer-wrap .disclaimer { width: min(880px, 100%); }
+.conversation-composer-wrap .composer { width: min(800px, 100%); }
+.conversation-composer-wrap .disclaimer { width: min(800px, 100%); }
 .jump-to-latest {
   position: absolute; z-index: 1; bottom: calc(100% + 9px); inset-inline-start: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 5px 12px; white-space: nowrap;
@@ -940,7 +940,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
   .coming-label { font-size: 10px; }
 }
 
-@media (max-height: 700px) and (min-width: 801px) {
+@media (max-height: 840px) and (min-width: 801px) {
   .welcome-view { padding-block: 20px; }
   .welcome-content { gap: 20px; }
   .welcome-hero { min-height: 216px; padding-block: 23px; }
@@ -1598,3 +1598,21 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .device-onboarding { max-width: min(420px, calc(100vw - 24px)); }
 .device-onboarding > svg { color: var(--accent); margin-bottom: 8px; }
 .device-onboarding .workspace-action { min-height: 44px; }
+
+/* UI polish, December 2026 */
+.admin-analytics > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: var(--text); font-size: 15px; font-weight: 620; letter-spacing: -.01em; }
+.admin-analytics > p { margin: 0 0 8px; color: var(--text-2); font-size: 13px; line-height: 1.55; }
+.image-admin-form { margin-top: 14px; font-size: 13px; color: var(--text-2); }
+.image-admin-form input[type="number"] { width: 88px; min-height: 36px; padding: 6px 8px; font: inherit; }
+.conversation-note { margin: 0; padding: 10px 13px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.conversation-note a { color: var(--accent); }
+.composer-bottom .tools-button { margin-inline-start: -4px; }
+
+@media (max-width: 600px) {
+  .message-assistant > .assistant-avatar { display: none; }
+  .message-assistant .message-body { flex: 1; max-width: none; }
+  .message-user .message-body { max-width: 88%; }
+  .message-tools { gap: 2px 4px; }
+  .message-assistant .message-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .message-assistant .message-tools > button { justify-content: center; min-width: 40px; }
+}

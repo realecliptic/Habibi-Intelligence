@@ -54,7 +54,7 @@ export function ResponseModePicker({ mode, reasoningAvailable, compareAvailable,
               {selected.value === item.value && <Check size={15} className="selected-check" />}
             </button>
           ))}
-          <div className="menu-foot"><MessageSquareText size={14} /><span>{t('Applies when a provider is connected')}</span></div>
+          <div className="menu-foot"><MessageSquareText size={14} /><span>{t('Applies to your next message')}</span></div>
         </div>
       </>}
     </div>

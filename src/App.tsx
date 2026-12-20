@@ -382,7 +382,6 @@ export default function App() {
     setGuestMessages((current) => [...current, { role: 'user', text }]);
     updateDraft('');
     setImageMode('auto');
-    setNotice(t('Your guest message stays in this tab.'));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -438,7 +437,7 @@ export default function App() {
   const canGenerate = available.includes(displayedModel);
   const currentModel = models.find((item) => item.name === displayedModel)!;
   const displayedMessages = active?.messages.filter(({ id }) => id !== workspace.replyDraft?.replace).map((message) => ({
-    ...message, timestamp: new Date(message.timestamp).toLocaleString(appearance.language === 'pl' ? 'pl-PL' : [], { dateStyle: 'short', timeStyle: 'short' }),
+    ...message, timestamp: new Date(message.timestamp).toLocaleString(appearance.language === 'pl' ? 'pl-PL' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }),
   })) ?? guestMessages;
   const status = temporary ? t('Temporary chat. Messages clear when you leave this chat or refresh. AI requests still count towards usage limits.') : workspace.mode === 'guest' ? (
     <>Guest messages stay in this tab. <a href="/login">Sign in with Google</a> for saved chats and AI replies.</>
@@ -536,6 +535,7 @@ export default function App() {
         onNewConversation={clearChat}
         onOpenSettings={() => { setSettingsSection(mobileV2 ? 'overview' : 'appearance'); setView('settings'); setMobileOpen(false); }}
         mobileV2={Boolean(mobileV2)}
+        guest={guest}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
         mobileCloseRef={mobileCloseRef}
@@ -563,7 +563,7 @@ export default function App() {
               <Menu size={19} />
             </button>
             <div className="breadcrumbs">
-              <span>{t(guest ? 'Guest workspace' : view === 'settings' ? 'Workspace' : 'Conversations')}</span>
+              <span>{t(guest ? 'Guest' : view === 'settings' ? 'Workspace' : 'Conversations')}</span>
               {view === 'settings' && <><span className="crumb-slash">/</span><strong>{t('Settings')}</strong></>}
             </div>
           </div>
@@ -625,6 +625,7 @@ export default function App() {
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
             imagePending={guestGenerating || workspace.replyDraft?.image}
+            pendingNote={workspace.mode === 'guest' ? <>{t('Guests don’t get AI replies.')} <a href="/login">{t('Sign in with Google')}</a> {t('to chat with Gemma 4.')}</> : undefined}
             imageScope={owner && active && !temporary ? { owner, id: active.id } : undefined}
             onImageRegenerate={imageEnabled ? (prompt) => { void sendImage(prompt, false); } : undefined}
             onImageRevise={imageEnabled ? (prompt) => { updateDraft(prompt); setImageMode('image'); inputRef.current?.focus(); } : undefined}

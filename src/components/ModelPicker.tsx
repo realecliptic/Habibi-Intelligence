@@ -31,7 +31,7 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, pe
   const online = models.filter(({ name }) => available.includes(name));
   const groups = [
     { label: t('Available'), items: online },
-    { label: t('Other providers'), items: models.filter(({ name }) => !available.includes(name)) },
+    { label: t(online.length ? 'Not available here' : 'Models'), items: models.filter(({ name }) => !available.includes(name)) },
   ];
 
   return (

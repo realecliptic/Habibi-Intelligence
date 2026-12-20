@@ -37,12 +37,13 @@ type SidebarProps = {
   onChatMenu: (target: ConversationMenuTarget) => void;
   menuChat?: ConversationSummary | IncomingShare;
   mobileV2?: boolean;
+  guest?: boolean;
 };
 
 export function Sidebar({
   view, collapsed, onNewConversation, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch, chatTools, folders, historyScope,
-  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared, onChatMenu, menuChat, mobileV2,
+  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared, onChatMenu, menuChat, mobileV2, guest,
 }: SidebarProps) {
   const t = useCopy();
   const drawerTouch = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -157,7 +158,7 @@ export function Sidebar({
       <button className="account-button" onClick={onOpenSettings} aria-current={view === 'settings' ? 'page' : undefined}
         aria-label={`${workspace.name} ${t('workspace settings')}`} title={t('Workspace settings')}>
         <img className="workspace-avatar" src={workspace.logo} alt="" width={36} height={36} />
-        <span className="account-copy"><strong>{workspace.name}</strong><small>{t('Personal workspace')}</small></span>
+        <span className="account-copy"><strong>{workspace.name}</strong><small>{t(guest ? 'Guest workspace' : 'Personal workspace')}</small></span>
         <Settings2 size={16} />
       </button>
     </aside>

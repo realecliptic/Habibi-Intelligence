@@ -13,7 +13,7 @@ export function ImageAdmin({ images, onSaved }: { images: ImageAnalytics; onSave
   return <section className="admin-analytics" aria-labelledby="image-analytics-title">
     <h3 id="image-analytics-title"><Images size={18} aria-hidden="true" /> Image generation</h3>
     <p>{images.today} requests today, including {images.guestToday} from guests. {images.month} requests and {images.failed} failures this month.</p>
-    <p>{images.neurons} estimated image neurons today. Workers AI total {images.sharedNeurons} of {WORKERS_NEURON_BUDGET} app-budget neurons. Resets at midnight UTC.</p>
+    <p>Images used about {images.neurons} of today’s AI credits (neurons). All AI use has spent {images.sharedNeurons} of the {WORKERS_NEURON_BUDGET} daily budget, which resets at midnight UTC.</p>
     {!images.configured && <p role="status">The backend needs free-plan verification and an enabled FLUX relay before it can generate images.</p>}
     <form className="image-admin-form" onSubmit={async (event) => {
       event.preventDefault();

@@ -67,8 +67,9 @@ export function Composer({ input, loading, onStop, attachments, imageTool, onWeb
       {dictation.interim && <p className="speech-preview">{dictation.interim}</p>}
       {dictation.error && <p className="speech-status" role="alert">{t(dictation.error)}</p>}
       <div className="composer-bottom">
-        {(attachments || imageTool || onWebSearch || onFileFormat) && <AttachmentMenu draft={attachments} disabled={loading || readOnly} onWebSearch={onWebSearch} onFileFormat={onFileFormat}
-          onCreateImage={imageTool ? () => imageTool.toggle(true) : undefined} />}
+        <AttachmentMenu draft={attachments} disabled={loading || readOnly} />
+        <AttachmentMenu kind="tools" disabled={loading || readOnly || attachments?.loading === true} onWebSearch={onWebSearch} onFileFormat={onFileFormat}
+          onCreateImage={imageTool ? () => imageTool.toggle(true) : undefined} />
         <div className="composer-hint">{t('Shift + Enter for a new line')}</div>
         <button type="button" className="voice-button" aria-label={microphoneLabel} title={microphoneLabel}
           aria-pressed={recording} disabled={loading || readOnly || dictation.state === 'finishing'} onClick={dictation.toggle}>

@@ -130,6 +130,14 @@ function homeGuide(entry: string, action: string) {
             <dd>Search saved chats by title or message, rename them, and delete the ones you’re finished with. Account settings let you export your data and sign out other sessions.</dd>
           </div>
           <div>
+            <dt>Listen and speak</dt>
+            <dd>Dictate a message instead of typing, and have replies read aloud in English or Polish to match your workspace language.</dd>
+          </div>
+          <div>
+            <dt>Make it yours</dt>
+            <dd>Add custom instructions, turn on memory for notes you want it to remember, or switch to the Playful tone for something sillier.</dd>
+          </div>
+          <div>
             <dt>Set up your workspace</dt>
             <dd>Choose a light, dark, or system theme. The clock and weather widget show local conditions, a forecast, UV, and air quality. Weather starts at Grantham, and you can change the location and temperature units in Settings.</dd>
           </div>
@@ -138,7 +146,8 @@ function homeGuide(entry: string, action: string) {
       <section id="supported-models" class="home-guide" aria-labelledby="models-title">
         <h2 id="models-title">Supported AI models</h2>
         <ul class="home-models">
-          <li><div><strong>Gemma 4</strong><p>Google’s model, run through Cloudflare Workers AI. Use it for text chat in the signed-in workspace.</p></div><span class="home-model-status home-model-live">Supported</span></li>
+          <li><div><strong>Gemma 4</strong><p>Google’s model, run through Cloudflare Workers AI. Powers chat, web search, Compare and file creation in the signed-in workspace.</p></div><span class="home-model-status home-model-live">Supported</span></li>
+          <li><div><strong>FLUX.2 Klein 4B</strong><p>Black Forest Labs’ image model, run through Cloudflare Workers AI. Creates images from your descriptions.</p></div><span class="home-model-status home-model-live">Supported</span></li>
           <li><div><strong>Gemini</strong><p>Google</p></div><span class="home-model-status">Personal API key</span></li>
           <li><div><strong>ChatGPT</strong><p>OpenAI API</p></div><span class="home-model-status">Personal API key</span></li>
           <li><div><strong>Claude</strong><p>Anthropic</p></div><span class="home-model-status">Personal API key</span></li>
@@ -194,7 +203,7 @@ function homePage(hasSession: boolean) {
         <div class="home-intro">
           <p class="home-eyebrow">A private AI workspace from Habibi Land</p>
           <h1 id="home-title">Think it <span>through.</span></h1>
-          <p class="home-description">Ask a tricky question, make a plan with Gemma 4, and pick up your conversations on another device.</p>
+          <p class="home-description">Ask a tricky question, search the web with sources, create images and files, and pick up your conversations on any device.</p>
           <div class="home-actions">
             <a class="home-button" href="${entry}">${action} <span aria-hidden="true">→</span></a>
             <a class="home-secondary" href="#workspace-features">Explore the workspace <span aria-hidden="true">↓</span></a>
@@ -222,9 +231,12 @@ function homePage(hasSession: boolean) {
       <section id="workspace-features" class="home-features" aria-labelledby="features-title">
         <h2 id="features-title">Inside the workspace</h2>
         <ul>
-          <li><h3>Work through ideas with Gemma 4</h3><p>Get help with a first draft, a tricky concept, or a project you’re planning.</p></li>
-          <li><h3>Keep your conversations organised</h3><p>Search your saved chats and pick up where you left off when you change devices.</p></li>
-          <li><h3>Manage your saved chats</h3><p>Pin important conversations, organise them in folders, or archive chats you want to keep out of the main list.</p></li>
+          <li><h3>Work through ideas with Gemma 4</h3><p>Get help with a first draft, a tricky concept, or a project you’re planning. Turn on Extra Reasoning for harder questions.</p></li>
+          <li><h3>Search the web and compare</h3><p>Get answers about current events with clickable sources, or use Compare to line up products spec by spec.</p></li>
+          <li><h3>Create images and files</h3><p>Describe an image and FLUX.2 draws it, or ask for a Word document, slide deck, spreadsheet, PDF or code file to download.</p></li>
+          <li><h3>Share photos and documents</h3><p>Snap a photo or attach an image, PDF, Word document or text file and ask about it.</p></li>
+          <li><h3>Keep your chats organised</h3><p>Search, pin, archive and sort chats into folders. Share a chat with friends as a viewer or editor.</p></li>
+          <li><h3>Install it on your phone</h3><p>Add it to your Home Screen for an app-style layout, notifications and encrypted offline copies of your chats.</p></li>
         </ul>
       </section>
       ${homeGuide(entry, action)}
