@@ -88,6 +88,12 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('Light mode everywhere')}</h3>
+      <p>{t('Light mode now covers the whole workspace, including the sidebar and the welcome banner.')}</p></li>
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('A new Response mode menu')}</h3>
+      <p>{t('Each response mode has its own icon, the current mode is easy to spot, and the menu works with your keyboard.')}</p></li>
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('A new Tech Kidz logo')}</h3>
+      <p>{t('The Tech Kidz workspace has a fresh round logo.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('A cleaner workspace')}</h3>
       <p>{t('Attach and Tools now have their own buttons, replies use the full width on phones, and every Settings page has been tidied up.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('An app for your phone')}</h3>
