@@ -1,5 +1,5 @@
 import { ArrowRight, Check } from 'lucide-react';
-import { ACCENT_COLORS, CHAT_TEXT_SIZES, THEME_MODES, type AppearancePreferences, type WorkspaceLanguageCode } from '../workspace-contract';
+import { ACCENT_COLORS, CHAT_TEXT_SIZES, LANGUAGE_DETAILS, THEME_MODES, type AppearancePreferences, type WorkspaceLanguageCode } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
 
 type Controls = {
@@ -9,7 +9,7 @@ type Controls = {
 
 const titles = { light: 'Light', dark: 'Dark', system: 'System' };
 const accentNames = { purple: 'Purple', blue: 'Blue', teal: 'Teal', rose: 'Rose', amber: 'Amber' };
-const languageNames: Record<WorkspaceLanguageCode, string> = { en: 'English', pl: 'Polski' };
+const languageNames = Object.fromEntries(Object.entries(LANGUAGE_DETAILS).map(([code, { name }]) => [code, name])) as Record<WorkspaceLanguageCode, string>;
 
 export function AppearanceOptions({ value, onChange }: Controls) {
   const t = useCopy();
@@ -88,6 +88,8 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><small className="update-date">{t('December 2026')}</small><h3>{t('Five new languages')}</h3>
+      <p>{t('Use the workspace in German, French, Spanish, Italian or Portuguese. Dates and read aloud follow your language too.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('Light mode everywhere')}</h3>
       <p>{t('Light mode now covers the whole workspace, including the sidebar and the welcome banner.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('A new Response mode menu')}</h3>

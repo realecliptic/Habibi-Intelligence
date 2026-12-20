@@ -72,9 +72,19 @@ export interface ProviderConnection {
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export const ACCENT_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
-export const WORKSPACE_LANGUAGES = ['en', 'pl'] as const;
+export const WORKSPACE_LANGUAGES = ['en', 'pl', 'de', 'fr', 'es', 'it', 'pt'] as const;
 export const CHAT_TEXT_SIZES = ['standard', 'large'] as const;
 export type WorkspaceLanguageCode = typeof WORKSPACE_LANGUAGES[number];
+/** Native name for the picker, English name for model prompts, and the locale for dates and speech. */
+export const LANGUAGE_DETAILS: Readonly<Record<WorkspaceLanguageCode, { name: string; english: string; locale: string }>> = {
+  en: { name: 'English', english: 'English', locale: 'en-GB' },
+  pl: { name: 'Polski', english: 'Polish', locale: 'pl-PL' },
+  de: { name: 'Deutsch', english: 'German', locale: 'de-DE' },
+  fr: { name: 'Français', english: 'French', locale: 'fr-FR' },
+  es: { name: 'Español', english: 'Spanish', locale: 'es-ES' },
+  it: { name: 'Italiano', english: 'Italian', locale: 'it-IT' },
+  pt: { name: 'Português', english: 'Portuguese', locale: 'pt-PT' },
+};
 
 export interface AppearancePreferences {
   theme: typeof THEME_MODES[number];

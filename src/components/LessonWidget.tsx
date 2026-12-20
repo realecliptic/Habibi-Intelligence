@@ -1,6 +1,7 @@
 import { BookOpen, Clock3, DoorOpen, Timer, UserRound, X } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import { LESSONS_PATH, lessonMinutes, upcomingLessons, type LessonWindow } from '../lesson-contract';
+import { LANGUAGE_DETAILS } from '../workspace-contract';
 import { WorkspaceLanguage, useCopy } from '../workspace-language';
 import { workspaceRequest } from '../useWorkspace';
 import { useToolbarPopover } from './useToolbarPopover';
@@ -62,7 +63,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
   const status = schedule && todayMessage;
   const label = status ? `${heading}: ${status}` : lesson ? `${heading}: ${lesson.subject}, ${roomLabel} ${room}` : heading;
   const date = lesson && schedule && (lesson.date === schedule.date ? t('Today')
-    : new Intl.DateTimeFormat(language === 'pl' ? 'pl-PL' : 'en-GB', {
+    : new Intl.DateTimeFormat(LANGUAGE_DETAILS[language].locale, {
       weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
     }).format(new Date(lesson.date)));
 

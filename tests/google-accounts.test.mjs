@@ -613,7 +613,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     });
     try {
       await expect(post(path, { language: 'pl', text: 'The mug is blue.' }), 401, 'sign_in_required');
-      await expect(post(path, { language: 'fr', text: 'Test' }, own), 400, 'invalid_speech_translation');
+      await expect(post(path, { language: 'xx', text: 'Test' }, own), 400, 'invalid_speech_translation');
       await expect(post(path, { language: 'pl', text: 'x'.repeat(9001) }, own), 400, 'invalid_speech_translation');
       const existing = db.prepare("SELECT count(*) AS total FROM usage WHERE provider = 'Gemma'").get().total;
       assert.deepEqual(await expect(post(path, { language: 'pl', text: 'The mug is blue.' }, own), 200), { text: 'Kubek jest niebieski.' });

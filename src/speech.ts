@@ -1,11 +1,12 @@
 import { useContext } from 'react';
 import { WorkspaceLanguage } from './workspace-language';
+import { LANGUAGE_DETAILS } from './workspace-contract';
 import { SPEECH_TRANSLATION_LIMIT } from './speech-contract';
 
 export const speechActivity = new EventTarget();
 
 export function useSpeechLanguage() {
-  return useContext(WorkspaceLanguage) === 'pl' ? 'pl-PL' : 'en-GB';
+  return LANGUAGE_DETAILS[useContext(WorkspaceLanguage)].locale;
 }
 
 interface RecognitionResult {
