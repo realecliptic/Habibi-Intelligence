@@ -136,7 +136,7 @@ export function WeatherCards({ report, failed, current, today, label, Icon, temp
     <div className="glance-card weather-hero">
       <p className="weather-place"><strong>{place}</strong>{detail && <small>{detail}</small>}</p>
       <Icon className="weather-hero-icon" size={84} weight="light" aria-hidden="true" />
-      <p className="weather-now" aria-label={temperature}>{temperature.replace(/[CF]$/u, '')}<small aria-hidden="true">{temperature.at(-1)}</small></p>
+      <p className="weather-now" dir="ltr" aria-label={temperature}>{temperature.replace(/[CF]$/u, '')}<small aria-hidden="true">{temperature.at(-1)}</small></p>
       <p className="weather-summary"><strong>{label}</strong><span>Feels like {temperatureInUnit(current.feelsLike)}</span></p>
       {today && <p className="weather-extremes"><span>High {temperatureInUnit(today.high, false)}</span><span>Low {temperatureInUnit(today.low, false)}</span></p>}
     </div>

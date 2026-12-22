@@ -1,4 +1,5 @@
-import { ArrowRight, Check } from '../icons';
+import { useState } from 'react';
+import { ArrowRight, Check, Search } from '../icons';
 import { ACCENT_COLORS, CHAT_TEXT_SIZES, LANGUAGE_DETAILS, THEME_MODES, type AppearancePreferences, type WorkspaceLanguageCode } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
 
@@ -9,7 +10,9 @@ type Controls = {
 
 const titles = { light: 'Light', dark: 'Dark', system: 'System' };
 const accentNames = { purple: 'Purple', blue: 'Blue', teal: 'Teal', rose: 'Rose', amber: 'Amber' };
-const languageNames = Object.fromEntries(Object.entries(LANGUAGE_DETAILS).map(([code, { name }]) => [code, name])) as Record<WorkspaceLanguageCode, string>;
+const languages = (Object.entries(LANGUAGE_DETAILS) as [WorkspaceLanguageCode, typeof LANGUAGE_DETAILS[WorkspaceLanguageCode]][])
+  .sort(([, a], [, b]) => a.english.localeCompare(b.english, 'en'));
+const searchable = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 export function AppearanceOptions({ value, onChange }: Controls) {
   const t = useCopy();
@@ -47,15 +50,27 @@ export function AppearanceOptions({ value, onChange }: Controls) {
 
 export function LanguageOptions({ value, onChange }: Controls) {
   const t = useCopy();
+  const [query, setQuery] = useState('');
+  // The language in use when the list opens stays on top, so rows don't move as you choose.
+  const [first] = useState(value.language);
+  const names = new Intl.DisplayNames([value.language, 'en'], { type: 'language' });
+  const wanted = searchable(query.trim());
+  const found = languages.map(([code, { name, english }]) => ({ code, name, english, local: names.of(code) ?? english }))
+    .filter(({ code, name, english, local }) => !wanted || [code, name, english, local].some((text) => searchable(text).includes(wanted)))
+    .sort((a, b) => Number(b.code === first) - Number(a.code === first));
   return <>
-    <label className="language-picker" htmlFor="workspace-language">
-      {t('Workspace language')}
-      <select id="workspace-language" value={value.language}
-        onChange={(event) => onChange({ language: event.currentTarget.value as WorkspaceLanguageCode })}>
-        {(Object.entries(languageNames) as [WorkspaceLanguageCode, string][]).map(([code, title]) =>
-          <option key={code} value={code} lang={code}>{title}</option>)}
-      </select>
-    </label>
+    <label className="language-search"><Search size={17} aria-hidden="true" />
+      <input type="search" value={query} placeholder={t('Search languages')} aria-label={t('Search languages')}
+        autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)} /></label>
+    <fieldset className="language-list">
+      <legend className="visually-hidden">{t('Workspace language')}</legend>
+      {found.map(({ code, name, english, local }) => <label key={code} className="language-option">
+        <input type="radio" name="workspace-language" value={code} checked={value.language === code} onChange={() => onChange({ language: code })} />
+        <span><strong lang={code} dir="auto">{name}</strong><small>{value.language === 'en' ? english : local}</small></span>
+        {value.language === code && <Check size={17} aria-hidden="true" />}
+      </label>)}
+    </fieldset>
+    {!found.length && <p role="status">{t('No languages found.')}</p>}
     <p className="personalization-note">{t('Changes the main workspace and chat controls. Some advanced screens and public pages are in English.')}</p>
   </>;
 }

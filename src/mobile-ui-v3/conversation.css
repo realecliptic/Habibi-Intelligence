@@ -58,14 +58,14 @@
 .mobile-ui .markdown-content li > :is(ul, ol) { margin-top: .42em; }
 .mobile-ui .markdown-content li::marker { font-variant-numeric: tabular-nums; }
 .mobile-ui .markdown-content li::marker { color: var(--muted); }
-.mobile-ui .markdown-content blockquote { margin-inline: 0; padding: 2px 0 2px 15px; border-inline-start: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text-2); }
+.mobile-ui .markdown-content blockquote { margin-inline: 0; padding-block: 2px; padding-inline: 15px 0; border-inline-start: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text-2); }
 .mobile-ui .markdown-content hr { height: 1px; border: 0; background: var(--line); }
 .mobile-ui .markdown-content :not(pre) > code { padding: .12em .36em; border: 0; border-radius: 6px; background: var(--surface-2); color: var(--text); font: .87em ui-monospace, SFMono-Regular, Menlo, monospace; }
 .mobile-ui .markdown-content a.source-citation { padding: 1px 9px; border: 0; border-radius: 999px; }
 
 .mobile-ui .markdown-content .katex-display { margin: .3em 0; padding: 4px 0; overflow: auto hidden; scrollbar-width: none; }
 .mobile-ui .code-block { border: 0; border-radius: 20px; background: light-dark(#f4f3f8, #16151b); }
-.mobile-ui .code-block figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 2px 0 16px; border: 0; color: var(--muted); font-size: var(--type-footnote); font-weight: 500; }
+.mobile-ui .code-block figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-block: 0; padding-inline: 16px 2px; border: 0; color: var(--muted); font-size: var(--type-footnote); font-weight: 500; }
 .mobile-ui .code-block figcaption button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--muted); }
 .mobile-ui .markdown-content .code-block pre { padding: 0 16px 15px; }
 .mobile-ui .markdown-content pre code { font-size: var(--type-subhead); line-height: 1.6; letter-spacing: 0; }
@@ -75,13 +75,13 @@
 .mobile-ui .markdown-table-scroll :is(th, td) + :is(th, td) { border: 0; }
 .mobile-ui .markdown-table-scroll tbody tr { border-top: 1px solid var(--line-soft); }
 
-.mobile-ui .message-tools { gap: 0; margin: 6px 0 0 -12px; }
+.mobile-ui .message-tools { gap: 0; margin-block: 6px 0; margin-inline: -12px 0; }
 .mobile-ui .message-tools :is(button, a) { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; border-radius: 50%; color: var(--muted); transition: scale .3s var(--spring), background-color .15s ease; }
 .mobile-ui .message-tools :is(button, a):active { scale: .9; transition-duration: var(--press); }
 .mobile-ui .message-tools > button svg, .mobile-ui .reply-feedback svg, .mobile-ui .message-menu-trigger svg { width: 20px; height: 20px; }
 .mobile-ui .message-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mobile-ui .message-tools :is(button, a):active { background: var(--press-fill); }
-.mobile-ui .image-tools { margin-left: 0; gap: 6px; }
+.mobile-ui .image-tools { margin-inline-start: 0; gap: 6px; }
 .mobile-ui .image-tools :is(button, a) { min-height: 38px; padding: 0 13px; border-radius: 19px; background: var(--surface-2); color: var(--text-2); font-size: var(--type-subhead); gap: 6px; }
 .mobile-ui .reply-feedback { gap: 0; }
 .mobile-ui .reply-feedback button { width: 44px; }
@@ -122,7 +122,7 @@
 .mobile-ui .conversation-note { padding: 14px 18px; border: 0; border-radius: 20px; background: var(--surface-2); }
 .mobile-ui .message-editor textarea:focus-visible { outline: 0; }
 /* Messages from the app itself, such as the reply limit, sit in their own quiet strip so they never read as part of an answer. */
-.mobile-ui .reply-limit { flex-wrap: wrap; gap: 6px 9px; width: fit-content; max-width: 100%; margin-top: 14px; padding: 4px 6px 4px 12px; min-height: 38px; border-radius: 19px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 7%)); color: var(--text-2); font-size: var(--type-footnote); line-height: 1.35; }
+.mobile-ui .reply-limit { flex-wrap: wrap; gap: 6px 9px; width: fit-content; max-width: 100%; margin-top: 14px; padding-block: 4px; padding-inline: 12px 6px; min-height: 38px; border-radius: 19px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 7%)); color: var(--text-2); font-size: var(--type-footnote); line-height: 1.35; }
 .mobile-ui .reply-limit > svg { flex: none; color: var(--accent); }
 .mobile-ui .reply-limit > span { flex: 0 1 auto; padding-inline-end: 8px; }
 .mobile-ui .reply-limit .workspace-action { margin-inline-start: auto; }

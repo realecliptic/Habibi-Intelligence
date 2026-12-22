@@ -278,6 +278,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
       {speech.preparing && <p className="speech-status" role="status">{t('Preparing audio…')}</p>}
       {speech.failed && <p className="speech-status" role="alert">{t(speech.failed === 'translation'
         ? 'Could not prepare this reply in your selected language. Try again later.'
+        : speech.failed === 'voice' ? 'Your device doesn’t have a voice for this language.'
         : 'Could not read this reply aloud. Check your sound and try again.')}</p>}
         <div className="disclaimer">{workspaceStatus}</div>
       </div>

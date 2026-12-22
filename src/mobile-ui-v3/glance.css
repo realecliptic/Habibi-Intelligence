@@ -1,6 +1,6 @@
 /* The class and weather sheet: quiet cards on a solid sheet, with the reading first and its label second. */
 :root[data-mobile-ui-v2] .glance-sheet { --card: light-dark(#fff, rgb(255 255 255 / 7%)); background: light-dark(rgb(240 239 246 / 94%), rgb(20 19 25 / 92%)); }
-.glance-sheet .sheet-header { padding: 24px 16px 14px 22px; }
+.glance-sheet .sheet-header { padding-block: 24px 14px; padding-inline: 22px 16px; }
 .glance-sheet h2 { flex-direction: column; align-items: flex-start; }
 .glance-sheet h2 time { font-size: var(--type-large); font-weight: 600; line-height: 1.1; letter-spacing: -.032em; font-variant-numeric: tabular-nums; }
 .glance-sheet h2 small { color: var(--muted); font-size: var(--type-subhead); font-weight: 400; letter-spacing: -.01em; }
@@ -19,8 +19,8 @@
 .glance-empty small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--type-subhead); }
 
 /* Lessons. The accent bar marks the lesson that matters now, the way a calendar event does. */
-.lesson-now, .lesson-next { position: relative; padding-left: 32px; }
-.lesson-now::before, .lesson-next::before { content: ''; position: absolute; inset: 18px auto 18px 16px; width: 4px; border-radius: 2px; background: var(--accent); }
+.lesson-now, .lesson-next { position: relative; padding-inline-start: 32px; }
+.lesson-now::before, .lesson-next::before { content: ''; position: absolute; inset-block: 18px; inset-inline: 16px auto; width: 4px; border-radius: 2px; background: var(--accent); }
 .lesson-now { background: linear-gradient(120deg, color-mix(in srgb, var(--accent-fill) light-dark(13%, 34%), var(--card)), var(--card)); }
 .lesson-now + .lesson-next::before { background: var(--line-strong); }
 .lesson-when { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: var(--type-subhead); font-variant-numeric: tabular-nums; }
@@ -57,8 +57,8 @@
 .weather-place strong { display: block; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 .weather-place small { color: var(--muted); font-size: var(--type-footnote); }
 .weather-hero-icon { grid-area: 2 / 2; color: light-dark(var(--accent), #fff); }
-.weather-now { grid-area: 2 / 1; display: flex; align-items: flex-start; margin: 4px 0 2px -4px !important; font-size: 78px; font-weight: 250; line-height: 1.04; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
-.weather-now small { margin: 11px 0 0 5px; color: var(--muted); font-size: 23px; font-weight: 400; letter-spacing: 0; line-height: 1; }
+.weather-now { grid-area: 2 / 1; display: flex; align-items: flex-start; margin-block: 4px 2px !important; margin-inline: -4px 0 !important; font-size: 78px; font-weight: 250; line-height: 1.04; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.weather-now small { margin-block: 11px 0; margin-inline: 5px 0; color: var(--muted); font-size: 23px; font-weight: 400; letter-spacing: 0; line-height: 1; }
 .weather-summary { display: grid; }
 .weather-summary strong { font-size: 20px; font-weight: 600; letter-spacing: -.022em; }
 .weather-summary span { color: var(--text-2); font-size: var(--type-callout); letter-spacing: -.012em; }
@@ -83,7 +83,7 @@
 .metric-value strong { font-size: 30px; font-weight: 500; line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .metric-value span { color: var(--text-2); font-size: var(--type-subhead); font-weight: 500; letter-spacing: -.01em; }
 .metric-note { margin-top: auto !important; padding-top: 8px; color: var(--muted); font-size: var(--type-footnote); line-height: 1.3; }
-.metric-compass { position: absolute; top: 12px; right: 13px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--press-fill); color: var(--accent); }
+.metric-compass { position: absolute; top: 12px; inset-inline-end: 13px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--press-fill); color: var(--accent); }
 .metric-scale { position: relative; height: 5px; margin-top: 9px; border-radius: 3px; background: linear-gradient(90deg, #4fb58a, #d8bd52 32%, #df8f49 60%, #cf5b6c 84%, #9a5fc0); }
 .metric-scale.is-air { background: linear-gradient(90deg, #4fb58a 18%, #a8bd58 34%, #d8bd52 52%, #df8f49 72%, #cf5b6c); }
 .metric-scale i { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 2px solid light-dark(#fff, #26242c); border-radius: 50%; background: light-dark(#17141e, #fff); }

@@ -4,6 +4,9 @@ import { speechActivity, speechParts, speechTranslationParts, spokenText, useSpe
 import { SPEECH_TRANSLATION_PATH } from '../speech-contract';
 import { workspaceRequest } from '../useWorkspace';
 
+// Some systems still label Norwegian and Filipino voices with older codes.
+const voiceAliases: Partial<Record<string, string>> = { nb: 'no', fil: 'tl', he: 'iw', id: 'in' };
+
 export function useReadAloud() {
   const language = useSpeechLanguage();
   const languageCode = useContext(WorkspaceLanguage);
@@ -13,7 +16,7 @@ export function useReadAloud() {
   const lastTranslation = useRef<{ source: string; language: string; text: string } | null>(null);
   const [reading, setReading] = useState<string | number | null>(null);
   const [preparing, setPreparing] = useState(false);
-  const [failed, setFailed] = useState<'translation' | 'playback' | null>(null);
+  const [failed, setFailed] = useState<'translation' | 'playback' | 'voice' | null>(null);
   const supported = typeof window.speechSynthesis?.speak === 'function' && typeof window.SpeechSynthesisUtterance === 'function';
 
   function cancel() {
@@ -54,6 +57,14 @@ export function useReadAloud() {
     if (!source) return;
     speechActivity.dispatchEvent(new Event('reading'));
     const synth = window.speechSynthesis;
+    const base = language.split('-')[0]!;
+    const matches = (voice: SpeechSynthesisVoice) => {
+      const spoken = voice.lang.split(/[-_]/u)[0]!;
+      return spoken === base || spoken === voiceAliases[base];
+    };
+    // An empty list only means the browser hasn't reported its voices yet.
+    const installed = synth.getVoices();
+    if (installed.length && !installed.some(matches)) { setFailed('voice'); return; }
     const cached = lastTranslation.current;
     let text: string;
     if (cached?.source === source && cached.language === language) {
@@ -95,7 +106,7 @@ export function useReadAloud() {
     if (!parts.length) { stop(); return; }
     const voices = synth.getVoices().filter((voice) => voice.localService);
     const localVoice = voices.find((voice) => voice.lang === language) ??
-      voices.find((voice) => voice.lang.split('-')[0] === language.split('-')[0]);
+      voices.find(matches);
     const utterances = parts.map((part) => {
       const utterance = new SpeechSynthesisUtterance(part);
       utterance.lang = language;

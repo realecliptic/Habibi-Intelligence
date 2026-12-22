@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { motionReduced } from './context';
+import { motionReduced, readingDirection } from './context';
 
 /**
  * Lets a surface follow the finger and close when it is dragged far or fast enough.
- * `left` suits the sidebar and `down` suits bottom sheets. A sheet follows the finger from its
+ * `left` suits the sidebar, which mirrors in right-to-left languages, and `down` suits bottom sheets. A sheet follows the finger from its
  * `[data-drag-handle]`, or from content that is already scrolled to its top, as native sheets do.
  */
 export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down', onDismiss: () => void, enabled: boolean) {
@@ -44,8 +44,8 @@ export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down
         element.style.transition = 'none';
       }
       if (event.cancelable) event.preventDefault();
-      distance = Math.max(0, horizontal ? -x : y);
-      element.style.transform = horizontal ? `translate3d(${-distance}px, 0, 0)` : `translate3d(0, ${distance}px, 0)`;
+      distance = Math.max(0, horizontal ? -x * readingDirection() : y);
+      element.style.transform = horizontal ? `translate3d(${-distance * readingDirection()}px, 0, 0)` : `translate3d(0, ${distance}px, 0)`;
     };
     const end = (event: TouchEvent) => {
       if (!start || !dragging) { start = undefined; return; }

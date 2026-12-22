@@ -141,7 +141,7 @@ export function WeatherDetails({ report, failed, current, today, label, Icon, te
   {report && current && details ? <>
     <div className="weather-current">
       <Icon className="weather-current-icon" size={38} strokeWidth={1.5} aria-hidden="true" />
-      <span className="weather-temperature">{temperature}</span>
+      <span className="weather-temperature" dir="ltr">{temperature}</span>
       <div><strong>{label}</strong><p>Feels like {temperatureInUnit(current.feelsLike)}</p></div>
     </div>
     <dl className="weather-details">
@@ -188,7 +188,7 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
     <button className="live-clock weather-trigger" type="button" ref={trigger} aria-expanded={open}
       aria-controls={open ? panelId : undefined} aria-label={current ? `${location.name} weather, ${temperature}, ${label}` : `${location.name} weather`}
       title={current ? `${location.name} · ${label} · ${temperature}` : `${location.name} weather`} onClick={toggle}>
-      <Icon size={14} aria-hidden="true" /><span>{temperature}</span>
+      <Icon size={14} aria-hidden="true" /><span dir="ltr">{temperature}</span>
     </button>
     {open && <section className="weather-panel" id={panelId} aria-labelledby={`${panelId}-heading`}>
       <header className="weather-heading">
