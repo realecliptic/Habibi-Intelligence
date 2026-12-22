@@ -37,9 +37,7 @@
     "pptxgenjs": {
       "image-size": "2.3.0"
     },
-    "write-excel-file": {
-      "minimatch": "11.0.11"
-    }
+    "minimatch": "11.0.11"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
