@@ -38,7 +38,10 @@ export function modelLabel(row: Pick<ModelUsage, 'model' | 'provider'>) {
 
 const providerInfo = (provider: SaveProvider) => providerModels.find(({ name }) => name === provider);
 
-export function UsageMeter({ label, used, limit }: { label: string; used: number; limit: number }) {
+export function UsageMeter({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+  if (limit === null) return <div className="usage-meter">
+    <div className="usage-meter-copy"><span>{label}</span><strong>{count.format(used)}</strong></div>
+  </div>;
   const share = limit > 0 ? Math.min(1, used / limit) : 0;
   const level = share >= 0.9 ? ' is-high' : share >= 0.7 ? ' is-warm' : '';
   return <div className={`usage-meter${level}`}>
@@ -111,6 +114,7 @@ export function WorkspaceUsage({ mode, admin }: { mode: WorkspaceMode; admin: bo
               <UsageMeter label={t('Today')} used={row.daily} limit={row.dailyLimit} />
               <UsageMeter label={t('This month')} used={row.monthly} limit={row.monthlyLimit} />
               <footer>
+                {row.dailyLimit === null && <span>{t('Runs on your own API key, with no workspace limit.')}</span>}
                 <span>{row.tokensThisMonth === null ? t('Tokens not reported') : `${count.format(row.tokensThisMonth)} ${t('tokens this month')}`}</span>
                 {row.failuresThisMonth > 0 && <span className="has-errors">{row.failuresThisMonth} {t(row.failuresThisMonth === 1 ? 'failed request' : 'failed requests')}</span>}
               </footer>
@@ -169,7 +173,7 @@ function ProviderLimits({ onSaved }: { onSaved: () => void }) {
     <div className="settings-group admin-limits">
       <div className="settings-group-heading">
         <h3>Provider limits <span className="settings-badge">Admin</span></h3>
-        <p>How many requests each member can make, and the workspace’s combined monthly cap. Set a limit to 0 to block that provider.</p>
+        <p>How many requests each member can make, and the workspace’s combined monthly cap. Set a limit to 0 to block that provider. ChatGPT, Claude and Gemini run on each member’s own API key, so they have no limits here.</p>
       </div>
       <div className="settings-table-wrap">
         <table className="settings-table limits-table">

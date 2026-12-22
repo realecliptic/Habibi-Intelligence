@@ -188,7 +188,7 @@ export interface AdminProviderSummary {
   errorsThisMonth: number;
   tokensThisMonth: number | null;
   sharedDailyLimit?: number | null;
-  sharedMonthlyLimit?: number;
+  sharedMonthlyLimit?: number | null;
   lastResult: { timestamp: string; status: 'success' | 'error' } | null;
 }
 
@@ -222,8 +222,9 @@ export interface UsageRow {
   monthly: number;
   failuresThisMonth: number;
   tokensThisMonth: number | null;
-  dailyLimit: number;
-  monthlyLimit: number;
+  /** Null for providers that run on the member's own API key. */
+  dailyLimit: number | null;
+  monthlyLimit: number | null;
 }
 
 export type GenerationEvent =

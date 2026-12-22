@@ -347,6 +347,7 @@ const pl: Readonly<Record<string, string>> = {
   'Your allowance': 'Twój limit',
   'Daily counts reset at midnight UTC. Monthly counts reset on the first of the month.': 'Dzienne liczniki zerują się o północy UTC, a miesięczne pierwszego dnia miesiąca.',
   'This month': 'Ten miesiąc',
+  'Runs on your own API key, with no workspace limit.': 'Działa na Twoim kluczu API, bez limitu przestrzeni roboczej.',
   'Tokens not reported': 'Brak danych o tokenach',
   'tokens this month': 'tokenów w tym miesiącu',
   'failed request': 'nieudane żądanie',

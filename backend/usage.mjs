@@ -1,9 +1,15 @@
 import { FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_NEURON_RESERVATION, GEMMA_NEURON_RESERVATION, WORKERS_NEURON_BUDGET } from '../src/flux-contract.ts';
 import { randomUUID } from 'node:crypto';
+import { KEY_PROVIDERS } from '../src/workspace-contract.ts';
 import { adapters } from './provider-contract.ts';
 import { count, transaction, WorkspaceError } from './storage.mjs';
 
 const GEMMA_DAILY_LIMIT = 100;
+
+/** Members bring their own key for these providers and manage spending there, so the workspace counts requests without capping them. */
+export function hasWorkspaceLimits(provider) {
+  return !KEY_PROVIDERS.includes(provider);
+}
 
 export function providerDailyAllowance(provider) {
   return provider === 'Gemma' ? GEMMA_DAILY_LIMIT : null;
@@ -33,7 +39,8 @@ export function getUsage(db, subject, owner = null) {
     LEFT JOIN account_provider_limits l ON l.provider = p.provider AND l.owner = ?
     LEFT JOIN usage u ON u.provider = p.provider AND u.subject = ? AND u.timestamp >= ?
     WHERE p.provider <> ? GROUP BY p.provider ORDER BY p.provider
-  `).all(day, owner, subject, month, FLUX_USAGE_PROVIDER);
+  `).all(day, owner, subject, month, FLUX_USAGE_PROVIDER)
+    .map((row) => hasWorkspaceLimits(row.provider) ? row : { ...row, dailyLimit: null, monthlyLimit: null });
 }
 
 export function providerAdapter(db, subject, provider, personalAdapter) {
@@ -53,6 +60,27 @@ function recordDisabled(db, subject, provider) {
       SELECT 1 FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status = 'disabled'
     )
   `).run(randomUUID(), subject, provider, iso, subject, provider, minute);
+}
+
+function enforceLimits(db, subject, provider, globalDaily, owner, { minute, day, month }) {
+  const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
+  const override = owner && db.prepare('SELECT daily, monthly FROM account_provider_limits WHERE owner = ? AND provider = ?')
+    .get(owner, provider);
+  const used = (start) => count(db, `
+    SELECT count(*) total FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status <> 'disabled'
+  `, subject, provider, start);
+  const total = count(db, `
+    SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
+  `, provider, month);
+  if (used(minute) >= limits.perMinute) throw new WorkspaceError(429, 'provider_rate_limited', 60);
+  const dailyTotal = count(db, `
+    SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
+  `, provider, day);
+  if (dailyTotal >= globalDaily) throw new WorkspaceError(429, 'provider_daily_allowance');
+  if (used(day) >= Math.min(limits.daily, override?.daily ?? Infinity) ||
+      used(month) >= Math.min(limits.monthly, override?.monthly ?? Infinity) || total >= limits.globalMonthly) {
+    throw new WorkspaceError(429, 'provider_quota_reached');
+  }
 }
 
 export function reserveUsage(db, subject, provider, globalDaily = providerDailyAllowance(provider) ?? Infinity, owner = null, collaboration, options = {}) {
@@ -75,24 +103,7 @@ export function reserveUsage(db, subject, provider, globalDaily = providerDailyA
       if (today('') >= settings.sharedDaily || (options.guest && today("AND workspace = 'guest'") >= settings.guestDaily) ||
           (!options.guest && today('AND subject = ?', subject) >= settings.daily)) throw new WorkspaceError(429, 'image_limit');
     }
-    const limits = db.prepare('SELECT * FROM provider_limits WHERE provider = ?').get(provider);
-    const override = owner && db.prepare('SELECT daily, monthly FROM account_provider_limits WHERE owner = ? AND provider = ?')
-      .get(owner, provider);
-    const used = (start) => count(db, `
-      SELECT count(*) total FROM usage WHERE subject = ? AND provider = ? AND timestamp >= ? AND status <> 'disabled'
-    `, subject, provider, start);
-    const total = count(db, `
-      SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
-    `, provider, month);
-    if (used(minute) >= limits.perMinute) throw new WorkspaceError(429, 'provider_rate_limited', 60);
-    const dailyTotal = count(db, `
-      SELECT count(*) total FROM usage WHERE provider = ? AND timestamp >= ? AND status <> 'disabled'
-    `, provider, day);
-    if (dailyTotal >= globalDaily) throw new WorkspaceError(429, 'provider_daily_allowance');
-    if (used(day) >= Math.min(limits.daily, override?.daily ?? Infinity) ||
-        used(month) >= Math.min(limits.monthly, override?.monthly ?? Infinity) || total >= limits.globalMonthly) {
-      throw new WorkspaceError(429, 'provider_quota_reached');
-    }
+    if (hasWorkspaceLimits(provider)) enforceLimits(db, subject, provider, globalDaily, owner, { minute, day, month });
     if (collaboration) {
       const { actor, conversation } = collaboration;
       const { requestLimit } = collaboration.verify();

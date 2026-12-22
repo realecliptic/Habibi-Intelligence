@@ -6,7 +6,7 @@ import { stopAccountGenerations } from './generation.mjs';
 import { importConversation } from './chat-import.mjs';
 import { listFolders } from './conversation-tools.mjs';
 import { getConversation, listConversations, transaction, WorkspaceError } from './storage.mjs';
-import { getUsage, modelUsage } from './usage.mjs';
+import { getUsage, hasWorkspaceLimits, modelUsage } from './usage.mjs';
 import { memoryNotes } from './account-memory.mjs';
 import { getChatSummary } from './chat-summaries.mjs';
 
@@ -90,7 +90,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
       SELECT owner FROM google_accounts WHERE email = ?
     `).get(normalizeEmail(body.email));
     if (!target) fail(404, 'account_not_found');
-    if (!SAVE_PROVIDERS.includes(body.provider)) fail(400, 'invalid_provider');
+    if (!SAVE_PROVIDERS.includes(body.provider) || !hasWorkspaceLimits(body.provider)) fail(400, 'invalid_provider');
     if (body.reset === true) {
       db.prepare('DELETE FROM account_provider_limits WHERE owner = ? AND provider = ?').run(target.owner, body.provider);
     } else {
