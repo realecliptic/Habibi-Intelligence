@@ -72,7 +72,7 @@
   --surface: light-dark(#fff, #2a2931); --surface-2: var(--press-fill); --surface-3: var(--press-fill); --line: light-dark(rgb(28 18 48 / 12%), rgb(255 255 255 / 13%)); --line-soft: var(--line);
   color-scheme: inherit; --accent: light-dark(var(--accent-ink, #7030ad), var(--accent-bright, #d4adff)); --accent-fill: var(--accent-button, #8138cc);
   --selected-fill: light-dark(color-mix(in srgb, var(--accent-fill) 10%, transparent), color-mix(in srgb, var(--mark-from) 17%, transparent));
-  position: fixed; z-index: 50; inset: calc(var(--viewport-offset, 0px) + max(8px, var(--safe-top) - 6px)) auto max(8px, calc(var(--safe-bottom) - 24px)) max(8px, var(--safe-left));
+  position: fixed; z-index: 50; inset: calc(var(--viewport-offset-fixed, 0px) + max(8px, var(--safe-top) - 6px)) auto max(8px, calc(var(--safe-bottom) - 24px)) max(8px, var(--safe-left));
   display: flex; width: min(336px, calc(100vw - 58px)); height: auto; padding: 14px 12px 12px; border-radius: 36px; overflow: hidden; touch-action: pan-y;
   transform: translate3d(calc(-100% - 40px), 0, 0); visibility: hidden; transition: transform var(--sheet) var(--spring), visibility 0s var(--sheet);
 }
