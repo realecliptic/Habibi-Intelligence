@@ -1,0 +1,105 @@
+/* Shared by the public pages: colour, glass, type and buttons. Values follow the installed app (src/mobile-ui-v3/glass.css). */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #000); --raised: light-dark(#f6f5f9, #111015); --text: light-dark(#17141e, #f4f3f7);
+  --soft: light-dark(#4a4656, #b9b6c4); --muted: light-dark(#625e6f, #9a96a8); --line: light-dark(rgb(28 18 48 / 11%), rgb(255 255 255 / 12%));
+  --accent: light-dark(#7a35c4, #c9a0ff); --accent-fill: #8138cc; --accent-press: #7230b8;
+  --glow-a: #6c2bd9; --glow-b: #3f37c9; --glow-c: #4a6cf0; --mark-from: #c79bff; --mark-to: #8f49f5; --glow: .4;
+
+  --glass-filter: blur(20px) saturate(185%);
+  --glass-fill: light-dark(rgb(255 255 255 / 66%), rgb(44 42 53 / 58%));
+  --glass-sheen: linear-gradient(152deg, light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 13%)), transparent 38%, transparent 72%, light-dark(rgb(255 255 255 / 42%), rgb(255 255 255 / 5%)));
+  --glass-edge: conic-gradient(from 315deg,
+    light-dark(#fff, rgb(255 255 255 / 50%)), light-dark(rgb(28 18 48 / 8%), rgb(255 255 255 / 13%)) 22%, light-dark(rgb(28 18 48 / 12%), rgb(255 255 255 / 8%)) 36%,
+    light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 32%)) 50%, light-dark(rgb(28 18 48 / 12%), rgb(255 255 255 / 8%)) 64%, light-dark(rgb(28 18 48 / 8%), rgb(255 255 255 / 13%)) 78%, light-dark(#fff, rgb(255 255 255 / 50%)));
+  --glass-inner: inset 1px 1.5px 2px light-dark(#fff, rgb(255 255 255 / 8%)), inset -2px -3px 6px -3px light-dark(rgb(28 18 48 / 12%), rgb(255 255 255 / 13%));
+  --glass-shadow: 0 .5px 1.5px light-dark(rgb(28 18 48 / 13%), rgb(0 0 0 / 40%)), 0 12px 32px -8px light-dark(rgb(28 18 48 / 14%), rgb(0 0 0 / 50%));
+  --thick-fill: light-dark(rgb(252 251 254 / 94%), rgb(31 30 38 / 93%));
+  --thick-shadow: inset 0 0 0 .5px light-dark(rgb(28 18 48 / 10%), rgb(255 255 255 / 12%)), inset .75px 1px .5px light-dark(#fff, rgb(255 255 255 / 22%)), 0 22px 54px -12px light-dark(rgb(28 18 48 / 24%), rgb(0 0 0 / 66%));
+
+  --spring: cubic-bezier(.22, 1.12, .36, 1); --ease: cubic-bezier(.22, .8, .3, 1);
+  --gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+@media (prefers-color-scheme: dark) { :root { --glow: .92; } }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, .009, .037 2.1%, .15 4.6%, .69 13.9%, .87 18.5%, .98 23.7%, 1.023 28.3%, 1.035 34%, 1.013 49.7%, 1.001 66%, 1); }
+}
+/* Browsers without light-dark() get the light colours. */
+@supports not (color: light-dark(#fff, #000)) {
+  :root {
+    color-scheme: light; --bg: #fff; --raised: #f6f5f9; --text: #17141e; --soft: #4a4656; --muted: #625e6f; --line: rgb(28 18 48 / 11%); --accent: #7a35c4;
+    --glass-fill: rgb(255 255 255 / 92%); --glass-sheen: none; --glass-edge: linear-gradient(rgb(28 18 48 / 12%), rgb(28 18 48 / 12%)); --glass-inner: none;
+    --glass-shadow: 0 12px 32px -8px rgb(28 18 48 / 16%); --thick-fill: #fcfbfe; --thick-shadow: 0 0 0 1px rgb(28 18 48 / 10%), 0 22px 54px -12px rgb(28 18 48 / 24%);
+  }
+}
+
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: .38s; animation-timing-function: var(--ease); }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+body {
+  margin: 0; color: var(--text);
+  font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  letter-spacing: -.012em; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4, p, dl, dd, ol, ul, figure, fieldset { margin: 0; padding: 0; }
+fieldset { border: 0; min-width: 0; }
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
+img, picture, svg { display: block; max-width: 100%; }
+img { height: auto; }
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::selection { background: color-mix(in srgb, var(--mark-to) 34%, transparent); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { width: 22px; height: 22px; flex: none; }
+.mark-from { stop-color: var(--mark-from); }
+.mark-to { stop-color: var(--mark-to); }
+
+.glass { position: relative; isolation: isolate; box-shadow: var(--glass-shadow); }
+.glass::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
+  background: var(--glass-sheen), var(--glass-fill); box-shadow: var(--glass-inner);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+.glass::after {
+  content: ''; position: absolute; z-index: -1; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: var(--glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.glass-thick { background: var(--thick-fill); box-shadow: var(--thick-shadow); -webkit-backdrop-filter: blur(30px) saturate(200%); backdrop-filter: blur(30px) saturate(200%); }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 28px; border: 0; border-radius: 26px;
+  background: linear-gradient(178deg, rgb(255 255 255 / 16%), transparent 46%), var(--accent-fill); color: #fff;
+  box-shadow: inset 0 1px .5px rgb(255 255 255 / 34%), inset 0 0 0 .5px rgb(255 255 255 / 16%), 0 10px 30px -8px color-mix(in srgb, var(--accent-fill) 60%, transparent);
+  font-size: 17px; font-weight: 580; letter-spacing: -.018em; line-height: 1.2; text-align: center; text-decoration: none; white-space: nowrap;
+  transition: scale .45s var(--spring), background-color .2s ease, box-shadow .3s ease;
+}
+.button-small { min-height: 40px; padding: 8px 18px; font-size: 15px; box-shadow: inset 0 1px .5px rgb(255 255 255 / 34%), inset 0 0 0 .5px rgb(255 255 255 / 16%); }
+.button-glass { position: relative; isolation: isolate; background: var(--glass-sheen), var(--glass-fill); color: var(--text); box-shadow: var(--glass-inner), var(--thick-shadow); }
+.button:active { scale: .955; transition-duration: .12s; }
+@media (hover: hover) {
+  .button:not(.button-glass, :disabled):hover { background-color: #8f45db; }
+  .button-glass:hover { background-color: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 9%)); }
+}
+.button:disabled { opacity: .55; cursor: default; }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-fill: light-dark(#f7f6fa, #211f27); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-filter: none; --glass-sheen: none; --glass-fill: light-dark(#f4f3f7, #26252c); --thick-fill: light-dark(#fbfafd, #232229); }
+}
+@media (prefers-contrast: more) {
+  :root { --soft: light-dark(#2b2735, #e2e0e9); --muted: light-dark(#2b2735, #e2e0e9); --line: light-dark(#5b5567, #b9b4c6); --glass-fill: light-dark(#fff, #1c1b21); --thick-fill: light-dark(#fff, #1c1b21); --glass-edge: linear-gradient(light-dark(#5b5567, #b9b4c6), light-dark(#5b5567, #b9b4c6)); --glow: .12; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
