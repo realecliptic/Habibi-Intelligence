@@ -188,6 +188,8 @@ export interface Preferences extends AppearancePreferences {
   responseMode: ResponseMode;
   provider: SaveProvider;
   customInstructions: string;
+  /** Missing means on. */
+  reduceSensitive: boolean;
 }
 
 export interface WorkspaceProviderState {
@@ -207,6 +209,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   folders?: ChatFolder[];
   conversationTools?: true;
   customInstructionsSupported?: true;
+  sensitiveContentSupported?: true;
   memorySupported?: true;
   summariesSupported?: true;
   sharingSupported?: true;

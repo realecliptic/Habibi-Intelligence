@@ -20,6 +20,33 @@ function hide(text, needsSignIn = false) {
   revision = undefined;
 }
 
+/** Marked passages stay closed until the reader opens them. */
+function covered(text) {
+  const details = document.createElement('details');
+  const name = document.createElement('summary');
+  name.textContent = 'Sensitive content: this content may contain disturbing material. Show content';
+  const body = document.createElement('p');
+  appendText(body, text.trim());
+  details.append(name, body);
+  return details;
+}
+
+function appendText(body, text) {
+  let offset = 0;
+  for (const match of text.matchAll(/\[Source ([1-4])\]\(<(https?:\/\/[^<>\s]+)>\)/gu)) {
+    const url = URL.canParse(match[2]) ? new URL(match[2]) : null;
+    if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || /[\\]/u.test(match[2])) continue;
+    const link = document.createElement('a');
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Source ' + match[1];
+    body.append(text.slice(offset, match.index), link);
+    offset = match.index + match[0].length;
+  }
+  body.append(text.slice(offset));
+}
+
 function render(chat, token) {
   if (chat.unchanged) return;
   revision = chat.revision;
@@ -42,23 +69,17 @@ function render(chat, token) {
       label.append(picture);
     }
     label.append(message.author ? message.author.name + ' · ' + message.author.role : 'Habibi Intelligence');
-    const body = document.createElement('p');
-    if (message.role === 'assistant') {
-      let offset = 0;
-      for (const match of message.text.matchAll(/\[Source ([1-4])\]\(<(https?:\/\/[^<>\s]+)>\)/gu)) {
-        const url = URL.canParse(match[2]) ? new URL(match[2]) : null;
-        if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || /[\\]/u.test(match[2])) continue;
-        const link = document.createElement('a');
-        link.href = url.href;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Source ' + match[1];
-        body.append(message.text.slice(offset, match.index), link);
-        offset = match.index + match[0].length;
-      }
-      body.append(message.text.slice(offset));
-    } else body.textContent = message.text;
-    entry.append(label, body);
+    entry.append(label);
+    // Every second part sat between the markers.
+    const parts = message.role === 'assistant' ? message.text.split(/<!--\/?sensitive-->/u) : [message.text];
+    for (const [index, text] of parts.entries()) {
+      if (index % 2) { entry.append(covered(text)); continue; }
+      if (parts.length > 1 && !text.trim()) continue;
+      const body = document.createElement('p');
+      if (message.role === 'assistant') appendText(body, parts.length > 1 ? text.trim() : text);
+      else body.textContent = text;
+      entry.append(body);
+    }
     if (message.generatedImage) entry.append(renderImage(message, token));
     for (const file of message.generatedFiles ?? []) entry.append(renderFile(message.id, file, token));
     for (const file of message.attachments ?? []) {

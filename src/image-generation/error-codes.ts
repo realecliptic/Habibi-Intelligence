@@ -13,6 +13,7 @@ export const IMAGE_ERRORS: Record<string, ReplyError> = {
   image_safety_blocked: { reference: 'IMG-103', final: true, message: 'The finished image didn’t pass our safety check, so it was discarded. Try describing it differently.' },
   image_model_refused: { reference: 'IMG-104', final: true, message: 'Cloudflare’s safety filter refused this image. Logos and brand names can cause this. Try describing it without them.' },
   image_edit_unsupported: { reference: 'IMG-105', final: true, message: 'Create image makes new images from text. Editing images is unavailable in this workspace.' },
+  image_sensitive: { reference: 'IMG-106', final: true, message: 'This image could be disturbing, so it wasn’t shown. “Reduce sensitive content” is on. Try a calmer version of your description.' },
   image_limit: { reference: 'IMG-201', final: true, message: 'The image limit has been reached. Daily limits reset at midnight UTC, monthly limits on the first of the month.' },
   workers_ai_allowance: { reference: 'IMG-202', final: true, message: 'Today’s free AI allowance, shared by everyone here, is used up. It resets at midnight UTC.' },
   image_provider_limit: { reference: 'IMG-203', message: 'Cloudflare is limiting image requests right now. Try again in a few minutes.' },

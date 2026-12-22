@@ -1,5 +1,5 @@
 import {
-  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, KeyRound, Languages, LayoutDashboard,
+  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, EyeOff, KeyRound, Languages, LayoutDashboard,
   ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
 } from '../icons';
 import { useRef, type ComponentType } from 'react';
@@ -19,6 +19,7 @@ import { useCopy } from '../workspace-language';
 import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } from './PersonalizationSettings';
 import { CustomInstructions } from './CustomInstructions';
 import { ProviderIntegrations } from './ProviderIntegrations';
+import { SensitiveContentSetting } from './SensitiveContent';
 import { MemorySettings } from './MemorySettings';
 import { DevicePermissions } from './DevicePermissions';
 import type { DeviceExperience } from '../device-experience';
@@ -30,6 +31,7 @@ export const settingsNavigation = [
   { id: 'memory', label: 'Memory', icon: Brain },
   { id: 'language', label: 'Language', icon: Languages },
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
+  { id: 'sensitive', label: 'Sensitive content', icon: EyeOff },
   { id: 'weather', label: 'Weather', icon: CloudSun },
   { id: 'account', label: 'Account', icon: UserRound },
   { id: 'security', label: 'Security', icon: ShieldCheck },
@@ -55,6 +57,7 @@ type SettingsViewProps = {
   onAppearanceChange: (value: Partial<AppearancePreferences>) => void;
   weatherPreferences: WeatherPreferences;
   onWeatherChange: (value: WeatherPreferences) => void;
+  onReduceSensitiveChange: (value: boolean) => void;
   device: DeviceExperience;
   mobileNavigation?: ComponentType<MobileSettingsNavigationProps>;
 };
@@ -66,7 +69,7 @@ export type MobileSettingsNavigationProps = {
   select: (section: string) => void;
 };
 
-export function SettingsView({ appearance, onAppearanceChange, workspaceMode, available, account, onImport, onProviderState,
+export function SettingsView({ appearance, onReduceSensitiveChange, onAppearanceChange, workspaceMode, available, account, onImport, onProviderState,
   activeSection, onSectionChange, weatherPreferences, onWeatherChange, device, mobileNavigation: MobileNavigation }: SettingsViewProps) {
   const t = useCopy();
   const scroll = useRef<HTMLElement>(null);
@@ -74,7 +77,8 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
     (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
-    (id !== 'integrations' || account?.personalIntegrations) && (id !== 'memory' || account?.memorySupported));
+    (id !== 'integrations' || account?.personalIntegrations) && (id !== 'memory' || account?.memorySupported) &&
+    (id !== 'sensitive' || workspaceMode === 'guest' || account?.sensitiveContentSupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
   const overview = Boolean(MobileNavigation && activeSection === 'overview');
   function selectSection(section: string) {
@@ -135,6 +139,11 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
             <div className="setting-title"><div><h2>{t('Accessibility')}</h2><p>{t('Adjust how the workspace displays text and motion.')}</p></div></div>
             <AccessibilityOptions value={appearance} onChange={onAppearanceChange} />
           </section>
+
+          {(workspaceMode === 'guest' || account?.sensitiveContentSupported) && <section className="settings-section" id="sensitive" hidden={selected !== 'sensitive'}>
+            <div className="setting-title"><div><h2>{t('Sensitive content')}</h2></div></div>
+            <SensitiveContentSetting guest={workspaceMode === 'guest'} onChange={onReduceSensitiveChange} />
+          </section>}
 
           <section className="settings-section" id="weather" hidden={selected !== 'weather'}>
             <div className="setting-title"><div><h2>{t('Weather')}</h2><p>{t('Choose the temperature unit and location for this device.')}</p></div></div>

@@ -4,13 +4,14 @@ import {
 } from '../src/flux-contract.ts';
 import { claim, commitReply, release, trackGeneration } from './generation.mjs';
 import { finalizeUsage, periods, reserveUsage } from './usage.mjs';
+import { reducesSensitive } from './sensitive-content.mjs';
 import { transaction, WorkspaceError } from './storage.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
 
 /** What the relay may answer with. The first code of each status is used when the answer names no other. */
 const relayFailures = {
-  422: ['image_prompt_blocked', 'image_safety_blocked', 'image_model_refused'],
+  422: ['image_prompt_blocked', 'image_safety_blocked', 'image_model_refused', 'image_sensitive'],
   429: ['image_provider_limit', 'workers_ai_allowance', 'image_busy'],
   502: ['image_invalid'],
   503: ['image_unavailable', 'image_safety_unavailable', 'image_model_unavailable'],
@@ -18,9 +19,9 @@ const relayFailures = {
 };
 
 export function fluxAdapter(key) {
-  return async (prompt, stopped) => {
+  return async (prompt, stopped, reduceSensitive) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const body = JSON.stringify({ prompt });
+    const body = JSON.stringify({ prompt, ...(reduceSensitive && { reduceSensitive }) });
     const response = await fetch('https://intelligence.habibiland.org' + FLUX_RELAY_PATH, {
       method: 'POST', body, signal: AbortSignal.any([AbortSignal.timeout(55_000), ...(stopped ? [stopped] : [])]), redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
@@ -118,7 +119,7 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
     if (job) checkStorage(db, owner, conversation, 1);
     reservation = reserveUsage(db, subject, FLUX_USAGE_PROVIDER, undefined, owner, collaboration, { id: attemptId, guest });
     verify();
-    const bytes = Buffer.from(await adapter(description, work?.signal));
+    const bytes = Buffer.from(await adapter(description, work?.signal, reducesSensitive(db, owner, conversation)));
     if (work?.signal.aborted) fail(409, 'generation_stopped');
     const size = fluxImageSize(bytes);
     if (!size) fail(502, 'image_invalid');

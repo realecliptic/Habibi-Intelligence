@@ -8,6 +8,8 @@ import type { Nodes, Root } from 'mdast';
 import { safeSourceUrl } from '../web-search-contract';
 import { Check, Copy } from '../icons';
 import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { replyParts } from '../sensitive-content';
+import { SensitiveContent } from './SensitiveContent';
 import { useCopy } from '../workspace-language';
 import 'katex/dist/katex.min.css';
 
@@ -78,7 +80,7 @@ const components: Components = {
   },
 };
 
-function ReplyMarkdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
   return (
     <div className="markdown-content">
       <ReactMarkdown
@@ -95,6 +97,12 @@ function ReplyMarkdown({ text, streaming = false }: { text: string; streaming?: 
       </ReactMarkdown>
     </div>
   );
+}
+
+function ReplyMarkdown({ text, streaming }: { text: string; streaming?: boolean }) {
+  return replyParts(text).map((part, index) => part.covered
+    ? <SensitiveContent key={index}>{part.text && <Markdown text={part.text} streaming={streaming} />}</SensitiveContent>
+    : <Markdown key={index} text={part.text} streaming={streaming} />);
 }
 
 export default memo(ReplyMarkdown);

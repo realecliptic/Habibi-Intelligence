@@ -4,6 +4,7 @@ import { ReplyIssue, type ReplyProblem } from './ReplyIssue';
 import type { ImageRun } from '../image-generation/progress';
 import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
+import { plainReply } from '../sensitive-content';
 import { useCopy } from '../workspace-language';
 import { ArrowDown, Check, Copy, GitBranch, Info, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from '../icons';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -200,7 +201,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     file={imageScope && message.id ? `/generated-image/${imageScope.owner}/${imageScope.id}/${message.id}` : undefined}
                     regenerate={onImageRegenerate && imagePrompt ? () => onImageRegenerate(imagePrompt) : undefined}
                     revise={onImageRevise && imagePrompt ? () => onImageRevise(imagePrompt) : undefined} /> : message.role === 'assistant' ? (
-                    <div className="reply-content"><Suspense fallback={<p>{message.text}</p>}>
+                    <div className="reply-content"><Suspense fallback={<p>{plainReply(message.text, true)}</p>}>
                       <ReplyMarkdown text={message.text} />
                     </Suspense></div>
                   ) : editor && editor.id === message.id && onEdit ? <form className="message-editor" onSubmit={async (event) => {
@@ -226,7 +227,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   </div>}
                   {message.role === 'assistant' && !message.generatedImage ? (
                     <div className="message-tools">
-                      <button onClick={() => { setCopiedIndex(index); copyMessage(message.text); }} title={t(copied ? 'Copied' : 'Copy')}>{mobile && copied && copiedIndex === index ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}<span className="tool-label">{t(copied ? 'Copied' : 'Copy')}</span></button>
+                      <button onClick={() => { setCopiedIndex(index); copyMessage(plainReply(message.text)); }} title={t(copied ? 'Copied' : 'Copy')}>{mobile && copied && copiedIndex === index ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}<span className="tool-label">{t(copied ? 'Copied' : 'Copy')}</span></button>
                       {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
                         title={t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}
                         onClick={(event) => {
@@ -267,7 +268,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 <div className={partialReply ? 'message-body is-streaming' : 'message-body'}>
                   <div className="message-label">Habibi Intelligence</div>
                   {imageRun ? <ImageReply key={imageRun.startedAt} run={imageRun} busy regenerate={onImageRegenerate && (() => undefined)} revise={onImageRevise && (() => undefined)} />
-                    : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
+                    : partialReply ? <Suspense fallback={<p>{plainReply(partialReply, true)}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
                     : !recovering && <PreparingResponse searching={searching} filePending={filePending} />}
                   {recovering && !imageRun && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
@@ -277,7 +278,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
               && <p className="conversation-note" role="note">{pendingNote}</p>}
             {problem ? <article className="message message-assistant">
               {!mobile && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
-              <div className="message-body"><ReplyIssue problem={problem} image={tail?.imagePrompt} onRetry={onRetry} onRevise={tail?.imagePrompt && onImageRevise ? () => onImageRevise(tail.text) : undefined} /></div>
+              <div className="message-body"><ReplyIssue problem={problem} image={tail?.imagePrompt} onRetry={onRetry} onRevise={tail?.imagePrompt && onImageRevise ? (change = '') => onImageRevise(tail.text + change) : undefined} /></div>
             </article>
               : onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
               {t(tail?.imagePrompt ? 'Retry image' : 'Try reply again')}

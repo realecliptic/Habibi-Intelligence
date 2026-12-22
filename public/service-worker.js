@@ -1,4 +1,4 @@
-const CACHE = 'hi-offline-v4';
+const CACHE = 'hi-offline-v5';
 const shell = ['/pwa/offline', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png',
   '/pwa/register.js', '/pwa/mobile-ui-v2.css'];
 const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';

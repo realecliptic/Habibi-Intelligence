@@ -58,6 +58,7 @@ export const DoorOpen = adapt('DoorOpen', Lucide.DoorOpen);
 export const Download = adapt('Download', Lucide.Download);
 export const Droplets = adapt('Droplets', Lucide.Droplets);
 export const Ellipsis = adapt('Ellipsis', Lucide.Ellipsis);
+export const EyeOff = adapt('EyeOff', Lucide.EyeOff);
 export const ExternalLink = adapt('ExternalLink', Lucide.ExternalLink);
 export const FilePlus = adapt('FilePlus', Lucide.FilePlus);
 export const FileText = adapt('FileText', Lucide.FileText);

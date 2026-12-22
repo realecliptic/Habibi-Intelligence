@@ -42,7 +42,7 @@ export function spokenText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
   if (!(node instanceof HTMLElement)) return '';
   if (node.classList.contains('katex')) return node.querySelector('annotation')?.textContent ?? '';
-  if (node.hidden || node.getAttribute('aria-hidden') === 'true') return '';
+  if (node.hidden || node.getAttribute('aria-hidden') === 'true' || 'speechSkip' in node.dataset) return '';
   const content = Array.from(node.childNodes, spokenText).join('');
   return node.matches(block) ? content + '\n' : content;
 }

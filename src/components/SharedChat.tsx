@@ -245,7 +245,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     filePending={tail?.role === 'user' && !tail.imagePrompt && Boolean(fileRequest(tail.text))}
     imageScope={target}
     onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}
-    onImageRevise={!readOnly && imageEnabled ? (prompt) => { setInput(prompt); setImageMode('image'); textarea.current?.focus(); } : undefined}
+    onImageRevise={!readOnly && imageEnabled ? (prompt) => { setInput(prompt.slice(0, FLUX_PROMPT_LIMIT)); setImageMode('image'); textarea.current?.focus(); } : undefined}
     copyMessage={(text) => void navigator.clipboard.writeText(text).catch(() => setError('Could not copy the message.'))}
     actions={<span className="shared-role"><Share2 size={13} />{t(chat.role === 'owner' ? 'Owner' : readOnly ? 'Viewer' : 'Editor')}</span>}
     workspaceStatus={<>{offline ? t('Connection interrupted. Retrying…')

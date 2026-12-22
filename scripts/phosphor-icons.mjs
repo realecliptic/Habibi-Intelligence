@@ -16,7 +16,7 @@ const icons = {
   CircleAlert: 'warning-circle r', CircleHelp: 'question r', Clock3: 'clock r', Cloud: 'cloud dl', CloudDrizzle: 'cloud-rain dl',
   CloudFog: 'cloud-fog dl', CloudLightning: 'cloud-lightning dl', CloudMoon: 'cloud-moon dl', CloudRain: 'cloud-rain dl',
   CloudSnow: 'cloud-snow dl', CloudSun: 'cloud-sun drl', Code: 'code r', Compass: 'compass r', Copy: 'copy r', DoorOpen: 'door-open r',
-  Download: 'download-simple r', Droplets: 'drop rf', Ellipsis: 'dots-three b', ExternalLink: 'arrow-square-out r', FilePlus: 'file-plus r',
+  Download: 'download-simple r', Droplets: 'drop rf', Ellipsis: 'dots-three b', ExternalLink: 'arrow-square-out r', EyeOff: 'eye-slash r', FilePlus: 'file-plus r',
   FileText: 'file-text r', Folder: 'folder r', GitBranch: 'git-branch r', Globe: 'globe r', GraduationCap: 'graduation-cap r',
   HardDrive: 'hard-drive r', Heart: 'heart r', ImagePlus: 'image r', Images: 'images r', Info: 'info r', KeyRound: 'key r',
   Languages: 'translate r', LayoutDashboard: 'squares-four r', Leaf: 'leaf r', Link2: 'link-simple r', ListChecks: 'list-checks r',

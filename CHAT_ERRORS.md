@@ -8,6 +8,7 @@ When a reply fails, the chat shows a card that explains what happened and what t
 | CHAT-102 | `invalid_attachment` | An attachment has an unsupported type or size |
 | CHAT-103 | `file_prompt_invalid` | A file was asked for without a description |
 | CHAT-104 | `provider_invalid_request` | The AI service rejected the request |
+| CHAT-105 | `provider_safety_blocked` | The AI service's own safety filter stopped the reply |
 | CHAT-201 | `provider_quota_reached` | The person's daily or monthly AI limit is used |
 | CHAT-202 | `provider_daily_allowance`, `workers_ai_allowance` | The free daily Workers AI allowance is used |
 | CHAT-203 | `provider_rate_limited` | The AI service is limiting requests, or the owner's key has a billing limit |

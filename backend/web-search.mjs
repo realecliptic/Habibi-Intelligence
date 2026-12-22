@@ -6,8 +6,8 @@ const MAX_COMPARE_PRODUCTS = 5;
 const marker = /\[\[S?(\d{1,3})\]\]|\[\[\d{1,3}\]\(<?(https?:\/\/[^<>()\s]+)>?\)\]/giu;
 
 export function createExaSearch(key) {
-  return async (query, signal, compare = false) => {
-    const body = JSON.stringify(compare ? { query, compare } : { query });
+  return async (query, signal, compare = false, reduceSensitive = false) => {
+    const body = JSON.stringify({ query, ...(compare && { compare }), ...(reduceSensitive && { moderation: true }) });
     const time = String(Math.floor(Date.now() / 1000));
     const response = await fetch('https://intelligence.habibiland.org' + EXA_RELAY_PATH, {
       method: 'POST', body, redirect: 'error',
@@ -78,7 +78,7 @@ function comparisonQueries(query) {
     query: `${product} official full technical specifications datasheet hardware features release date${market ? ` price availability ${market[1]}` : ''}`.slice(0, WEB_QUERY_LIMIT) }));
 }
 
-export function searchForReply(db, { text, subject, hasAttachments, search, signal, budget, compare = false }) {
+export function searchForReply(db, { text, subject, hasAttachments, search, signal, budget, compare = false, reduceSensitive = false }) {
   // Temporary attachment text is combined client-side. Keep it away from Exa
   // even for explicit requests in case a client supplied it as the prompt.
   const intent = webSearchIntent(text, hasAttachments, compare);
@@ -96,7 +96,7 @@ export function searchForReply(db, { text, subject, hasAttachments, search, sign
     const combined = reservation.reserved < planned.length;
     const queries = combined ? [{ query: intent.query }] : planned;
     try {
-      const results = await Promise.allSettled(queries.map(async ({ query }) => search(query, signal, compare)));
+      const results = await Promise.allSettled(queries.map(async ({ query }) => search(query, signal, compare, reduceSensitive)));
       signal.throwIfAborted();
       const limit = compare ? COMPARE_SOURCE_LIMIT : WEB_RESULT_LIMIT;
       const groups = results.map((result, index) => ({ product: queries[index].product, sources: result.status === 'fulfilled'

@@ -17,7 +17,16 @@ class ProviderHttpError extends Error {
   }
 }
 
+function refused() {
+  return Object.assign(new ProviderHttpError(400), { refused: true });
+}
+
+// Gemini leaves these filters off by default. The high threshold stops clear cases and leaves educational and medical answers alone.
+const geminiSafety = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT']
+  .map((category) => ({ category: 'HARM_CATEGORY_' + category, threshold: 'BLOCK_ONLY_HIGH' }));
+
 const classify = (error) => {
+  if (error?.refused) return 'safety_blocked';
   if (error?.status === 401 || error?.status === 403) return 'key_rejected';
   if (error?.status === 429 || error?.status === 402) return 'rate_limited';
   return error?.status === 400 ? 'invalid_request' : 'unavailable';
@@ -47,7 +56,7 @@ export async function validatePersonalKey(provider, key, signal) {
   }
 }
 
-function requestFor(provider, { model, messages, maxOutputTokens, image }) {
+function requestFor(provider, { model, messages, maxOutputTokens, image, reduceSensitive }) {
   const [system, ...conversation] = messages;
   const chat = conversation.map(({ role, text }) => ({ role, content: text }));
   const last = chat.at(-1);
@@ -61,6 +70,7 @@ function requestFor(provider, { model, messages, maxOutputTokens, image }) {
           ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : [])],
       })),
       generationConfig: { maxOutputTokens },
+      ...(reduceSensitive && { safetySettings: geminiSafety }),
     },
   };
   if (provider === 'ChatGPT') {
@@ -85,6 +95,7 @@ function requestFor(provider, { model, messages, maxOutputTokens, image }) {
 
 function geminiEvent(event, state) {
   if (event.error) throw new ProviderHttpError(event.error.code ?? 502);
+  if (event.promptFeedback?.blockReason) throw refused();
   const candidate = event.candidates?.[0];
   const metadata = event.usageMetadata;
   if (metadata) {
@@ -94,6 +105,7 @@ function geminiEvent(event, state) {
       ? metadata.candidatesTokenCount + (metadata.thoughtsTokenCount ?? 0) : undefined;
   }
   if (candidate?.finishReason && candidate.finishReason !== 'FINISH_REASON_UNSPECIFIED') {
+    if (['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST'].includes(candidate.finishReason)) throw refused();
     if (!['STOP', 'MAX_TOKENS'].includes(candidate.finishReason)) throw new ProviderHttpError(400);
     state.done = true;
     state.limited = candidate.finishReason === 'MAX_TOKENS';
@@ -102,13 +114,14 @@ function geminiEvent(event, state) {
 }
 
 function openAiEvent(event, state) {
-  if (event.type === 'response.output_text.delta') return event.delta;
+  if (['response.output_text.delta', 'response.refusal.delta'].includes(event.type)) return event.delta;
   if (event.type === 'response.failed' || event.type === 'error') {
     const code = event.response?.error?.code ?? event.code;
     throw new ProviderHttpError(['rate_limit_exceeded', 'insufficient_quota'].includes(code) ? 429 : 502);
   }
   if (event.type === 'response.completed' || event.type === 'response.incomplete') {
     state.limited = event.response?.incomplete_details?.reason === 'max_output_tokens';
+    if (event.response?.incomplete_details?.reason === 'content_filter') throw refused();
     if (event.type === 'response.incomplete' && !state.limited) throw new ProviderHttpError(400);
     state.done = true;
     state.input = event.response?.usage?.input_tokens;
@@ -122,6 +135,7 @@ function claudeEvent(event, state) {
   if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') return event.delta.text;
   if (event.type === 'message_delta') {
     state.output = event.usage?.output_tokens ?? state.output;
+    if (event.delta?.stop_reason === 'refusal') throw refused();
     state.limited ||= event.delta?.stop_reason === 'max_tokens';
   }
   if (event.type === 'message_stop') state.done = true;

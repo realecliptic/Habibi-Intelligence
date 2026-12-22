@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
+import { plainReply } from '../src/sensitive-content.ts';
+import { reducesSensitive } from './sensitive-content.mjs';
 
 export class WorkspaceError extends Error {
   constructor(status, code, retryAfter, reason) {
@@ -57,6 +59,8 @@ export function openWorkspace(filename) {
       db.exec('PRAGMA user_version = 20');
     });
     db.exec('PRAGMA foreign_keys = ON');
+    // Covered passages stay out of search results while the account reduces sensitive content.
+    db.function('reply_text', { deterministic: true }, (value, hide) => plainReply(value, hide === 1));
     db.function('search_fold', { deterministic: true }, (value) => value.toLowerCase());
     return db;
   } catch (error) {
@@ -99,23 +103,23 @@ export function searchConversations(db, owner, query) {
         CASE WHEN instr(search_fold(c.title), $query) > 0 THEN 1 ELSE 0 END AS titleMatch,
         CASE WHEN instr(search_fold(c.title), $query) = 0 THEN (
           SELECT sequence FROM messages
-          WHERE owner = c.owner AND conversation = c.id AND instr(search_fold(text), $query) > 0
+          WHERE owner = c.owner AND conversation = c.id AND instr(search_fold(reply_text(text, $hide)), $query) > 0
           ORDER BY sequence DESC LIMIT 1
         ) END AS sequence
       FROM conversations c WHERE c.owner = $owner
     )
     SELECT c.id, c.title, c.provider, c.updatedAt, c.archived, m.id AS messageId,
       CASE WHEN m.sequence IS NOT NULL THEN
-        CASE WHEN instr(search_fold(m.text), $query) > 33 THEN '…' ELSE '' END ||
-        substr(m.text, max(1, instr(search_fold(m.text), $query) - 32), max(112, length($query) + 48)) ||
-        CASE WHEN length(m.text) >= max(1, instr(search_fold(m.text), $query) - 32) + max(112, length($query) + 48)
+        CASE WHEN instr(search_fold(reply_text(m.text, $hide)), $query) > 33 THEN '…' ELSE '' END ||
+        substr(reply_text(m.text, $hide), max(1, instr(search_fold(reply_text(m.text, $hide)), $query) - 32), max(112, length($query) + 48)) ||
+        CASE WHEN length(reply_text(m.text, $hide)) >= max(1, instr(search_fold(reply_text(m.text, $hide)), $query) - 32) + max(112, length($query) + 48)
           THEN '…' ELSE '' END
       END AS excerpt
     FROM matches c LEFT JOIN messages m ON m.sequence = c.sequence AND m.owner = $owner
     WHERE c.titleMatch = 1 OR m.sequence IS NOT NULL
     ORDER BY c.titleMatch DESC, c.updatedAt DESC, c.id
     LIMIT $limit
-  `).all({ query: query.toLowerCase(), owner, limit: limit + 1 });
+  `).all({ query: query.toLowerCase(), owner, limit: limit + 1, hide: Number(reducesSensitive(db, owner)) });
   return { hits: hits.slice(0, limit), hasMore: hits.length > limit };
 }
 

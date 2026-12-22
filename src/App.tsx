@@ -30,6 +30,7 @@ import { getWeatherPreferences, saveWeatherPreferences } from './weather-prefere
 import { getDraft, setDraft, signInPath, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
 import { LANGUAGE_DETAILS, RTL_LANGUAGES, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
+import { ReduceSensitive } from './components/SensitiveContent';
 import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-language';
 import { useDeviceExperience } from './device-experience';
 import { NotificationOnboarding } from './components/DevicePermissions';
@@ -60,6 +61,7 @@ export default function App() {
   const [modelOpen, setModelOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('standard');
+  const [reduceSensitive, setReduceSensitive] = useState(true);
   const [now, setNow] = useState(() => new Date());
   const currentTime = formatTime(now);
   const [weatherPreferences, setWeatherPreferences] = useState(getWeatherPreferences);
@@ -195,6 +197,7 @@ export default function App() {
     setAppearance(resolveAppearance(preferences));
     setResponseMode(preferences.responseMode ?? 'standard');
     setSelectedModel(preferences.provider ?? 'Gemma');
+    setReduceSensitive(preferences.reduceSensitive !== false);
   }, [preferences]);
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -428,6 +431,12 @@ export default function App() {
     workspace.savePreference(changes);
   }
 
+  async function changeReduceSensitive(value: boolean) {
+    setReduceSensitive(value);
+    // The backend decides, so the switch must not claim something the account didn't save.
+    if (!await workspace.savePreference({ reduceSensitive: value })) setReduceSensitive(!value);
+  }
+
   function chooseModel(model: Model) {
     if (model === 'Claude' && !workspace.account?.personalIntegrations) return;
     if (workspace.busy) { setModelOpen(false); return; }
@@ -641,7 +650,7 @@ export default function App() {
         {!device.online && <div className="device-offline-banner" role="status">You’re offline. AI tools need a connection. <a href="/pwa/offline">Open offline copies</a></div>}
 
         {view === 'settings' ? (
-          <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
+          <SettingsView onReduceSensitiveChange={(value) => void changeReduceSensitive(value)} appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device}
             mobileNavigation={mobile?.SettingsNavigation} />
@@ -687,7 +696,7 @@ export default function App() {
             pendingNote={workspace.mode === 'guest' ? <>{t('Guests don’t get AI replies.')} <a href="/login">{t('Sign in with Google')}</a> {t('to chat with Gemma 4.')}</> : undefined}
             imageScope={owner && active && !temporary ? { owner, id: active.id } : undefined}
             onImageRegenerate={imageEnabled ? (prompt) => { void sendImage(prompt, false); } : undefined}
-            onImageRevise={imageEnabled ? (prompt) => { updateDraft(prompt); setImageMode('image'); inputRef.current?.focus(); } : undefined}
+            onImageRevise={imageEnabled ? (prompt) => { updateDraft(prompt.slice(0, FLUX_PROMPT_LIMIT)); setImageMode('image'); inputRef.current?.focus(); } : undefined}
             onRegenerate={workspace.account?.regenerateReply && canGenerate && !workspace.busy &&
               active?.messages.at(-1)?.role === 'assistant' && !active.messages.at(-1)?.generatedImage && active.messages.at(-2)?.role === 'user'
               ? () => workspace.regenerateReply(responseMode) : undefined}
@@ -754,5 +763,5 @@ export default function App() {
   );
   // Hold a blank screen in the theme colour while the installed app's own layout loads, so the browser layout never flashes first.
   if (mobilePending) return null;
-  return <WorkspaceLanguage value={language}><MobileUI value={Boolean(mobile)}><IconSet value={mobile?.Glyph ?? null}>{workspaceView}</IconSet></MobileUI></WorkspaceLanguage>;
+  return <WorkspaceLanguage value={language}><MobileUI value={Boolean(mobile)}><IconSet value={mobile?.Glyph ?? null}><ReduceSensitive value={guest || reduceSensitive}>{workspaceView}</ReduceSensitive></IconSet></MobileUI></WorkspaceLanguage>;
 }
