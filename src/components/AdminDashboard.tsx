@@ -8,6 +8,7 @@ import { ProviderAvailability, ProviderMark } from './ModelPicker';
 import { ImageAdmin } from './ImageAdmin';
 import { AdminAnalytics } from './AdminAnalytics';
 import { WebSearchAdmin } from './WebSearchAdmin';
+import { ProtectionAdmin } from './ProtectionAdmin';
 import { ServiceAnnouncements } from './ServiceAnnouncements';
 
 const formatCount = new Intl.NumberFormat();
@@ -124,6 +125,7 @@ export function AdminDashboard({ onProviderState, onSectionChange, canCheckProvi
         reload();
       }} />}
       {data.webSearch && <WebSearchAdmin key={data.checkedAt} analytics={data.webSearch} />}
+      {data.protection && <ProtectionAdmin overview={data.protection} />}
       <ServiceAnnouncements admin />
       {data.activity && <AdminAnalytics rows={data.activity} checkedAt={data.checkedAt} providers={data.providers} />}
       <div className="admin-dashboard-toolbar admin-provider-heading">

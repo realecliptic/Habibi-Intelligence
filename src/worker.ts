@@ -4,7 +4,7 @@ import { relayGemma, type GemmaBinding } from '../functions/_gemma';
 import { guestAction, guestEnabled, validGuest, type GuestEnvironment } from '../functions/_guest';
 import { googlePage, twoFactorPage } from '../functions/_google-pages';
 import { renderHelpPage, renderLegalPage } from '../functions/_legal';
-import { workspaceError, workspaceProxy, type WorkspaceEnvironment } from '../functions/_workspace';
+import { workspaceError, workspaceProxy } from '../functions/_workspace';
 import { GEMMA_RELAY_PATH } from './gemma-relay-contract';
 import { GOOGLE_CHALLENGE, GOOGLE_CLIENT_ID, GOOGLE_PENDING, GOOGLE_SESSION, SESSION_TOKEN, TWO_FACTOR_PAGE, TWO_FACTOR_VERIFY } from './google-contract';
 import { LEGAL_LINKS } from './legal-links';
@@ -13,10 +13,12 @@ import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
 import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
 import { sharedLinkPage } from '../functions/_sharing-page';
 import { relayExa } from '../functions/_exa';
+import { receiveSecurityEvent, type RiscEnvironment } from '../functions/_risc';
+import { GOOGLE_SECURITY_REASON, RISC_PATH } from './risc-contract';
 import { EXA_RELAY_PATH } from './web-search-contract';
 import { notificationTarget } from './notification-contract';
 
-interface WorkerEnvironment extends WorkspaceEnvironment, GuestEnvironment {
+interface WorkerEnvironment extends RiscEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
   HI_LOCAL_DEVELOPMENT?: string;
   AI?: GemmaBinding & FluxBinding;
@@ -75,6 +77,8 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   }
   if (path === GEMMA_RELAY_PATH) return relayGemma(request, env.HI_BACKEND_KEY, env.AI);
   if (path === EXA_RELAY_PATH) return relayExa(request, env.HI_BACKEND_KEY, env.EXA_API_KEY);
+
+  if (path === RISC_PATH) return receiveSecurityEvent(request, env, local);
 
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
@@ -150,7 +154,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   if (path === '/') return html(googlePage(undefined, 'home', Boolean(token)), 200, false, head);
   if (path === '/login') return html(googlePage(env.GOOGLE_CLIENT_ID, 'login', false, {
     enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),
-  }), 200, true, head, local && url.protocol === 'http:');
+  }, url.searchParams.get('notice') === GOOGLE_SECURITY_REASON), 200, true, head, local && url.protocol === 'http:');
   if (path === '/access-denied') return html(googlePage(undefined, 'denied'), 403, false, head);
   if (path === '/pwa/offline.html') return redirect('/pwa/offline');
   if (publicAssets.has(path)) {
@@ -184,7 +188,10 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   // static files with no user data. Account data comes only from the protected API.
   if (workspace) {
     const check = await workspaceProxy(new Request(url), env, { path: '/auth/session', token, local });
-    if (check.status === 401) return signIn();
+    if (check.status === 401) {
+      const { reason } = await check.json() as { reason?: string };
+      return reason === GOOGLE_SECURITY_REASON ? redirect('/login?notice=' + reason + nextQuery.replace('?', '&')) : signIn();
+    }
     if (!check.ok) return html(googlePage(undefined, 'unavailable'), 503, false, head);
   }
   const asset = await env.ASSETS.fetch(guestPage ? new Request(new URL('/workspace', url), request) : request);

@@ -4,7 +4,7 @@ type LegalLink = (typeof LEGAL_LINKS)[number];
 
 const contactEmail = 'privacy@habibiland.org';
 const contact = `<a href="mailto:${contactEmail}">${contactEmail}</a>`;
-const updated = '<time datetime="2026-12-05">5 December 2026</time>';
+const updated = '<time datetime="2026-12-22">22 December 2026</time>';
 
 const policies: Record<LegalLink['id'], string> = {
   privacy: `
@@ -33,6 +33,7 @@ const policies: Record<LegalLink['id'], string> = {
       <li><strong>Public web search.</strong> When the feature is enabled, we send the text of the current search query to Exa to retrieve relevant web pages. This can happen automatically for questions that need up-to-date sources, including in temporary chats. We send the query without your workspace profile, chat history, attachments, saved memory, or Google Drive content. Your selected AI provider can receive excerpts from the results, and links to cited pages stay with saved replies. We store search counts to enforce limits.</li>
       <li><strong>Personal API keys.</strong> If you connect a provider in Settings, your key is stored encrypted on the backend and used to authenticate requests to that provider. Account exports and database backups exclude API keys. Removing a key here disconnects it from the workspace. You can revoke it with the provider.</li>
       <li><strong>Security and usage.</strong> We store session activity and pseudonymous request counters. When Google provides the last authentication time or the method used, we record the time or a method summary with your session to protect authenticator setup. Where the AI provider supplies token counts, we store them to report usage. Administrators can see account access information and usage totals through the app. Access to the database and backups is restricted to authorised infrastructure operators.</li>
+      <li><strong>Google security alerts.</strong> Habibi Intelligence can receive alerts from Google’s Cross-Account Protection service about Google Accounts linked to this workspace. An alert can say that Google ended your sessions, that you removed this app’s access, that your Google Account was disabled or enabled again, or that Google advises changing your password. It identifies you by your Google account identifier and doesn’t include your password, messages or files. We use alerts only for security, preventing abuse and managing sessions. They can sign you out on every device and pause Google sign-in, and they never delete your chats, files or settings. We record the type of alert, when it was sent and received, and what we did. We don’t share alerts with other members or companies. An administrator can see totals, and whether an account’s Google sign-in is paused or needs a check. Google doesn’t send these alerts for Google Workspace accounts. See <a href="https://support.google.com/accounts/answer/112802">Google’s explanation of Cross-Account Protection</a>.</li>
       <li><strong>Optional two-factor authentication.</strong> If you enable Advanced Account Security, we store your authenticator setup key encrypted and save hashes of your recovery codes. We record verification attempts to limit guessing. Turning off the feature or deleting your account removes your live two-factor settings.</li>
       <li><strong>Support.</strong> If you email us, we use your email address and the information you provide to respond to your request.</li>
       <li><strong>Weather.</strong> When you search for a place, the workspace sends the search term to Open-Meteo. It sends the selected place’s coordinates to retrieve weather and air quality. The location and temperature unit preferences are stored in your browser.</li>
@@ -43,7 +44,7 @@ const policies: Record<LegalLink['id'], string> = {
     <p>When you select a provider connected with your own key, that provider processes your prompt, recent conversation context, and any saved custom instructions. This also applies to temporary chats. Usage is governed by your provider account, including its billing and data handling terms. The providers are Google for Gemini, OpenAI for ChatGPT, and Anthropic for Claude.</p>
 
     <h2>Retention and deletion</h2>
-    <p>We keep linked account profiles, preferences and saved conversations while your account is active or suspended. You can delete individual conversations, export your data, or delete your account through Settings. Account deletion removes your profile, invitation, preferences, live conversations and sessions. Request counts without the deleted account link remain for shared quota enforcement. Pending invitations stay on the allowlist until they are removed or used to link an account. Usage records cover the current and previous calendar months. Sign-in sessions expire after seven days.</p>
+    <p>We keep linked account profiles, preferences and saved conversations while your account is active or suspended. You can delete individual conversations, export your data, or delete your account through Settings. Account deletion removes your profile, invitation, preferences, live conversations and sessions. Request counts without the deleted account link remain for shared quota enforcement. Pending invitations stay on the allowlist until they are removed or used to link an account. Usage records cover the current and previous calendar months. Sign-in sessions expire after seven days. Records of Google security alerts are deleted after 90 days. If you delete your account, any that remain are no longer linked to you.</p>
     <p>Routine database backups follow a 14-day rotation. We retain support emails and related records for two years after the request is closed.</p>
     <p>If you used the earlier Discord workspace, its existing saved conversations remain in restricted legacy storage. Contact us to request a copy or deletion of your old history. Before providing an export, we verify that you controlled the original account.</p>
 
@@ -159,6 +160,11 @@ export function renderHelpPage() {
       <h2>Account security</h2>
       <p>In <strong>Settings → Security</strong>, choose <strong>Set up authenticator</strong>. Scan the QR code with your authenticator app, save the recovery codes somewhere private, and enter the six-digit code to finish. If setup asks for a more recent Google sign-in, start again in a fresh private browser window.</p>
       <p>If you lose access to your authenticator, use a recovery code from the verification screen. In <strong>Settings → Account</strong>, review your active sessions and revoke any you no longer use. Sign out from the account menu on shared devices.</p>
+    </section>
+    <section id="cross-account-protection" class="help-section">
+      <h2>Cross-Account Protection</h2>
+      <p>When this is on, Google can tell Habibi Intelligence about a serious security problem with your Google Account. You may be signed out on every device and asked to sign in with Google again. If Google has disabled your account, sign-in here is paused until Google enables it. Your chats, files and settings stay as they are.</p>
+      <p>Check whether it’s active for your account in <strong>Settings → Security</strong>. Google doesn’t offer it for Google Workspace accounts. If you’ve recovered your Google Account and still can’t sign in, contact your workspace administrator.</p>
     </section>
     <section id="data" class="help-section">
       <h2>Privacy and your data</h2>

@@ -1,3 +1,4 @@
+import { GOOGLE_SECURITY_REASON } from './risc-contract';
 import { messageWithAttachments, type ChatAttachment } from './attachment-contract';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -93,6 +94,10 @@ export class WorkspaceRequestError extends Error {
   }
 }
 
+let endedByGoogle = false;
+/** Where to sign in again. After a Google security event, the sign-in page explains what happened. */
+export const signInPath = () => endedByGoogle ? '/login?notice=' + GOOGLE_SECURITY_REASON : '/login';
+
 export async function workspaceRequest<T>(path = '', method = 'GET', data?: object, signal?: AbortSignal, headers?: Record<string, string>): Promise<T> {
   try {
     const response = await fetch(API_PATH + path, {
@@ -101,7 +106,10 @@ export async function workspaceRequest<T>(path = '', method = 'GET', data?: obje
       body: data ? JSON.stringify(data) : undefined,
     });
     const result = await response.json();
-    if (!response.ok) throw new WorkspaceRequestError(result.error);
+    if (!response.ok) {
+      if (result.reason === GOOGLE_SECURITY_REASON) endedByGoogle = true;
+      throw new WorkspaceRequestError(result.error);
+    }
     return result as T;
   } catch (error) {
     if (error instanceof WorkspaceRequestError || signal?.aborted) throw error;
@@ -291,7 +299,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
 
   useEffect(() => {
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('habibi-account-session') : null;
-    const leave = () => { if (!endingSessionHere) { setOfflineAccount(); window.location.replace('/login'); } };
+    const leave = () => { if (!endingSessionHere) { setOfflineAccount(); window.location.replace(signInPath()); } };
     const recheck = () => {
       if (document.visibilityState !== 'visible') return;
       if (guest) {

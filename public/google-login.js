@@ -33,6 +33,8 @@ function loadGoogle() {
 const errors = {
   challenge_expired: 'This sign-in attempt expired. Restart sign-in and try again.',
   invalid_google_credential: 'Google sign-in could not be verified. Restart sign-in and try again.',
+  google_account_restricted: 'Google has reported that this Google Account is disabled, so sign-in is paused to protect it. Recover the account with Google first. If you still can’t sign in, contact the workspace administrator.',
+  google_sign_in_outdated: 'This sign-in was started before a security change to your Google Account. Restart sign-in and try again.',
   rate_limited: 'Too many attempts. Wait a minute before trying again.',
 };
 

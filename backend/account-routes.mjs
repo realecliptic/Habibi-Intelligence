@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises';
 import { SAVE_PROVIDERS } from '../src/workspace-contract.ts';
 import { approveAccount, deleteGoogleAccount, manageMember, normalizeEmail, readSession, revokeToken } from './google-auth.mjs';
 import { stopAccountGenerations } from './generation.mjs';
+import { accountSecurityEvents, clearGoogleAlert } from './risc.mjs';
 import { importConversation } from './chat-import.mjs';
 import { listFolders } from './conversation-tools.mjs';
 import { getConversation, listConversations, transaction, WorkspaceError } from './storage.mjs';
@@ -65,8 +66,10 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
 
   if (path === '/admin/accounts' && method === 'GET') {
     const accounts = db.prepare(`
-      SELECT l.email, l.role, l.status, a.owner, a.display_name AS displayName, a.last_sign_in AS lastSignIn
-      FROM google_allowlist l LEFT JOIN google_accounts a ON a.email = l.email ORDER BY l.role, l.email
+      SELECT l.email, l.role, l.status, a.owner, a.display_name AS displayName, a.last_sign_in AS lastSignIn,
+        CASE WHEN p.restriction IS NOT NULL THEN 'restricted' WHEN p.review_at IS NOT NULL THEN 'review' END AS googleAlert
+      FROM google_allowlist l LEFT JOIN google_accounts a ON a.email = l.email
+      LEFT JOIN google_protection p ON p.owner = a.owner ORDER BY l.role, l.email
     `).all();
     const limitsFor = db.prepare('SELECT provider, daily, monthly FROM account_provider_limits WHERE owner = ? ORDER BY provider');
     return {
@@ -80,6 +83,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
   }
   if (path === '/admin/accounts' && method === 'POST') {
     if (body.action === 'approve') return approveAccount(db, body.email);
+    if (body.action === 'clear-google-alert') return clearGoogleAlert(db, normalizeEmail(body.email));
     const target = manageMember(db, body.email, body.action,
       (owner) => { if (body.action === 'remove') detachUsage(db, subjectFor(owner)); });
     if (target) stopAccountGenerations(target);
@@ -123,6 +127,7 @@ export async function exportAccount(db, response, { identity, subject, token }) 
     usage: getUsage(db, subject, owner),
     models: modelUsage(db, subject),
     sessions: activeSessions(db, identity),
+    googleSecurityEvents: accountSecurityEvents(db, owner),
     usageLog: db.prepare(`
       SELECT provider, model, timestamp, status, CASE WHEN tokens_known = 1 THEN tokens END AS tokens
       FROM usage WHERE subject = ? ORDER BY timestamp

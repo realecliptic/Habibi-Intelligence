@@ -42,7 +42,7 @@ test('schema 18 keeps legacy FLUX images and their usage when model attribution 
     .run(owner, id, message, 24, 16, original);
   old.prepare('INSERT INTO usage (id, subject, provider, timestamp, status, model, estimatedNeurons) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(randomUUID(), 'test-subject', FLUX_USAGE_PROVIDER, timestamp, 'success', LEGACY_FLUX_MODEL, 83);
-  old.exec('ALTER TABLE generated_images DROP COLUMN model; PRAGMA user_version = 18');
+  old.exec('DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; PRAGMA user_version = 18');
   old.close();
   const updated = openWorkspace(filename);
   try {
@@ -1259,7 +1259,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     let now = realTime;
     t.mock.method(Date, 'now', () => now);
     const stale = await login('member@gmail.com');
-    assert.deepEqual(await expect(api('/account/security', { session: stale }), 200), { enabled: false, recoveryCodesRemaining: 0 });
+    assert.deepEqual(await expect(api('/account/security', { session: stale }), 200), { enabled: false, recoveryCodesRemaining: 0,
+      crossAccountProtection: { health: 'not_connected', account: 'eligible' } });
     db.prepare('UPDATE google_sessions SET created_at = ? WHERE token_hash = ?')
       .run(Math.floor(now / 1000) - 660, digest(stale.cookie.split('=')[1]));
     await expect(post('/account/security/setup', {}, { session: stale }), 409, 'recent_google_sign_in_required');
@@ -1280,7 +1281,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     const code = () => totpAtStep(decoded, Math.floor(now / 30_000));
     await expect(post('/account/security/enable', { code: code() }, { session: stale }), 409, 'two_factor_setup_expired');
     assert.deepEqual(await expect(post('/account/security/enable', { code: code() }, { session: current }), 200),
-      { enabled: true, recoveryCodesRemaining: 8 });
+      { enabled: true, recoveryCodesRemaining: 8,
+      crossAccountProtection: { health: 'not_connected', account: 'eligible' } });
     await expect(api('', { session: stale }), 401);
     await expect(api('', { session: current }), 200);
 
@@ -1321,7 +1323,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     await expect(post('/auth/two-factor', { code: code() }, { headers: nextHeaders }), 400, 'invalid_authenticator_code');
     await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: nextHeaders }), 200);
     assert.deepEqual(await expect(api('/account/security', { session: verifiedSession }), 200),
-      { enabled: true, recoveryCodesRemaining: 7, googleAuthentication });
+      { enabled: true, recoveryCodesRemaining: 7, googleAuthentication,
+        crossAccountProtection: { health: 'not_connected', account: 'eligible' } });
     const throttled = { Cookie: await pendingSignIn() };
     await expect(post('/auth/two-factor', { code: setup.recoveryCodes[0] }, { headers: throttled }), 400, 'invalid_authenticator_code');
     await expect(post('/auth/two-factor', { code: 'invalid' }, { headers: throttled }), 400, 'invalid_authenticator_code');
@@ -1339,7 +1342,8 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     now += 301_000;
     await expect(post('/auth/two-factor', { code: code() }, { headers: throttled }), 401, 'sign_in_required');
     assert.deepEqual(await expect(post('/account/security/disable', { code: code() }, { session: verifiedSession }), 200),
-      { enabled: false, recoveryCodesRemaining: 0, googleAuthentication });
+      { enabled: false, recoveryCodesRemaining: 0, googleAuthentication,
+        crossAccountProtection: { health: 'not_connected', account: 'eligible' } });
     assert.equal(db.prepare('SELECT 1 FROM account_two_factor WHERE owner = ?').get(current.account), undefined);
     now = realTime;
     await login('member@gmail.com');

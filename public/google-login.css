@@ -138,6 +138,7 @@ h1 {
   font-size: 15px;
   line-height: 1.55;
 }
+.security-notice { margin: -8px 0 24px; padding: 12px 14px; border: 1px solid #a87be862; border-radius: 12px; color: #eadcf6; font-size: 14px; line-height: 1.5; }
 .google-button-frame {
   display: flex;
   width: fit-content;
