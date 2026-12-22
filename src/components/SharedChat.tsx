@@ -1,7 +1,7 @@
 import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
 import { fileInstruction, fileRequest } from '../generated-file-contract';
 import { Share2 } from '../icons';
-import type { ImageProblem } from '../image-generation/ImageIssue';
+import type { ReplyProblem } from './ReplyIssue';
 import { endImageRun, findImageRun, startImageRun, type ImageRun } from '../image-generation/progress';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceImageRequest, workspaceRequest } from '../useWorkspace';
@@ -13,12 +13,16 @@ import { useAttachmentDraft } from './Attachments';
 import { Composer } from './Composer';
 import { useCopy } from '../workspace-language';
 
+/** These change what the person may do in the chat, so they are handled for the whole page. */
+const ACCESS_ERRORS = ['conversation_not_found', 'sign_in_required', 'share_view_only'];
+
 export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave: () => void }) {
   const t = useCopy();
   const path = `/sharing/${target.owner}/${target.id}`;
   const [chat, setChat] = useState<SharedConversationState>();
   const [denied, setDenied] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState<{ text: string; reference?: string }>();
+  const setError = (text: string, reference?: string) => setErrorText(text ? { text, reference } : undefined);
   const [offline, setOffline] = useState(false);
   const [input, setInput] = useState('');
   const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
@@ -26,7 +30,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
   const requestedFile = fileRequest(input);
   const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && !requestedFile && imageIntent(input) === 'generate'));
   const [imageRun, setImageRun] = useState<ImageRun>();
-  const [imageProblem, setImageProblem] = useState<ImageProblem>();
+  const [replyProblem, setReplyProblem] = useState<ReplyProblem>();
   const draftFiles = useAttachmentDraft(input, chat?.role === 'viewer' || denied ? 'locked' : path);
   const { files, remaining, clear } = draftFiles;
   const [working, setWorking] = useState(false);
@@ -48,7 +52,8 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
       setPartial(null);
       setChat((current) => current && { ...current, role: 'viewer' });
     }
-    setError(code ? new WorkspaceRequestError(code).message : 'The shared conversation could not be updated.');
+    const known = code ? new WorkspaceRequestError(code) : undefined;
+    setError(known?.message ?? 'The shared conversation could not be updated.', known?.reference);
   }
 
   async function load(signal: AbortSignal) {
@@ -110,14 +115,14 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
       attempt.current = request;
       let arrived = false;
       setImageRun(started);
-      setImageProblem(undefined);
+      setReplyProblem(undefined);
       try {
         await workspaceImageRequest(path + '/generate-image', request, controller.signal);
         arrived = true;
       } catch (failure) {
         const code = failure instanceof WorkspaceRequestError ? failure.code : '';
-        if (controller.signal.aborted || !code || ['conversation_not_found', 'sign_in_required', 'share_view_only'].includes(code)) throw failure;
-        setImageProblem({ promptId, code, message: (failure as WorkspaceRequestError).message });
+        if (controller.signal.aborted || !code || ACCESS_ERRORS.includes(code)) throw failure;
+        setReplyProblem({ promptId, code, message: (failure as WorkspaceRequestError).message });
       } finally {
         end(arrived);
         attempt.current = null;
@@ -127,10 +132,15 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     setPartial('');
     const request = { promptId, attemptId: crypto.randomUUID() };
     attempt.current = request;
+    setReplyProblem(undefined);
     try {
       await streamGeneration(path + '/generate', request, controller.signal, accountHeaders(), (delta) => {
         if (!controller.signal.aborted) setPartial((current) => (current ?? '') + delta);
       });
+    } catch (failure) {
+      const code = failure instanceof GenerationError ? failure.code : '';
+      if (controller.signal.aborted || !code || ACCESS_ERRORS.includes(code)) throw failure;
+      setReplyProblem({ promptId, code, message: '' });
     } finally {
       attempt.current = null;
       setPartial(null);
@@ -143,7 +153,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     if (!controller || !request) return;
     try {
       await workspaceRequest(path + '/stop', 'POST', request, AbortSignal.timeout(5000));
-      if (imageRun) setImageProblem({ promptId: request.promptId, code: 'stopped', message: 'Image creation stopped.' });
+      if (imageRun) setReplyProblem({ promptId: request.promptId, code: 'stopped', message: 'Image creation stopped.' });
       controller.abort();
     } catch (failure) { report(failure); }
   }
@@ -231,7 +241,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     ...message, timestamp: new Date(message.timestamp).toLocaleString(),
   }))} busy={locked} composer={composer}
     partialReply={partial ?? (chat.generating ? '' : null)} copied={false}
-    imageRun={waitingRun} imageProblem={imageProblem}
+    imageRun={waitingRun} replyProblem={replyProblem}
     filePending={tail?.role === 'user' && !tail.imagePrompt && Boolean(fileRequest(tail.text))}
     imageScope={target}
     onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}
@@ -241,7 +251,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     workspaceStatus={<>{offline ? t('Connection interrupted. Retrying…')
       : readOnly ? t('Viewer access') : !chat.keyAllowed ? t('The owner has not enabled use of their personal API key for editors.')
       : t('AI requests use the conversation owner’s allowance.')}
-      {error && <p role="alert">{t(error)}</p>}</>}
+      {error && <p role="alert">{t(error.text)}{error.reference && <> {t('Error code')} <bdi>{error.reference}</bdi></>}</p>}</>}
     canEditMessage={(message) => !readOnly && Boolean(message.mine || chat.role === 'owner')}
     preserveFollowingMessages
     onEdit={readOnly ? undefined : async (id, text) => {

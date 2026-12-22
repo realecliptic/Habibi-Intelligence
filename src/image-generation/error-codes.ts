@@ -1,5 +1,5 @@
-interface ImageError {
-  /** Shown on the card and listed in FLUX_SETUP.md, so a number must never be reused. */
+export interface ReplyError {
+  /** Shown on the card and listed in the docs, so a number must never be reused. */
   reference: string;
   /** What happened and what to do about it. Translated in every language pack. */
   message: string;
@@ -7,7 +7,7 @@ interface ImageError {
   final?: true;
 }
 
-export const IMAGE_ERRORS: Record<string, ImageError> = {
+export const IMAGE_ERRORS: Record<string, ReplyError> = {
   image_prompt_invalid: { reference: 'IMG-101', final: true, message: 'The description is empty or too long. Use up to 2,048 characters.' },
   image_prompt_blocked: { reference: 'IMG-102', final: true, message: 'Our safety check refused this description because it could lead to an inappropriate image. Try a different subject.' },
   image_safety_blocked: { reference: 'IMG-103', final: true, message: 'The finished image didn’t pass our safety check, so it was discarded. Try describing it differently.' },
@@ -48,5 +48,5 @@ const SAME_AS: Record<string, string> = {
   sign_in_required: 'image_signed_out',
 };
 
-export const imageError = (code: string): ImageError =>
+export const imageError = (code: string): ReplyError =>
   IMAGE_ERRORS[SAME_AS[code] ?? code] ?? { reference: 'IMG-300', message: IMAGE_ERRORS.image_unavailable.message };

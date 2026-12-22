@@ -1,6 +1,6 @@
 import { attachmentTextCost } from '../attachment-contract';
 import { ImageReply } from './ImageReply';
-import { ImageIssue, type ImageProblem } from '../image-generation/ImageIssue';
+import { ReplyIssue, type ReplyProblem } from './ReplyIssue';
 import type { ImageRun } from '../image-generation/progress';
 import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
@@ -29,7 +29,7 @@ type ConversationViewProps = {
   workspaceStatus: ReactNode;
   partialReply: string | null;
   imageRun?: ImageRun;
-  imageProblem?: ImageProblem;
+  replyProblem?: ReplyProblem;
   recovering?: boolean;
   filePending?: boolean;
   searching?: boolean;
@@ -55,7 +55,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imageRun, imageProblem, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imageRun, replyProblem, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -76,7 +76,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   const [lastRun, setLastRun] = useState<{ run: ImageRun; promptId?: string }>();
   if (imageRun && lastRun?.run !== imageRun) setLastRun({ run: imageRun, promptId: tail?.id });
   const revealRun = lastRun && !imageRun && tail?.generatedImage && messages.at(-2)?.id === lastRun.promptId ? lastRun.run : undefined;
-  const problem = !imageRun && tail?.role === 'user' && tail.imagePrompt && imageProblem?.promptId === tail.id ? imageProblem : undefined;
+  const problem = !imageRun && tail?.role === 'user' && partialReply === null && replyProblem?.promptId === tail.id ? replyProblem : undefined;
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -277,7 +277,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
               && <p className="conversation-note" role="note">{pendingNote}</p>}
             {problem ? <article className="message message-assistant">
               {!mobile && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
-              <div className="message-body"><ImageIssue problem={problem} onRetry={onRetry} onRevise={onImageRevise && (() => onImageRevise(tail!.text))} /></div>
+              <div className="message-body"><ReplyIssue problem={problem} image={tail?.imagePrompt} onRetry={onRetry} onRevise={tail?.imagePrompt && onImageRevise ? () => onImageRevise(tail.text) : undefined} /></div>
             </article>
               : onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
               {t(tail?.imagePrompt ? 'Retry image' : 'Try reply again')}

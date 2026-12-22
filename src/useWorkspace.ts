@@ -9,8 +9,9 @@ import {
 import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply } from './generation-stream';
 import { fileRequest } from './generated-file-contract';
 import { endImageRun, findImageRun, startImageRun, type ImageRun } from './image-generation/progress';
+import { chatError, knownChatError } from './chat-errors';
 import { IMAGE_ERRORS } from './image-generation/error-codes';
-import type { ImageProblem } from './image-generation/ImageIssue';
+import type { ReplyProblem } from './components/ReplyIssue';
 import { recentGemmaContext } from './gemma-relay-contract';
 
 let accountId: string | undefined;
@@ -25,10 +26,6 @@ export type WorkspaceMode = 'loading' | 'guest' | 'ready' | 'expired' | 'unavail
 
 const messages: Record<string, string> = {
   ...Object.fromEntries(Object.entries(IMAGE_ERRORS).map(([code, { message }]) => [code, message])),
-  file_prompt_invalid: 'Describe the files you want to create. A request can create up to five files.',
-  file_invalid: 'The model did not produce a complete file. Try a shorter or more specific request.',
-  file_too_large: 'This file request exceeded the generation limit. Split it into smaller requests and try again.',
-  file_storage_limit: 'This workspace or conversation has reached its file storage limit.',
   access_denied: 'This account does not have access.',
   account_capacity: 'Every workspace place is taken. Suspended accounts count too.',
   account_not_found: 'This account is unavailable.',
@@ -38,46 +35,25 @@ const messages: Record<string, string> = {
   invalid_limit: 'Enter daily and monthly limits in increasing order.',
   admin_account_protected: 'Only the server operator can manage administrator access.',
   session_not_found: 'That session has already ended.',
-  sign_in_required: 'Your session has expired. Sign in again to continue.',
-  storage_unavailable: 'Saved conversations are temporarily unavailable. Your unsent draft is still here.',
-  conversation_not_found: 'That conversation is no longer available.',
-  rate_limited: 'Too many requests. Try again in a minute.',
-  conversation_limit: 'You have reached the conversation limit. Delete a conversation to make room.',
-  provider_unavailable: 'The model couldn’t reply. Try again in a moment.',
-  provider_paused: 'This provider is paused. Your messages are saved.',
-  provider_rate_limited: 'The provider reached a usage or billing limit.',
-  provider_quota_reached: 'Your AI usage limit has been reached. Your message is saved.',
-  provider_key_rejected: 'The provider rejected your API key. Replace it in Settings → Integrations.',
-  provider_daily_allowance: 'The workspace’s daily AI allowance has been reached. Try again after midnight UTC.',
-  generation_in_progress: 'A reply is already being prepared for this conversation.',
-  generation_connection_lost: 'The connection to the reply was interrupted. You can try again.',
-  generation_timed_out: 'Generation timed out. Try a shorter prompt or try again.',
-  prompt_not_current: 'The conversation has changed. Reopen it and try again.',
-  conversation_changed: 'The conversation changed on another device. Reopen it before editing.',
   folder_name_taken: 'You already have a folder with that name.',
   folder_limit: 'You can create up to 30 folders.',
   summary_in_progress: 'A summary is already being generated.',
   summary_empty: 'Write a message before generating a summary.',
-  share_view_only: 'You have Viewer access to this conversation.',
   share_confirmation_required: 'Confirm who can see the existing content before sharing.',
   share_account_unavailable: 'Choose a different, approved Google account.',
-  share_key_consent: 'The owner has not enabled use of their personal API key for editors.',
-  collaborator_limit: 'You reached the owner’s AI request limit for this conversation.',
-  invalid_attachment: 'Choose supported images or documents within the attachment limits.',
-  attachment_capacity: 'This workspace or chat is out of attachment storage. Delete an old chat or start a new one.',
-  invalid_text: 'Enter a message within the character limit.',
   invalid_memory_note: 'Enter a short memory note on one line.',
   memory_limit: 'Your memory is full. Delete a note before adding another.',
   memory_not_found: 'This memory note is no longer available.',
   folder_not_found: 'This folder is no longer available.',
-  message_not_found: 'This message is no longer available. Reopen the conversation.',
-  provider_output_limit: 'The model reached its output limit. Try again or send a shorter prompt.',
-  provider_invalid_request: 'The provider couldn’t process this request.',
 };
 
 export class WorkspaceRequestError extends Error {
+  /** Undefined when the message only concerns a form or a setting. */
+  readonly reference: string | undefined;
+
   constructor(readonly code: string) {
-    super(messages[code] ?? 'The workspace could not complete your request. Try again.');
+    super(knownChatError(code)?.message ?? messages[code] ?? chatError(code).message);
+    this.reference = knownChatError(code)?.reference ?? IMAGE_ERRORS[code]?.reference ?? (messages[code] ? undefined : chatError(code).reference);
   }
 }
 
@@ -177,7 +153,7 @@ function temporaryContext(messages: SavedConversation['messages']) {
 
 }
 
-export function useWorkspace(report: (message: string) => void, guest: boolean) {
+export function useWorkspace(report: (message: string, reference?: string) => void, guest: boolean) {
   const [mode, setMode] = useState<WorkspaceMode>('loading');
   const [account, setAccount] = useState<WorkspaceAccount | null>(null);
   const [active, setActive] = useState<SavedConversation | null>(null);
@@ -185,7 +161,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
-  const [imageProblem, setImageProblem] = useState<ImageProblem>();
+  const [replyProblem, setReplyProblem] = useState<ReplyProblem>();
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
   const restoredGeneration = useRef<{ controller: AbortController; chatId: string; promptId: string; attemptId?: string } | null>(null);
 
@@ -342,9 +318,9 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         setAccount(null);
         setMode('expired');
       }
-      report(error.message);
+      report(error.message, error.reference);
     } else {
-      report('The workspace could not complete your request. Try again.');
+      report(chatError('').message, chatError('').reference);
     }
   }
 
@@ -382,7 +358,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     if (imageAttempt) generation.current.attemptId = imageAttempt;
     const imageRun = wantsImage ? startImageRun(prompt) : undefined;
     let imageArrived = false;
-    setImageProblem(undefined);
+    setReplyProblem(undefined);
     setReplyDraft({ text: '', replace, ...(imageRun && { image: imageRun.run }), file: Boolean(lastPrompt && !wantsImage && fileRequest(lastPrompt.text)) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
@@ -406,7 +382,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         const stopping = generation.current?.stopping;
         await stopping;
         if (temporary) {
-          if (wantsImage) setImageProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
+          if (wantsImage) setReplyProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
           else if (current === version.current) report('Temporary reply stopped.');
         } else if (stopping && current === version.current) {
           const saved = await workspaceRequest<SavedConversation>('/conversations/' + chat.id);
@@ -414,7 +390,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
           updateConversation(saved);
           const position = saved.messages.findIndex(({ id }) => id === prompt);
           const final = position >= 0 ? saved.messages[position + 1] : undefined;
-          if (wantsImage && final?.role !== 'assistant') setImageProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
+          if (wantsImage && final?.role !== 'assistant') setReplyProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
           else report(final?.role === 'assistant' && final.id !== replace ? 'The reply finished and was saved.'
             : replace ? 'Stopped. The previous reply is still saved.' : 'Stopped. Your message is saved.');
         } else if (current === version.current) {
@@ -426,8 +402,9 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         void workspaceRequest<WorkspaceProviderState>('/auth/session').then(updateProviders).catch(() => undefined);
       }
       const failure = new WorkspaceRequestError(error instanceof GenerationError || error instanceof WorkspaceRequestError ? error.code : 'provider_unavailable');
-      if (wantsImage && failure.code !== 'sign_in_required') {
-        setImageProblem({ promptId: prompt, code: failure.code, message: failure.message });
+      // A failed regeneration keeps the previous reply, so there is no gap in the chat for the card to fill.
+      if (!replace && failure.code !== 'sign_in_required') {
+        setReplyProblem({ promptId: prompt, code: failure.code, message: failure.message });
         return;
       }
       throw failure;
@@ -469,7 +446,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         const last = saved.messages.at(-1);
         if (last?.id === restored.promptId && last.imagePrompt) {
           endImageRun(last.id);
-          setImageProblem({ promptId: last.id, code: 'stopped', message: 'Image creation stopped.' });
+          setReplyProblem({ promptId: last.id, code: 'stopped', message: 'Image creation stopped.' });
         }
       });
       return;
@@ -613,7 +590,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   return {
-    mode, account, active, temporary, busy, replyDraft, imageProblem, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
+    mode, account, active, temporary, busy, replyDraft, replyProblem, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
     organize, editMessage, branch, rateReply, changeFolder, savePreference, updateProviders,
     markShared(id: string) {
       setActive((chat) => chat?.id === id ? { ...chat, shared: 1 } : chat);
