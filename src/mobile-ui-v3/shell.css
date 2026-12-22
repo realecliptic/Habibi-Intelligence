@@ -1,0 +1,207 @@
+/* Habibi Intelligence for iOS: tokens, layout, header, welcome screen and composer. */
+:root[data-mobile-ui-v2][data-theme] {
+  --bg: light-dark(#fff, #000);
+  --surface: light-dark(#fff, #17161b);
+  --surface-2: light-dark(#f2f1f6, #212026);
+  --surface-3: light-dark(#e8e6ee, #2d2b34);
+  --line: light-dark(rgb(28 18 48 / 13%), rgb(255 255 255 / 14%));
+  --line-soft: light-dark(rgb(28 18 48 / 8%), rgb(255 255 255 / 9%));
+  --line-strong: light-dark(rgb(28 18 48 / 22%), rgb(255 255 255 / 24%));
+  --text: light-dark(#17141e, #f4f3f7);
+  --text-2: light-dark(#35313f, #dedce5);
+  --muted: light-dark(#615d6d, #a5a2b0);
+  --faint: light-dark(#6b6778, #918e9d);
+  --shadow: 0 20px 56px light-dark(rgb(28 18 48 / 18%), rgb(0 0 0 / 56%));
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --gutter: clamp(16px, 4.6vw, 22px);
+  --control: 44px;
+  --content: 690px;
+  --header-height: calc(var(--safe-top) + var(--control) + 8px);
+  --radius-surface: 26px;
+  --radius-group: 24px;
+}
+:root[data-mobile-ui-v2][data-high-contrast][data-theme] {
+  --line: light-dark(#7a7488, #8b8698); --line-soft: light-dark(#8f899c, #6f6a7c);
+  --text-2: light-dark(#17141e, #f4f3f7); --muted: light-dark(#3f3a4c, #d3d0dc); --faint: light-dark(#3f3a4c, #d3d0dc);
+}
+@media (prefers-contrast: more) {
+  :root[data-mobile-ui-v2][data-theme] {
+    --line: light-dark(#7a7488, #8b8698); --line-soft: light-dark(#8f899c, #6f6a7c);
+    --text-2: light-dark(#17141e, #f4f3f7); --muted: light-dark(#3f3a4c, #d3d0dc); --faint: light-dark(#3f3a4c, #d3d0dc);
+  }
+}
+
+/* 100vh, not 100dvh: an installed app can launch one status bar short, and only a full-height page makes iOS correct it. */
+:root[data-mobile-ui-v2], :root[data-mobile-ui-v2] body { height: 100vh; min-height: 0; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
+:root[data-mobile-ui-v2] .app-shell.mobile-ui {
+  position: absolute; inset: var(--viewport-offset, 0px) 0 auto; display: block;
+  height: 100vh; min-height: 0; padding: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: -.011em;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+}
+.mobile-ui [hidden] { display: none !important; }
+.mobile-ui button { touch-action: manipulation; }
+.mobile-ui .main-panel { position: absolute; inset: 0; display: block; overflow: hidden; background: var(--bg); }
+.mobile-ui .popup-dismiss { z-index: 0; }
+
+/* Header */
+.mobile-ui .app-header {
+  position: absolute; z-index: 40; inset: 0 0 auto; pointer-events: none;
+  padding: calc(var(--safe-top) + 4px) calc(var(--safe-right) + var(--gutter)) 0 calc(var(--safe-left) + var(--gutter));
+}
+/* Scrolling content fades out beneath the controls, so there is no bar and no divider. */
+.mobile-ui .app-header::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 0 -26px;
+  --fade: var(--header-bg, var(--bg));
+  background: linear-gradient(var(--fade) calc(100% - 66px), color-mix(in srgb, var(--fade) 90%, transparent) calc(100% - 46px), color-mix(in srgb, var(--fade) 60%, transparent) calc(100% - 27px), color-mix(in srgb, var(--fade) 22%, transparent) calc(100% - 11px), transparent);
+}
+.mobile-ui .app-toolbar { display: flex; align-items: center; gap: 8px; max-width: var(--content); min-height: var(--control); margin: 0 auto; pointer-events: auto; }
+.mobile-ui .round-control {
+  display: grid; place-items: center; flex: 0 0 var(--control); width: var(--control); height: var(--control); min-height: 0; padding: 0;
+  border-radius: 50%; color: var(--text);
+}
+.mobile-ui .round-control:disabled { opacity: .45; }
+.mobile-ui .menu-glyph { display: grid; gap: 7px; width: 19px; }
+.mobile-ui .menu-glyph::before, .mobile-ui .menu-glyph::after { content: ''; height: 1.75px; border-radius: 2px; background: currentColor; }
+.mobile-ui .menu-glyph::after { width: 68%; }
+.mobile-ui .app-title { flex: 1; min-width: 0; margin: 0; padding-inline: 4px; overflow: hidden; font-size: 17px; font-weight: 600; letter-spacing: -.02em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+.mobile-ui .model-control { position: relative; flex: 1; min-width: 0; }
+.mobile-ui .model-title {
+  display: flex; align-items: baseline; gap: 5px; max-width: 100%; min-height: var(--control); padding: 0 8px 0 6px;
+  border-radius: 14px; font-size: 18px; line-height: var(--control); letter-spacing: -.022em; text-align: start; transition: opacity .15s ease;
+}
+.mobile-ui .model-title:active { opacity: .55; }
+.mobile-ui .model-title strong { flex: none; font-weight: 500; }
+.mobile-ui .model-title span { min-width: 0; overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-ui .model-title svg { flex: none; align-self: center; margin-inline-start: 1px; color: var(--muted); transition: rotate .25s var(--spring); }
+.mobile-ui .model-title[aria-expanded="true"] svg { rotate: 180deg; }
+.mobile-ui .profile-control { position: relative; }
+.mobile-ui .profile-trigger .profile-avatar { width: 34px; height: 34px; }
+.mobile-ui .profile-trigger .profile-avatar-fallback { width: 100%; height: 100%; background: none; color: var(--text); }
+
+/* Context pill */
+.mobile-ui .glance-pill {
+  position: absolute; z-index: 5; top: calc(var(--header-height) + 4px); left: 50%; translate: -50% 0;
+  display: flex; align-items: center; gap: 13px; max-width: calc(100% - 48px); min-height: 44px; padding: 0 14px;
+  color: var(--muted); font-size: 13.5px; font-weight: 450; font-variant-numeric: tabular-nums; animation: rise .5s .12s var(--spring) both;
+}
+.mobile-ui .glance-pill:active { opacity: .6; }
+.mobile-ui :is(.glance-pill, .glance-row) span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.mobile-ui :is(.glance-pill, .glance-row) svg { flex: none; }
+:root[data-keyboard] .mobile-ui .glance-pill { visibility: hidden; opacity: 0; }
+
+/* Welcome */
+.mobile-ui .welcome { position: absolute; inset: 0 0 var(--keyboard, 0px); transition: bottom .28s cubic-bezier(.3, .7, .2, 1); }
+.mobile-ui .welcome-stage {
+  position: absolute; inset: 0; display: flex; overflow: hidden auto; overscroll-behavior: contain;
+  padding: calc(var(--header-height) + 20px) calc(var(--safe-right) + 24px) calc(var(--dock-height, 120px) + 16px) calc(var(--safe-left) + 24px);
+}
+.mobile-ui .welcome-content { display: grid; justify-items: center; gap: 0; width: 100%; max-width: 480px; margin: auto; padding: 0; text-align: center; animation: none; }
+.mobile-ui .welcome-content > .brand-mark { animation: mark-in .8s var(--spring) both; }
+.mobile-ui .welcome-content > h1 {
+  max-width: 100%; margin: 18px 0 16px; font-size: clamp(1.75rem, 7.3vw, 2rem); font-weight: 400; line-height: 1.17; letter-spacing: -.026em;
+  overflow-wrap: anywhere; text-wrap: balance; animation: rise .6s .07s var(--spring) both;
+}
+.mobile-ui .welcome-content > h1 > span { display: inline-block; max-width: 100%; }
+.mobile-ui .suggestion-pill { display: flex; align-items: stretch; border-radius: 22px; --glass-shadow: none; animation: rise-in-place .6s .14s var(--spring) both; }
+.mobile-ui .suggestion-pill > button:not(.popup-dismiss) { position: relative; min-height: 38px; font-size: 15.5px; letter-spacing: -.015em; }
+.mobile-ui .suggestion-pill > button:not(.popup-dismiss)::after { content: ''; position: absolute; inset: -4px 0; }
+.mobile-ui .suggestion-lead { padding: 0 4px 0 17px; }
+.mobile-ui .suggestion-more { display: grid; place-items: center; width: 40px; padding: 0 5px 0 0; color: var(--muted); }
+.mobile-ui .suggestion-pill > button:active { opacity: .55; }
+:root[data-keyboard] .mobile-ui .welcome-content > .brand-mark { animation: none; }
+
+/* Composer dock, shared by the welcome screen and conversations */
+.mobile-ui :is(.welcome-dock, .conversation-composer-wrap) {
+  position: absolute; z-index: 30; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, var(--content)); justify-content: center; gap: 0;
+  width: auto; padding: 0 calc(var(--safe-right) + clamp(14px, 5.4vw, 24px)) max(10px, calc(var(--safe-bottom) - 16px)) calc(var(--safe-left) + clamp(14px, 5.4vw, 24px));
+  pointer-events: none;
+}
+.mobile-ui :is(.welcome-dock, .conversation-composer-wrap) > * { pointer-events: auto; }
+:root[data-keyboard] .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) { padding-bottom: 10px; }
+.mobile-ui .composer {
+  width: 100%; min-width: 0; margin: 0; padding: 10px; border-radius: 32px;
+}
+.mobile-ui .composer:focus-within { box-shadow: var(--glass-shadow); }
+.mobile-ui .composer-row { display: flex; align-items: flex-end; }
+.mobile-ui .composer textarea {
+  flex: 1; min-width: 0; min-height: 44px; max-height: min(180px, calc((100vh - var(--keyboard, 0px)) * .32)); padding: 10px 6px; margin: 0;
+  color: var(--text); font-size: 17px; line-height: 24px; letter-spacing: -.02em; -webkit-touch-callout: default;
+}
+.mobile-ui .composer textarea::placeholder { color: light-dark(#625e6f, #b7b3c6); }
+.mobile-ui .composer-row > textarea:first-child { padding-left: 14px; }
+.mobile-ui .composer :is(.attach-button, .voice-button, .send-button) {
+  display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-width: 0; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; color: var(--text); background: none;
+}
+.mobile-ui .composer .attach-button > span { display: none; }
+.mobile-ui .composer .attach-button svg { width: 25px; height: 25px; stroke-width: 1.6; color: inherit; transition: rotate .3s var(--spring); }
+.mobile-ui .composer .attach-button[aria-expanded="true"] svg { rotate: 45deg; }
+.mobile-ui .composer :is(.attach-button, .voice-button):active:not(:disabled) { opacity: .5; }
+.mobile-ui .composer :is(.attach-button, .voice-button):disabled { opacity: .4; }
+/* An empty composer ends in the microphone. Typing slides it aside and the send button takes the end position. */
+.mobile-ui .composer .voice-button { transition: background-color .22s ease, color .22s ease; }
+.mobile-ui .composer[data-idle] .voice-button { background: light-dark(rgb(28 18 48 / 6%), color-mix(in srgb, var(--glow-b) 38%, rgb(0 0 0 / 30%))); }
+.mobile-ui .composer .voice-button[aria-pressed="true"] { background: var(--accent-fill); color: #fff; }
+.mobile-ui .composer .send-button { background: var(--accent-fill); color: #fff; transition: flex-basis .26s var(--spring), width .26s var(--spring), opacity .18s ease, scale .26s var(--spring), background-color .2s ease; }
+.mobile-ui .composer[data-idle] .send-button { flex-basis: 0; width: 0; opacity: 0; scale: .4; visibility: hidden; }
+.mobile-ui .composer .send-button:not(:disabled):hover { transform: none; }
+.mobile-ui .composer .send-button:active:not(:disabled) { scale: .9; }
+.mobile-ui .composer .send-button:disabled { background: light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 12%)); color: var(--muted); }
+.mobile-ui .composer .send-button.is-stopping { background: var(--text); color: var(--bg); }
+
+.mobile-ui .composer .image-tool-chip { margin: 2px 4px 6px; padding: 4px 4px 4px 12px; gap: 0 7px; border-radius: 20px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 8%)); color: var(--text); font-size: 14px; font-weight: 500; }
+.mobile-ui .composer .image-tool-chip > svg { color: var(--accent); }
+.mobile-ui .composer .image-tool-chip .icon-button { order: 1; margin-inline-start: auto; width: 40px; height: 40px; flex-basis: 40px; }
+.mobile-ui .composer .image-tool-chip small { display: none; }
+.mobile-ui .composer .shared-file-list { gap: 8px; margin: 2px 2px 8px; }
+.mobile-ui .composer .shared-file-list li { gap: 9px; max-width: 100%; padding: 6px 2px 6px 8px; border: 0; border-radius: 18px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 9%)); font-size: 13.5px; }
+.mobile-ui .composer .shared-file-list li > span { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-ui .composer .shared-file-list img { width: 48px; height: 48px; border-radius: 12px; }
+.mobile-ui .composer .shared-file-list .icon-button { width: 40px; height: 40px; flex-basis: 40px; min-height: 0; }
+.mobile-ui :is(.speech-status, .speech-preview) { margin: 4px 10px 6px; font-size: 14px; }
+
+.mobile-ui .attachment-control { position: static; }
+.mobile-ui .composer .attachment-options {
+  inset: auto auto calc(100% + 10px) 0; z-index: 2; gap: 0; width: min(290px, 100%); max-height: min(420px, calc(100vh - var(--keyboard, 0px) - 220px)); max-block-size: none; overflow: auto;
+  padding: 7px; border-radius: var(--radius-surface); transform-origin: 28px 100%; animation: menu-grow .3s var(--spring);
+}
+.mobile-ui .attachment-option { gap: 13px; min-height: 48px; padding: 0 13px; border-radius: 19px; font-size: 16px; letter-spacing: -.015em; }
+.mobile-ui .attachment-option svg { width: 21px; height: 21px; stroke-width: 1.7; color: var(--text-2); }
+.mobile-ui .attachment-option:active { background: var(--press-fill); }
+.mobile-ui .attachment-option:focus-within { outline: 0; background: none; }
+.mobile-ui .attachment-option:has(input:focus-visible) { outline: 2px solid var(--accent); }
+/* Tools sit above photos and files with one hairline between them. */
+.mobile-ui .attachment-options > :is(button, details) + label { margin-top: 13px; }
+.mobile-ui .attachment-options > :is(button, details) + label::before { content: ''; position: absolute; inset: -7px 13px auto; height: 1px; background: var(--line-soft); }
+.mobile-ui .file-format-grid { gap: 7px; padding: 4px 8px 10px; }
+.mobile-ui .file-format-grid button { min-height: 44px; border: 0; border-radius: 14px; background: var(--press-fill); color: var(--text); font-size: 13.5px; }
+
+/* Provider notice */
+.mobile-ui .disclaimer { width: 100%; margin: 0; padding: 7px 6px 0; color: var(--muted); font-size: 12px; line-height: 1.35; letter-spacing: 0; text-align: center; text-wrap: balance; }
+.mobile-ui .disclaimer:has(.disclosure) { padding: 0; }
+.mobile-ui .disclaimer .workspace-action { min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--press-fill); }
+.mobile-ui .disclosure { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; color: light-dark(#625e6f, #aeaabd); font-size: 11.5px; }
+.mobile-ui .disclosure::after { content: ''; position: absolute; inset: -2px 0 -14px; }
+:root[data-keyboard] .mobile-ui .disclaimer:has(.disclosure) { display: none; }
+
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+/* No opacity here: fading a glass element's parent would switch its blur off mid-animation. */
+@keyframes rise-in-place { from { transform: translate3d(0, 12px, 0) scale(.96); } }
+@keyframes mark-in { from { opacity: 0; transform: scale(.7) rotate(-24deg); } }
+@keyframes menu-grow { from { opacity: 0; transform: scale(.82); } }
+
+@media (max-width: 389px) {
+  .mobile-ui .app-toolbar { gap: 5px; }
+  .mobile-ui .model-title { gap: 4px; padding-inline: 4px 0; font-size: 17px; }
+}
+@media (max-height: 520px) {
+  .mobile-ui .welcome-content > .brand-mark { display: none; }
+  .mobile-ui .welcome-content > h1 { margin: 0 0 10px; font-size: 1.5rem; }
+  .mobile-ui .glance-pill { left: auto; right: max(calc(var(--safe-right) + var(--gutter)), calc(50% - var(--content) / 2)); translate: none; }
+}
+:root[data-keyboard] .mobile-ui .welcome-stage { padding-top: calc(var(--header-height) + 6px); padding-bottom: calc(var(--dock-height, 80px) + 6px); }

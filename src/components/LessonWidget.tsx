@@ -13,13 +13,12 @@ interface LessonWidgetProps {
 
 const REFRESH_MS = 60_000;
 
-export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
+export function useLessons(now: Date) {
   const t = useCopy();
   const language = useContext(WorkspaceLanguage);
-  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
   const [timetable, setTimetable] = useState<LessonWindow | null>();
   const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,7 +49,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [retry]);
+  }, [attempt]);
 
   const schedule = timetable && upcomingLessons(timetable, now);
   const lesson = schedule?.next;
@@ -67,6 +66,55 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
       weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC',
     }).format(new Date(lesson.date)));
 
+  return { timetable, failed, schedule, lesson, laterDay, heading, roomLabel, room, status, label, date,
+    retry: () => { setFailed(false); setAttempt((value) => value + 1); } };
+}
+
+export function LessonDetails({ timetable, failed, schedule, lesson, laterDay, roomLabel, room, status, date, retry }: ReturnType<typeof useLessons>) {
+  const t = useCopy();
+  return <>
+  {schedule ? <>
+    {status && <p className="lesson-holiday"><strong>{status}</strong>
+      {schedule.holiday && <> · {schedule.holiday === 'School holiday' ? t('School holiday') : schedule.holiday}</>}
+    </p>}
+    {lesson ? <>
+      {laterDay && <h3 className="lesson-next-day">{t('Next school day')}</h3>}
+      <div className="weather-current lesson-current">
+        <BookOpen className="weather-current-icon" size={24} aria-hidden="true" />
+        <div><strong>{lesson.subject}</strong><p>{date}</p></div>
+      </div>
+      <dl className="weather-details lesson-details">
+        <div><dt><UserRound size={14} aria-hidden="true" />{t('Teacher')}</dt><dd>{lesson.teacher}</dd></div>
+        <div><dt><DoorOpen size={14} aria-hidden="true" />{roomLabel}</dt><dd>{room}</dd></div>
+        <div><dt><Clock3 size={14} aria-hidden="true" />{t('Time')}</dt><dd>{lesson.start}–{lesson.end}</dd></div>
+        <div><dt><Timer size={14} aria-hidden="true" />{t('Duration')}</dt><dd>{lessonMinutes(lesson.end) - lessonMinutes(lesson.start)} {t('min')}</dd></div>
+      </dl>
+    </> : <p className="lesson-status">{t(schedule.rotationUnconfirmed
+      ? 'The next school week’s A/B rotation has not been confirmed.'
+      : 'No upcoming lessons are scheduled.')}</p>}
+    {schedule.hasUpcomingToday && <section className="lesson-agenda">
+      <h3>{t('Remaining today')}</h3>
+      {schedule.remaining.length ? <ol>{schedule.remaining.map((entry, index) =>
+        <li key={`${entry.start}-${entry.subject}-${index}`}>
+          <time dateTime={entry.start}>{entry.start}</time>
+          <span><strong>{entry.subject}</strong><small>{entry.teacher}</small></span>
+          <span className="lesson-room">{entry.room ?? t('TBC')}</span>
+        </li>,
+      )}</ol> : <p>{t('No more lessons today.')}</p>}
+    </section>}
+  </> : <div className="lesson-status" role="status">
+    <p>{t(failed ? 'The timetable could not be loaded.' : timetable === null ? 'Your timetable has not been added yet.' : 'Loading timetable…')}</p>
+    {failed && <button type="button" className="workspace-action" onClick={retry}>{t('Retry')}</button>}
+  </div>}
+  </>;
+}
+
+export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
+  const t = useCopy();
+  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
+  const lessons = useLessons(now);
+  const { heading, label, status, room } = lessons;
+
   return <div className="weather-wrap lesson-wrap" ref={root} onBlur={onBlur}>
     <button className="live-clock weather-trigger lesson-trigger" type="button" ref={trigger} aria-expanded={open}
       aria-controls={open ? panelId : undefined} aria-label={label} title={label} onClick={toggle}>
@@ -77,42 +125,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
         <div><h2 id={`${panelId}-heading`}>{heading}</h2></div>
         <button className="weather-close" type="button" aria-label={t('Close lessons')} onClick={close}><X size={17} aria-hidden="true" /></button>
       </header>
-      {schedule ? <>
-        {status && <p className="lesson-holiday"><strong>{status}</strong>
-          {schedule.holiday && <> · {schedule.holiday === 'School holiday' ? t('School holiday') : schedule.holiday}</>}
-        </p>}
-        {lesson ? <>
-          {laterDay && <h3 className="lesson-next-day">{t('Next school day')}</h3>}
-          <div className="weather-current lesson-current">
-            <BookOpen className="weather-current-icon" size={24} aria-hidden="true" />
-            <div><strong>{lesson.subject}</strong><p>{date}</p></div>
-          </div>
-          <dl className="weather-details lesson-details">
-            <div><dt><UserRound size={14} aria-hidden="true" />{t('Teacher')}</dt><dd>{lesson.teacher}</dd></div>
-            <div><dt><DoorOpen size={14} aria-hidden="true" />{roomLabel}</dt><dd>{room}</dd></div>
-            <div><dt><Clock3 size={14} aria-hidden="true" />{t('Time')}</dt><dd>{lesson.start}–{lesson.end}</dd></div>
-            <div><dt><Timer size={14} aria-hidden="true" />{t('Duration')}</dt><dd>{lessonMinutes(lesson.end) - lessonMinutes(lesson.start)} {t('min')}</dd></div>
-          </dl>
-        </> : <p className="lesson-status">{t(schedule.rotationUnconfirmed
-          ? 'The next school week’s A/B rotation has not been confirmed.'
-          : 'No upcoming lessons are scheduled.')}</p>}
-        {schedule.hasUpcomingToday && <section className="lesson-agenda">
-          <h3>{t('Remaining today')}</h3>
-          {schedule.remaining.length ? <ol>{schedule.remaining.map((entry, index) =>
-            <li key={`${entry.start}-${entry.subject}-${index}`}>
-              <time dateTime={entry.start}>{entry.start}</time>
-              <span><strong>{entry.subject}</strong><small>{entry.teacher}</small></span>
-              <span className="lesson-room">{entry.room ?? t('TBC')}</span>
-            </li>,
-          )}</ol> : <p>{t('No more lessons today.')}</p>}
-        </section>}
-      </> : <div className="lesson-status" role="status">
-        <p>{t(failed ? 'The timetable could not be loaded.' : timetable === null ? 'Your timetable has not been added yet.' : 'Loading timetable…')}</p>
-        {failed && <button type="button" className="workspace-action" onClick={() => {
-          setFailed(false);
-          setRetry((value) => value + 1);
-        }}>{t('Retry')}</button>}
-      </div>}
+      <LessonDetails {...lessons} />
     </section>}
   </div>;
 }

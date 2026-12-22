@@ -1,0 +1,114 @@
+/* Conversations. Glass stays on the controls: messages use plain type and quiet fills. */
+.mobile-ui .conversation-view { position: absolute; inset: 0 0 var(--keyboard, 0px); display: block; transition: bottom .28s cubic-bezier(.3, .7, .2, 1); }
+.mobile-ui .conversation-scroll {
+  position: absolute; inset: 0; overflow: hidden auto; outline: 0;
+  padding: calc(var(--header-height) + 22px) calc(var(--safe-right) + var(--gutter)) calc(var(--dock-height, 120px) + 18px) calc(var(--safe-left) + var(--gutter));
+  scroll-padding: calc(var(--header-height) + 20px) 0 var(--dock-height, 120px);
+  scrollbar-width: none;
+}
+.mobile-ui .conversation-composer-wrap::before {
+  content: ''; position: absolute; z-index: -1; inset: -30px 0 0; pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 55%, transparent) 34%, color-mix(in srgb, var(--bg) 92%, transparent) 66%, var(--bg) 84%);
+}
+.mobile-ui :is(.conversation-title, .messages) { width: min(var(--content), 100%); }
+.mobile-ui .conversation-title { justify-content: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 22px; padding: 0 12px; border: 0; }
+.mobile-ui .conversation-title h1 { flex: 0 1 auto; color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: -.005em; line-height: 1.35; text-align: center; }
+.mobile-ui .conversation-title .shared-role { order: 0; font-size: 12px; }
+.mobile-ui .messages { gap: 26px; }
+.mobile-ui .message { position: relative; gap: 4px; }
+.mobile-ui .message-assistant { flex-direction: column; }
+.mobile-ui .message-assistant .message-body { width: 100%; max-width: 100%; }
+.mobile-ui .message-user { flex-direction: row-reverse; align-items: center; justify-content: flex-start; }
+.mobile-ui .message-user .message-body { max-width: min(80%, 540px); padding: 11px 16px; border-radius: 22px; background: light-dark(#f0eef5, #232129); }
+.mobile-ui .message-user:has(.message-editor) .message-body { width: 100%; max-width: 100%; padding: 12px; }
+/* The layout already says who is speaking, so the names stay for VoiceOver only. Shared chats still show theirs. */
+.mobile-ui .message-label:not(:has(.shared-message-role)) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mobile-ui .message-label { justify-content: flex-start; font-size: 12px; }
+.mobile-ui .message-label .message-time { display: none; }
+
+.mobile-ui :is(.message-body > p, .markdown-content, .markdown-content p, .reply-content > p) { color: var(--text); font-size: 17px; line-height: 1.47; letter-spacing: -.014em; }
+.mobile-ui .markdown-content { overflow-wrap: anywhere; }
+/* On iOS, follow the text size chosen in the system settings. The app's own Larger chat text setting multiplies it. */
+@supports (font: -apple-system-body) {
+  .mobile-ui .message-body { font: -apple-system-body; }
+  .mobile-ui :is(.message-body > p, .markdown-content, .reply-content > p) { font-size: 1em; }
+  .mobile-ui .markdown-content p { font-size: inherit; }
+  :root[data-chat-text="large"] .mobile-ui :is(.message-body > p, .markdown-content, .reply-content > p) { font-size: 1.16em; }
+}
+@supports not (font: -apple-system-body) {
+  :root[data-chat-text="large"] .mobile-ui :is(.message-body > p, .markdown-content, .markdown-content p, .reply-content > p) { font-size: 20px; }
+}
+:root[data-chat-text="large"] .mobile-ui .composer textarea { font-size: 20px; line-height: 26px; padding-block: 9px; }
+.mobile-ui .markdown-content > :where(h1, h2, h3, h4, h5, h6, p, ol, ul, blockquote, pre, .code-block, .markdown-table-scroll, hr) { margin-bottom: .85em; }
+.mobile-ui .markdown-content > :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.25em; margin-bottom: .45em; font-weight: 620; letter-spacing: -.022em; line-height: 1.25; }
+.mobile-ui .markdown-content > :first-child { margin-top: 0; }
+.mobile-ui .markdown-content > :last-child { margin-bottom: 0; }
+.mobile-ui .markdown-content :is(h1, h2) { font-size: 1.3em; }
+.mobile-ui .markdown-content h3 { font-size: 1.14em; }
+.mobile-ui .markdown-content :is(h4, h5, h6) { font-size: 1em; }
+.mobile-ui .markdown-content li + li { margin-top: .3em; }
+.mobile-ui .markdown-content li::marker { color: var(--muted); }
+.mobile-ui .markdown-content blockquote { padding-inline-start: 14px; border-inline-start: 3px solid var(--line-strong); color: var(--text-2); }
+.mobile-ui .markdown-content hr { height: 1px; border: 0; background: var(--line); }
+.mobile-ui .markdown-content :not(pre) > code { padding: .12em .36em; border: 0; border-radius: 6px; background: var(--surface-2); color: var(--text); font: .87em ui-monospace, SFMono-Regular, Menlo, monospace; }
+.mobile-ui .markdown-content a.source-citation { padding: 1px 9px; border: 0; border-radius: 999px; }
+
+.mobile-ui .code-block { border: 0; border-radius: 18px; background: light-dark(#f5f4f8, #141318); }
+.mobile-ui .code-block figcaption { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 2px 0 16px; border: 0; color: var(--muted); font-size: 13px; font-weight: 500; }
+.mobile-ui .code-block figcaption button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--muted); }
+.mobile-ui .markdown-content .code-block pre { padding: 0 16px 15px; }
+.mobile-ui .markdown-content pre code { font-size: 13.5px; line-height: 1.6; letter-spacing: 0; }
+.mobile-ui .markdown-table-scroll { border: 0; border-radius: 18px; background: light-dark(#f5f4f8, #141318); }
+.mobile-ui .markdown-table-scroll :where(th, td) { min-width: 7em; padding: 11px 16px; font-size: 15px; line-height: 1.4; }
+.mobile-ui .markdown-table-scroll th { background: none; color: var(--muted); font-weight: 550; }
+.mobile-ui .markdown-table-scroll :is(th, td) + :is(th, td) { border: 0; }
+.mobile-ui .markdown-table-scroll tbody tr { border-top: 1px solid var(--line-soft); }
+
+.mobile-ui .message-tools { gap: 0; margin: 5px 0 0 -11px; }
+.mobile-ui .message-tools :is(button, a) { min-width: 42px; min-height: 44px; justify-content: center; padding: 0; border-radius: 50%; color: var(--muted); }
+.mobile-ui .message-tools > button svg, .mobile-ui .reply-feedback svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.mobile-ui .message-tools .tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mobile-ui .message-tools :is(button, a):active { background: var(--press-fill); }
+.mobile-ui .image-tools { margin-left: 0; gap: 6px; }
+.mobile-ui .image-tools :is(button, a) { min-height: 38px; padding: 0 13px; border-radius: 19px; background: var(--surface-2); color: var(--text-2); font-size: 14px; gap: 6px; }
+.mobile-ui .reply-feedback { gap: 0; }
+.mobile-ui .reply-feedback button { width: 42px; }
+.mobile-ui .reply-feedback button[aria-pressed="true"] { background: none; color: var(--accent); }
+.mobile-ui .message-editor .message-tools { gap: 8px; justify-content: flex-end; margin: 10px 0 0; }
+.mobile-ui .message-editor .message-tools button { min-height: 40px; padding: 0 16px; border-radius: 20px; background: var(--press-fill); color: var(--text); font-size: 15px; font-weight: 500; }
+.mobile-ui .message-editor .message-tools button[type="submit"] { order: 1; background: var(--accent-fill); color: #fff; }
+.mobile-ui .message-editor textarea { padding: 4px 6px; border: 0; background: none; font-size: 17px; line-height: 1.45; resize: none; field-sizing: content; }
+.mobile-ui .message-editor small { margin: 4px 6px 0; font-size: 13px; }
+
+.mobile-ui .message-menu { position: relative; flex: none; }
+.mobile-ui .message-menu-trigger { display: grid; place-items: center; width: 42px; height: 44px; padding: 0; border-radius: 50%; color: var(--muted); }
+.mobile-ui .message-menu > .popup-dismiss { z-index: 34; border-radius: 0; background: none; }
+.mobile-ui .message-menu-panel { position: absolute; z-index: 35; display: grid; padding: 7px; border-radius: var(--radius-surface); animation: menu-grow .28s var(--spring); }
+.mobile-ui .message-menu-panel[data-side="below"] { top: calc(100% + 4px); }
+.mobile-ui .message-menu-panel[data-side="above"] { bottom: calc(100% + 4px); }
+.mobile-ui .message-menu-panel p { margin: 0; padding: 8px 13px 7px; color: var(--muted); font-size: 12.5px; }
+
+.mobile-ui .brand-mark.is-thinking { flex: none; margin: 2px 0 6px; animation: thinking 1.9s ease-in-out infinite alternate; }
+@keyframes thinking { from { opacity: .5; transform: scale(.92) rotate(-10deg); } to { opacity: 1; transform: scale(1) rotate(8deg); } }
+.mobile-ui .response-status { color: var(--muted); font-size: 16px; }
+.mobile-ui .response-dots { display: none; }
+.mobile-ui .image-generating { width: min(300px, 100%); min-height: 220px; border: 0; border-radius: 24px; background: linear-gradient(160deg, var(--accent-wash), transparent), var(--surface-2); font-size: 15px; }
+.mobile-ui .generated-image > img { border: 0; border-radius: 24px; }
+.mobile-ui .generated-image figcaption { font-size: 13px; }
+.mobile-ui .generated-file { padding: 12px 14px; border: 0; border-radius: 20px; background: var(--surface-2); }
+.mobile-ui .generated-file strong { font-size: 15px; font-weight: 550; }
+.mobile-ui .shared-attachment { margin-top: 10px; padding: 0; background: none; }
+.mobile-ui .shared-attachment summary { display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 14px; background: light-dark(rgb(28 18 48 / 6%), rgb(255 255 255 / 8%)); color: var(--text); font-size: 14.5px; list-style: none; }
+.mobile-ui .shared-attachment summary::-webkit-details-marker { display: none; }
+.mobile-ui .shared-attachment img { border-radius: 14px; }
+.mobile-ui .conversation-note, .mobile-ui .empty-conversation { color: var(--muted); font-size: 15px; line-height: 1.45; }
+.mobile-ui .conversation-note { padding: 14px 18px; border: 0; border-radius: 20px; background: var(--surface-2); }
+.mobile-ui .message-editor textarea:focus-visible { outline: 0; }
+.mobile-ui .conversation-note a { color: var(--accent); }
+.mobile-ui .messages > .workspace-action, .mobile-ui .reply-limit .workspace-action { justify-self: start; min-height: 40px; padding: 0 17px; border: 0; border-radius: 20px; background: var(--surface-2); font-size: 15px; font-weight: 500; }
+.mobile-ui .message[data-search-match] .message-body { border-radius: 22px; outline-width: 2px; outline-color: var(--accent); }
+
+.mobile-ui .jump-to-latest { position: absolute; bottom: calc(100% + 12px); left: 50%; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; color: var(--text); transform: translateX(-50%); animation: jump-in .3s var(--spring); }
+@keyframes jump-in { from { transform: translateX(-50%) scale(.6); } }
+.mobile-ui .shared-composer { width: 100%; }
+.mobile-ui .shared-status { padding: calc(var(--header-height) + 60px) 28px; font-size: 16px; line-height: 1.45; text-align: center; }

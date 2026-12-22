@@ -76,6 +76,9 @@
   --accent-wash: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
+/* The installed app opens on its own background, before its layout has loaded. */
+:root[data-mobile-ui-v2][data-theme] { --bg: light-dark(#fff, #000); }
+
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {

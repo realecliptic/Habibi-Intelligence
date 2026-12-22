@@ -17,7 +17,7 @@ function leave(next: string) {
   window.location.replace(next);
 }
 
-async function signOut(next: string) {
+export async function signOut(next: string) {
   try {
     await workspaceRequest('/account/logout', 'POST', {});
   } catch (error) {

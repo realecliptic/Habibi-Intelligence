@@ -1,9 +1,12 @@
 import { useCopy } from '../workspace-language';
 import {
-  Archive, CircleHelp, Ellipsis, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
-  Share2, ShieldCheck, X,
+  Archive, Ellipsis, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
+  Share2, ShieldCheck, SquarePen, X,
 } from 'lucide-react';
-import { useRef, type RefObject } from 'react';
+import type { RefObject } from 'react';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { useSwipeDismiss } from '../mobile-ui-v3/useSwipeDismiss';
+import { BrandMark } from './BrandMark';
 import { AccountMenu } from './AccountSettings';
 import type { ChatFolder, ConversationSummary, GoogleProfile, IncomingShare, SharedTarget } from '../workspace-contract';
 import { workspace, type View } from '../design';
@@ -36,17 +39,18 @@ type SidebarProps = {
   onOpenShared: (chat: IncomingShare) => void;
   onChatMenu: (target: ConversationMenuTarget) => void;
   menuChat?: ConversationSummary | IncomingShare;
-  mobileV2?: boolean;
+  glanceSlot?: (element: HTMLElement | null) => void;
   guest?: boolean;
 };
 
 export function Sidebar({
   view, collapsed, onNewConversation, activeId, profile, saved, savedEnabled, busy, onOpenSaved,
   onOpenSettings, onToggleCollapsed, onCloseMobile, mobileCloseRef, onSearch, chatTools, folders, historyScope,
-  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared, onChatMenu, menuChat, mobileV2, guest,
+  onHistoryScope, onNewTemporary, onFolders, shared, activeShare, onOpenShared, onChatMenu, menuChat, glanceSlot, guest,
 }: SidebarProps) {
   const t = useCopy();
-  const drawerTouch = useRef<{ x: number; y: number } | undefined>(undefined);
+  const mobile = useIsMobileUI();
+  const swipe = useSwipeDismiss<HTMLElement>('left', onCloseMobile, mobile);
   const archive = historyScope === 'archive';
   const selectedFolder = folders.find(({ id }) => id === historyScope);
   const history = saved.filter((chat) => archive ? chat.archived : !chat.archived && (!selectedFolder || chat.folderId === selectedFolder.id))
@@ -83,19 +87,10 @@ export function Sidebar({
     </div>;
   }
   return (
-    <aside className="sidebar" aria-label={t('Main navigation')}>
-      <div className="sidebar-top" onTouchStart={mobileV2 ? (event) => {
-        const touch = event.touches[0];
-        drawerTouch.current = event.touches.length === 1 && touch.clientX > 24 ? { x: touch.clientX, y: touch.clientY } : undefined;
-      } : undefined} onTouchCancel={mobileV2 ? () => { drawerTouch.current = undefined; } : undefined}
-        onTouchEnd={mobileV2 ? (event) => {
-          const from = drawerTouch.current;
-          drawerTouch.current = undefined;
-          const touch = event.changedTouches[0];
-          if (from && touch && from.x - touch.clientX > 65 && Math.abs(from.y - touch.clientY) < 30) onCloseMobile();
-        } : undefined}>
+    <aside className={mobile ? 'sidebar glass-surface' : 'sidebar'} aria-label={t('Main navigation')} ref={swipe}>
+      <div className="sidebar-top">
         <button className="brand" onClick={onNewConversation} aria-label={t('Habibi Intelligence home')}>
-          <img className="brand-logo" src="/habibi-intelligence-logo.png" alt="" />
+          {mobile ? <BrandMark size={28} /> : <img className="brand-logo" src="/habibi-intelligence-logo.png" alt="" />}
           <span className="brand-name">habibi<span> intelligence</span></span>
         </button>
         <button className="icon-button collapse-button" aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} onClick={onToggleCollapsed}>
@@ -105,7 +100,7 @@ export function Sidebar({
       </div>
 
       <button className="new-chat" disabled={busy} onClick={onNewConversation} title={t('New conversation')}>
-        <Plus size={17} /><span>{t('New conversation')}</span><kbd>⌘ K</kbd>
+        {mobile ? <SquarePen size={18} aria-hidden="true" /> : <Plus size={17} />}<span>{t('New conversation')}</span><kbd>⌘ K</kbd>
       </button>
 
       {onSearch && <button type="button" className="nav-item search-shortcut" aria-label={t('Search conversations')}
@@ -125,6 +120,7 @@ export function Sidebar({
         </button>
       </div>}
 
+      {glanceSlot && <div className="glance-slot" ref={glanceSlot} />}
       <div className="sidebar-history">
         {savedEnabled && (
           <>
@@ -153,7 +149,6 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footnote"><ShieldCheck size={15} /><span>{t('Your conversations stay yours.')}</span></div>
-      {mobileV2 && <a className="nav-item hi-v2-drawer-help" href="/help"><CircleHelp size={17} aria-hidden="true" /><span>{t('Help')}</span></a>}
       {profile && <AccountMenu profile={profile} />}
       <button className="account-button" onClick={onOpenSettings} aria-current={view === 'settings' ? 'page' : undefined}
         aria-label={`${workspace.name} ${t('workspace settings')}`} title={t('Workspace settings')}>

@@ -24,7 +24,7 @@ import { DevicePermissions } from './DevicePermissions';
 import type { DeviceExperience } from '../device-experience';
 import { ServiceAnnouncements } from './ServiceAnnouncements';
 
-const settingsNavigation = [
+export const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
   { id: 'instructions', label: 'Custom instructions', icon: ListChecks },
   { id: 'memory', label: 'Memory', icon: Brain },
