@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { generateImage } from '../backend/flux.mjs';
+import { fluxAdapter, generateImage } from '../backend/flux.mjs';
+import { IMAGE_ERROR_CODES, imageErrorCode } from '../src/image-generation/error-codes.ts';
 import { generationStatus, stopConversation } from '../backend/generation.mjs';
 import { createConversation, getConversation, openWorkspace } from '../backend/storage.mjs';
 import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
@@ -157,4 +158,23 @@ test('stopping an image frees the chat, saves nothing and still counts the attem
   assert.equal(saved.generatedImage.promptId, promptId);
   assert.equal(generationStatus(db, owner, id, promptId).state, 'complete');
   assert.deepEqual(events, ['image']);
+});
+
+test('every image failure has its own reference, and the Pi passes on what the relay says', async (t) => {
+  assert.equal(new Set(Object.values(IMAGE_ERROR_CODES)).size, Object.keys(IMAGE_ERROR_CODES).length);
+  assert.equal(imageErrorCode('stopped'), undefined);
+  assert.equal(imageErrorCode('something_new'), 'IMG-300');
+  const logged = [];
+  t.mock.method(console, 'warn', (line) => logged.push(line));
+  for (const [status, error, expected, provider] of [
+    [422, 'image_model_refused', 'image_model_refused', 3030], [422, 'image_prompt_blocked', 'image_prompt_blocked'],
+    [429, 'image_busy', 'image_busy', 3040], [429, 'unknown_code', 'image_provider_limit'],
+    [504, 'image_timed_out', 'image_timed_out', 3007], [500, 'route_failed', 'image_unavailable'],
+  ]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status, headers: provider ? { 'X-HI-Provider-Code': String(provider) } : {} }));
+    await assert.rejects(fluxAdapter('a'.repeat(64))('Private words'), { message: expected, status: status === 500 ? 503 : status });
+    assert.ok(IMAGE_ERROR_CODES[expected]);
+    assert.deepEqual(JSON.parse(logged.at(-1)), { event: 'image_failed', code: expected, ...(provider && { provider }), status });
+  }
+  assert.doesNotMatch(logged.join(), /Private words/u);
 });

@@ -24,3 +24,32 @@ Cloudflare documents a single response for FLUX.2 Klein 4B: the finished image a
 - Stopping an image cancels the request on the Pi and discards the result. The attempt still counts, because Cloudflare may already have done the work.
 
 To try it without a model, start the fixture with `HI_FIXTURE_FLUX=1 node tests/local-workspace.mjs` and open `/__fixture/image?ms=20000` to choose how long the next images take. Add `&error=image_timed_out&status=504` to make them fail. The simulation lives only in `tests/` and is never part of a build.
+
+## When an image fails
+
+The card explains what happened and shows a reference. Cloudflare's own [error number](https://developers.cloudflare.com/workers-ai/platform/errors/) is written to the Worker and Pi logs as `provider`, without the prompt or Cloudflare's text. On the Pi, look for `image_failed`.
+
+| Reference | Code | Meaning |
+| --- | --- | --- |
+| IMG-101 | `image_prompt_invalid` | The description is empty or longer than 2,048 characters |
+| IMG-102 | `image_prompt_blocked` | Our check refused the description |
+| IMG-103 | `image_safety_blocked` | Our check refused the finished image |
+| IMG-104 | `image_model_refused` | Cloudflare refused it (3030) |
+| IMG-105 | `image_edit_unsupported` | Editing an image was asked for |
+| IMG-201 | `image_limit` | The workspace's daily image limit is reached |
+| IMG-202 | `workers_ai_allowance` | The free daily Workers AI allowance is used (3036, or our own budget) |
+| IMG-203 | `image_provider_limit` | Another Cloudflare limit |
+| IMG-204 | `image_rate_limited` | Too many requests in a minute |
+| IMG-205, IMG-206 | `image_storage_limit`, `message_limit` | The chat is full |
+| IMG-300 | anything else | Not specific to images |
+| IMG-301 | `image_unavailable` | An unknown failure. Read the logs |
+| IMG-302 | `image_busy` | Cloudflare is out of capacity (3040) |
+| IMG-303 | `image_timed_out` | It took too long (3007, 3008, or our own limit) |
+| IMG-304 | `image_safety_unavailable` | Our check could not finish |
+| IMG-305 | `image_model_unavailable` | The model or account needs attention (3023, 3041, 3042, 5007, 5016, 5018, 5028, 5035) |
+| IMG-306 | `image_invalid` | The answer was not a usable image |
+| IMG-307 | `image_disabled` | Image generation is off in Administration |
+| IMG-401 | `image_connection_lost` | The connection dropped |
+| IMG-402 | `image_duplicate` | The request was already sent |
+
+Error 3030 reads "Your output has been flagged". Cloudflare does not document what causes it. On 22 December 2026 the same scene was refused twice with an Apple logo and accepted without it.

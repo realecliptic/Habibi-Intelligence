@@ -928,6 +928,26 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal((await callRelay({ prompt: 'A blue house in snow' }, {}, true)).status, 200);
     assert.deepEqual(capture.map(({ model }) => model), [GEMMA_MODEL, LEGACY_FLUX_MODEL, GEMMA_MODEL]);
     assert.deepEqual(capture[1].input, { prompt: 'A blue house in snow', steps: 4 });
+
+    // Cloudflare's own failures keep their meaning. Only the number leaves the relay, never the text, which can repeat the prompt.
+    const failing = (error, model = FLUX_MODEL) => ({ AI: { async run(used) {
+      if (used === model) throw Object.assign(new Error(error), { name: 'AiError' });
+      return { response: 'ALLOW' };
+    } } });
+    for (const [text, status, code, provider] of [
+      ['3030: Your output has been flagged. Private words', 422, 'image_model_refused', '3030'],
+      ['AiError: AiError: 3036: You have used up your daily free allocation', 429, 'workers_ai_allowance', '3036'],
+      ['3040: Capacity temporarily exceeded', 429, 'image_busy', '3040'],
+      ['3007: Request timeout', 504, 'image_timed_out', '3007'],
+      ['5028: This model was deprecated', 503, 'image_model_unavailable', '5028'],
+      ['Something about 3030 people', 503, 'image_unavailable', null],
+    ]) {
+      const failed = await callRelay({ prompt: 'A blue house in snow' }, failing(text));
+      assert.equal(failed.status, status);
+      assert.equal(failed.headers.get('X-HI-Provider-Code'), provider);
+      assert.deepEqual(await failed.json(), { error: code });
+    }
+    await expect(callRelay({ prompt: 'A blue house in snow' }, failing('3030: flagged', GEMMA_MODEL)), 503, 'image_safety_unavailable');
   });
 
   await t.test('image persistence, guest isolation, sharing, duplicates, retries and charged allowances', async () => {

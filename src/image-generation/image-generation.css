@@ -62,6 +62,7 @@
   background: radial-gradient(90% 120% at 50% 0, var(--accent-wash), transparent 75%), var(--surface); animation: stage-in .4s ease-out; }
 .image-issue-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
 .image-issue p { max-width: 42ch; margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.5; text-wrap: balance; }
+.image-issue-code { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; user-select: text; }
 .image-issue > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .image-issue .workspace-action { display: inline-flex; align-items: center; gap: 7px; }
 .mobile-ui .image-issue { border: 0; border-radius: 24px; background: radial-gradient(90% 120% at 50% 0, var(--accent-wash), transparent 75%), var(--surface-2); }
