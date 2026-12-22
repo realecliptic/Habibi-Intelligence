@@ -197,7 +197,7 @@ const nl: Readonly<Record<string, string>> = {
   'Administration': 'Beheer',
   'Workspace activity, provider availability and access.': 'Workspace-activiteit, beschikbaarheid van providers en toegang.',
   'Access': 'Toegang',
-  'Manage the five private workspace places and review usage.': 'Beheer de vijf privéplekken in de workspace en bekijk het gebruik.',
+  'Manage the private workspace places and review usage.': 'Beheer de privéplekken in de workspace en bekijk het gebruik.',
   'Providers': 'Providers',
   'Integrations': 'Integraties',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Verbind je eigen API-sleutel van Gemini, OpenAI of Claude.',

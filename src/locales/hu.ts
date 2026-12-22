@@ -197,7 +197,7 @@ const hu: Readonly<Record<string, string>> = {
   'Administration': 'Adminisztráció',
   'Workspace activity, provider availability and access.': 'Munkaterületi tevékenység, szolgáltatók elérhetősége és hozzáférés.',
   'Access': 'Hozzáférés',
-  'Manage the five private workspace places and review usage.': 'Kezelje a munkaterület öt privát helyét, és tekintse át a használatot.',
+  'Manage the private workspace places and review usage.': 'Kezelje a munkaterület privát helyeit, és tekintse át a használatot.',
   'Providers': 'Szolgáltatók',
   'Integrations': 'Integrációk',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Csatlakoztassa saját Gemini, OpenAI vagy Claude API-kulcsát.',

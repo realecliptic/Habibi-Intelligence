@@ -197,7 +197,7 @@ const cy: Readonly<Record<string, string>> = {
   'Administration': 'Gweinyddu',
   'Workspace activity, provider availability and access.': 'Gweithgarwch y man gwaith, argaeledd darparwyr a mynediad.',
   'Access': 'Mynediad',
-  'Manage the five private workspace places and review usage.': 'Rheolwch y pum lle preifat yn y man gwaith ac adolygwch y defnydd.',
+  'Manage the private workspace places and review usage.': 'Rheolwch y lleoedd preifat yn y man gwaith ac adolygwch y defnydd.',
   'Providers': 'Darparwyr',
   'Integrations': 'Integreiddiadau',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Cysylltwch eich allwedd API eich hun ar gyfer Gemini, OpenAI neu Claude.',

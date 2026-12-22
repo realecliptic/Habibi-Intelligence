@@ -197,7 +197,7 @@ const ga: Readonly<Record<string, string>> = {
   'Administration': 'Riarachán',
   'Workspace activity, provider availability and access.': 'Gníomhaíocht an spáis oibre, infhaighteacht soláthraithe agus rochtain.',
   'Access': 'Rochtain',
-  'Manage the five private workspace places and review usage.': 'Bainistigh na cúig áit phríobháideacha sa spás oibre agus athbhreithnigh an úsáid.',
+  'Manage the private workspace places and review usage.': 'Bainistigh na háiteanna príobháideacha sa spás oibre agus athbhreithnigh an úsáid.',
   'Providers': 'Soláthraithe',
   'Integrations': 'Comhtháthú',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Nasc d’eochair API féin do Gemini, OpenAI nó Claude.',

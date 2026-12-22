@@ -197,7 +197,7 @@ const zhHant: Readonly<Record<string, string>> = {
   'Administration': '管理',
   'Workspace activity, provider availability and access.': '工作區活動、供應商可用狀態和存取權。',
   'Access': '存取權',
-  'Manage the five private workspace places and review usage.': '管理工作區的五個私人名額並查看用量。',
+  'Manage the private workspace places and review usage.': '管理工作區的私人名額並查看用量。',
   'Providers': '供應商',
   'Integrations': '整合',
   'Connect your own Gemini, OpenAI, or Claude API key.': '連結你自己的 Gemini、OpenAI 或 Claude API 金鑰。',

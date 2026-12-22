@@ -197,7 +197,7 @@ const ja: Readonly<Record<string, string>> = {
   'Administration': '管理',
   'Workspace activity, provider availability and access.': 'ワークスペースの利用状況、プロバイダの稼働状況、アクセス。',
   'Access': 'アクセス',
-  'Manage the five private workspace places and review usage.': 'ワークスペースの5つの非公開枠を管理し、使用状況を確認します。',
+  'Manage the private workspace places and review usage.': 'ワークスペースの非公開枠を管理し、使用状況を確認します。',
   'Providers': 'プロバイダ',
   'Integrations': '連携',
   'Connect your own Gemini, OpenAI, or Claude API key.': '自分の Gemini、OpenAI、Claude の API キーを接続します。',

@@ -197,7 +197,7 @@ const vi: Readonly<Record<string, string>> = {
   'Administration': 'Quản trị',
   'Workspace activity, provider availability and access.': 'Hoạt động của không gian làm việc, tình trạng nhà cung cấp và quyền truy cập.',
   'Access': 'Quyền truy cập',
-  'Manage the five private workspace places and review usage.': 'Quản lý năm chỗ riêng trong không gian làm việc và xem mức sử dụng.',
+  'Manage the private workspace places and review usage.': 'Quản lý các chỗ riêng trong không gian làm việc và xem mức sử dụng.',
   'Providers': 'Nhà cung cấp',
   'Integrations': 'Tích hợp',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Kết nối khóa API Gemini, OpenAI hoặc Claude của riêng bạn.',
