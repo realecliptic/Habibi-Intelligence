@@ -166,6 +166,11 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal(loginPage.headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
     assert.match(loginPage.headers.get('Content-Security-Policy'), /https:\/\/accounts\.google\.com\/gsi\/client/u);
     assert.match(await loginPage.text(), /google-login\.js/u);
+    const home = await (await call('/')).text();
+    assert.match(home, /href="\/login">Sign in/u);
+    assert.match(await (await call('/', { headers: { Cookie: '__Host-hi-google=' + key() } })).text(), /href="\/workspace">Open workspace/u);
+    for (const [, id] of home.matchAll(/(?:href="#|aria-controls="|aria-labelledby=")([\w-]+)"/gu)) assert.match(home, new RegExp(`id="${id}"`, 'u'), id);
+    assert.doesNotMatch(home, /<script(?![^>]+src=)|\bon[a-z]+="|raspberry|sqlite/iu);
     const help = await call('/help');
     assert.match(await help.text(), /Help centre[\s\S]+id="troubleshooting"[\s\S]+id="support"/u);
     assert.equal((await call('/access-denied')).status, 403);

@@ -102,6 +102,7 @@ export function renderHelpPage() {
     ['troubleshooting', 'Fix a problem'],
     ['security', 'Account security'],
     ['data', 'Privacy and your data'],
+    ['accessibility', 'Accessibility'],
     ['support', 'Contact and support'],
   ];
   return renderArticle('Help centre', `
@@ -162,6 +163,11 @@ export function renderHelpPage() {
     <section id="data" class="help-section">
       <h2>Privacy and your data</h2>
       <p>Saved conversations belong to your workspace account. The selected provider processes your prompt and recent conversation context. <strong>Settings → Privacy</strong> includes account data export and deletion. See the <a href="/privacy">Privacy Policy</a> for storage and retention details and the <a href="/legal/cookies">Cookie Policy</a> for sign-in cookies and browser storage.</p>
+    </section>
+    <section id="accessibility" class="help-section">
+      <h2>Accessibility</h2>
+      <p>Habibi Intelligence works with a keyboard and with screen readers, and it follows your device’s reduced motion and contrast settings. In <strong>Settings → Accessibility</strong> you can also change these for the workspace itself.</p>
+      <p>If something is difficult to use, tell us what you were doing and which device you were on at ${contact}.</p>
     </section>
     <section id="support" class="help-section">
       <h2>Contact and support</h2>

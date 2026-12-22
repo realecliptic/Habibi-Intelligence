@@ -1,6 +1,6 @@
 # Habibi Intelligence project status
 
-Last updated 20 December 2026
+Last updated 22 December 2026
 
 ## Stage 1 — Website design
 
@@ -11,6 +11,7 @@ Last updated 20 December 2026
 | Composer and conversations | Completed | Local drafting, Markdown and code formatting, copy controls, timestamps, and loading and error states |
 | Settings and public policies | Completed | Appearance, account and usage placeholders, provider availability, and links to privacy, terms and cookie policies |
 | Navigation and responsive verification | Completed | Checked at 1440, 820 and 390 pixels. The mobile drawer moves focus on opening, closes on Escape and restores focus |
+| Public website | In review | Redesigned to match the installed app: product page with prewritten demonstrations, model, privacy, installation and FAQ sections. The sign-in, two-factor and access screens keep their earlier design at the owner's request. Page code is in `functions/_home-page.ts` and `functions/_site.ts`, with styles in `public/site.css` and `public/home.css`. Screenshots in `public/site/` use sample data. Sign-in logic is unchanged |
 | Production passcode gate | Completed | Verified on the custom HTTPS domain in the earlier preview release |
 
 The current development checkout meets the Stage 1 visual criteria. Unsent composer text in the signed-in workspace survives a refresh in the same browser tab. The sidebar shows the account’s saved chats. Guest messages stay in the open tab.
