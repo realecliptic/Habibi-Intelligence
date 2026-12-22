@@ -13,3 +13,14 @@ The app reserves estimated neurons for Gemma text and FLUX before sending reques
 Saved images are JPEG BLOBs in the existing SQLite database and follow the permissions, deletion, backup and export rules of their chat. Guest and temporary images remain in the open tab. Explicit regeneration uses another request and keeps the earlier image available. The workspace currently accepts text prompts for image generation. Old images retain their FLUX.1 Schnell caption, and new images carry their FLUX.2 model attribution through sharing and exports.
 
 [Model schema](https://developers.cloudflare.com/workers-ai/models/flux-2-klein-4b/) · [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+## Progress while an image is created
+
+Cloudflare documents a single response for FLUX.2 Klein 4B: the finished image as Base64. It has no streaming, step reports, previews, queue position or timing. The percentage is therefore an estimate, and the interface always shows it with ≈.
+
+- `src/image-generation/progress.ts` holds the estimate. `IMAGE_PROGRESS.fallbackMs` is used until a device has its own history, and the other values there set the history length, the cap and when a wait counts as long.
+- The browser stores only durations, under `hi-image-timing-v1`, and the start time of images in progress, under `hi-image-runs-v1`.
+- A model or output size change starts a new history.
+- Stopping an image cancels the request on the Pi and discards the result. The attempt still counts, because Cloudflare may already have done the work.
+
+To try it without a model, start the fixture with `HI_FIXTURE_FLUX=1 node tests/local-workspace.mjs` and open `/__fixture/image?ms=20000` to choose how long the next images take. Add `&error=image_timed_out&status=504` to make them fail. The simulation lives only in `tests/` and is never part of a build.

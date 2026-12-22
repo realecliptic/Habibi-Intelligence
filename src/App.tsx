@@ -1,4 +1,6 @@
 import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
+import type { ImageProblem } from './image-generation/ImageIssue';
+import { startImageRun, type ImageRun } from './image-generation/progress';
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { fileInstruction, fileRequest } from './generated-file-contract';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
@@ -73,6 +75,9 @@ export default function App() {
   const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
   const [guestImageEnabled, setGuestImageEnabled] = useState(false);
   const [guestGenerating, setGuestGenerating] = useState(false);
+  const [guestImageRun, setGuestImageRun] = useState<ImageRun>();
+  const [guestImageProblem, setGuestImageProblem] = useState<ImageProblem>();
+  const guestImageRequest = useRef<AbortController>(undefined);
   const guestImageBusy = useRef(false);
   const [input, setInput] = useState('');
   const [notice, setNotice] = useState('');
@@ -313,22 +318,33 @@ export default function App() {
     return true;
   }
 
-  async function guestImage(prompt: string) {
+  async function guestImage(promptId: string, prompt: string) {
     if (guestImageBusy.current) return;
     guestImageBusy.current = true;
     setGuestGenerating(true);
+    const controller = new AbortController();
+    guestImageRequest.current = controller;
+    const { run, end } = startImageRun(promptId);
+    let arrived = false;
+    setGuestImageRun(run);
+    setGuestImageProblem(undefined);
     try {
       const response = await fetch('/api/guest-image', {
-        method: 'POST', headers: { 'X-HI-CSRF': '1', 'Content-Type': 'application/json' },
+        method: 'POST', signal: controller.signal, headers: { 'X-HI-CSRF': '1', 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, attemptId: crypto.randomUUID() }),
       });
       const data = await response.json();
       if (!response.ok) throw new WorkspaceRequestError(data.error === 'provider_rate_limited' ? 'image_rate_limited' : data.error);
       const reply: SavedMessage = data;
+      arrived = true;
       setGuestMessages((current) => [...current, reply]);
     } catch (error) {
-      setNotice(error instanceof WorkspaceRequestError ? error.message : 'Image generation is temporarily unavailable.');
+      const failure = error instanceof WorkspaceRequestError ? error : new WorkspaceRequestError('image_unavailable');
+      setGuestImageProblem(controller.signal.aborted ? { promptId, code: 'stopped', message: 'Image creation stopped.' }
+        : { promptId, code: failure.code, message: failure.message });
     } finally {
+      end(arrived);
+      setGuestImageRun(undefined);
       guestImageBusy.current = false;
       setGuestGenerating(false);
     }
@@ -345,9 +361,10 @@ export default function App() {
       if (fromDraft) { updateDraft(''); attachments.clear(); setImageMode('auto'); }
     };
     if (workspace.mode === 'guest') {
-      setGuestMessages((current) => [...current, { id: crypto.randomUUID(), role: 'user', text, imagePrompt: true }]);
+      const id = crypto.randomUUID();
+      setGuestMessages((current) => [...current, { id, role: 'user', text, imagePrompt: true }]);
       saved();
-      await guestImage(text);
+      await guestImage(id, text);
     } else if (workspace.mode === 'ready') {
       await workspace.save(text, active?.provider ?? (temporary ? temporaryProvider : selectedModel), responseMode, saved, [], true);
     }
@@ -462,7 +479,7 @@ export default function App() {
       onKeyDown={onKeyDown}
       inputRef={inputRef}
       loading={workspace.busy || guestGenerating}
-      onStop={workspace.replyDraft !== null && !workspace.replyDraft.image && (!workspace.replyDraft.restored || workspace.replyDraft.stoppable) ? workspace.stopReply : undefined}
+      onStop={guestGenerating ? () => guestImageRequest.current?.abort() : workspace.replyDraft !== null && (!workspace.replyDraft.restored || workspace.replyDraft.stoppable) ? workspace.stopReply : undefined}
       readOnly={workspace.busy || guestGenerating || !device.online || workspace.replyDraft?.restored === true}
       maxLength={imageSelected ? FLUX_PROMPT_LIMIT : attachments.remaining}
       imageTool={imageEnabled ? { active: imageSelected, toggle: (active) => setImageMode(active ? 'image' : 'text') } : undefined}
@@ -655,7 +672,8 @@ export default function App() {
             filePending={workspace.replyDraft?.file}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
-            imagePending={guestGenerating || workspace.replyDraft?.image}
+            imageRun={guestImageRun ?? workspace.replyDraft?.image}
+            imageProblem={workspace.mode === 'guest' ? guestImageProblem : workspace.imageProblem}
             pendingNote={workspace.mode === 'guest' ? <>{t('Guests don’t get AI replies.')} <a href="/login">{t('Sign in with Google')}</a> {t('to chat with Gemma 4.')}</> : undefined}
             imageScope={owner && active && !temporary ? { owner, id: active.id } : undefined}
             onImageRegenerate={imageEnabled ? (prompt) => { void sendImage(prompt, false); } : undefined}
@@ -668,7 +686,7 @@ export default function App() {
             } : undefined}
             onRetry={!workspace.busy && !workspace.replyDraft?.restored && !guestGenerating && displayedMessages.at(-1)?.role === 'user'
               && (displayedMessages.at(-1)?.imagePrompt ? imageEnabled : canGenerate && workspace.mode !== 'guest')
-              ? () => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.text);
+              ? () => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.id!, guestMessages.at(-1)!.text);
                 else workspace.retryReply(responseMode); } : undefined}
             copied={copied}
             copyMessage={copyMessage}

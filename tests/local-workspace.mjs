@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { Readable } from 'node:stream';
+import { setTimeout as wait } from 'node:timers/promises';
 import { OAuth2Client } from 'google-auth-library';
 import { approveAccount, googleVerifier, issueChallenge, signIn } from '../backend/google-auth.mjs';
 import { certificates, clientId, eventClaims, eventKeys, eventSigner, fixtureToken } from './google-fixture.mjs';
@@ -12,8 +13,9 @@ import { adapters } from '../backend/provider-contract.ts';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
 import { securityEventVerifier } from '../backend/risc.mjs';
+import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
 import { RISC_PATH } from '../src/risc-contract.ts';
-import { openWorkspace } from '../backend/storage.mjs';
+import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 import { fileRequest } from '../src/generated-file-contract.ts';
 
 const port = Number(process.env.HI_FIXTURE_PORT ?? 4197);
@@ -94,8 +96,16 @@ const backendKey = key();
 const previewPinFile = process.env.HI_FIXTURE_PIN_FILE;
 const initialPin = previewPinFile ? key() : '246810';
 OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
-const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
-if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
+const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/sample-1024.jpg', import.meta.url)) : undefined;
+/*
+ * Simulated image generation. It never contacts a model. /__fixture/image?ms=20000 sets how long each later request takes.
+ * Add &error=image_timed_out, or any other image error code with its &status, to make it fail at the end instead.
+ */
+let imageSimulation = { ms: 350 };
+if (fixtureImage) {
+  db.prepare('UPDATE flux_settings SET guest = 1, daily = 100, guestDaily = 100, sharedDaily = 100 WHERE id = 1').run();
+  db.prepare('UPDATE provider_limits SET perMinute = 100 WHERE provider = ?').run(FLUX_USAGE_PROVIDER);
+}
 const googleEvents = eventSigner();
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
   verifySecurityEvent: securityEventVerifier(clientId, eventKeys(() => [googleEvents.jwk])),
@@ -105,8 +115,10 @@ const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), cl
     return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' },
       ...(compare ? [{ title: 'Specifications', url: 'https://example.org/specs', excerpt: 'Full model specifications.' }] : [])] };
   } : undefined,
-  flux: fixtureImage ? async () => {
-    await new Promise((resolve) => setTimeout(resolve, 350));
+  flux: fixtureImage ? async (_prompt, stopped) => {
+    const { ms, error, status } = imageSimulation;
+    await wait(ms, undefined, { signal: stopped });
+    if (error) throw new WorkspaceError(status, error);
     return fixtureImage;
   } : undefined,
 });
@@ -178,6 +190,12 @@ const handleRequest = async (req, res) => {
         'Location': twoFactorRequired ? '/two-factor' : '/workspace', 'Cache-Control': 'no-store',
       });
       res.end();
+      return;
+    }
+    if (url.pathname === '/__fixture/image') {
+      imageSimulation = { ms: Math.min(120_000, Math.max(0, Number(url.searchParams.get('ms')) || 350)),
+        error: url.searchParams.get('error'), status: Number(url.searchParams.get('status')) || 503 };
+      res.writeHead(204).end();
       return;
     }
     if (url.pathname === '/__fixture/google-event') {

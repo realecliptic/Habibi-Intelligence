@@ -1,0 +1,74 @@
+/*
+ * The live canvas, its progress capsule and the reveal. The canvas covers the finished image and dissolves above it, so
+ * the reveal has no empty, white or black frame. Colours come from the accent palettes in renderer.ts.
+ */
+.image-stage { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: light-dark(#f1eaff, #0d0720); isolation: isolate; animation: stage-in .5s ease-out; }
+.image-stage > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+[data-handover] .image-stage { animation: none; }
+@keyframes stage-in { from { opacity: 0; } }
+
+.image-stage-mark { position: absolute; inset: 0; display: grid; place-items: center; color: light-dark(#7b45d8, #fff); }
+.image-stage-mark > div { animation: stage-mark-in 1.1s cubic-bezier(.2, .8, .25, 1); }
+[data-handover] :is(.image-stage-mark > div, .image-status > span) { animation: none; }
+.image-stage-mark .brand-mark { display: block; filter: drop-shadow(0 0 16px light-dark(rgb(255 255 255 / 90%), color-mix(in srgb, var(--accent) 70%, transparent))); }
+.image-stage-mark .brand-mark .mark-light { stop-color: light-dark(var(--accent), #fff); }
+.image-stage-mark .brand-mark .mark-middle { stop-color: light-dark(var(--accent-fill), color-mix(in srgb, var(--accent) 45%, #fff)); }
+.image-stage-mark .brand-mark .mark-deep { stop-color: light-dark(var(--accent-fill), var(--accent)); }
+@keyframes stage-mark-in { from { opacity: 0; scale: .7; rotate: -50deg; } }
+
+/* Glass, drawn like the installed app's: a fill, a lit rim and a soft contact shadow. */
+.image-capsule {
+  position: absolute; inset-block-end: 14px; inset-inline: 0; margin-inline: auto; display: flex; align-items: center; gap: 9px; width: fit-content; max-width: calc(100% - 24px); min-height: 46px;
+  padding-block: 7px; padding-inline: 11px 16px; border-radius: 23px; color: light-dark(#241536, #fff); font-size: 14px; line-height: 1.25;
+  background: linear-gradient(152deg, light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 16%)), transparent 45%), light-dark(rgb(255 255 255 / 62%), rgb(22 14 38 / 52%));
+  box-shadow: inset 0 0 0 .5px light-dark(rgb(28 18 48 / 10%), rgb(255 255 255 / 16%)), inset .75px 1px .5px light-dark(#fff, rgb(255 255 255 / 34%)), inset -.75px -1px .5px light-dark(#fff, rgb(255 255 255 / 14%)), 0 8px 24px -6px light-dark(rgb(48 24 96 / 26%), rgb(0 0 0 / 50%));
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+}
+.image-ring { flex: none; rotate: -90deg; overflow: visible; }
+.image-ring circle { fill: none; stroke: light-dark(rgb(36 21 54 / 15%), rgb(255 255 255 / 22%)); stroke-width: 2.6; }
+.image-ring circle + circle { stroke: light-dark(var(--accent-fill), #fff); stroke-linecap: round; }
+.image-percent { flex: none; min-width: 2.7em; white-space: nowrap; font-weight: 640; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.image-status { min-width: 0; color: light-dark(#412f55, rgb(255 255 255 / 90%)); }
+.image-status > span { display: block; animation: status-in .4s ease-out; }
+.image-status small { display: block; color: light-dark(#5b4870, rgb(255 255 255 / 78%)); font-size: 12px; font-variant-numeric: tabular-nums; }
+.image-status small:empty { display: none; }
+@keyframes status-in { from { opacity: 0; translate: 0 5px; } }
+
+/* Room for the caption and controls is held from the start, so nothing moves when they appear. */
+.generated-image[data-stage="waiting"] :is(figcaption, .image-tools) { visibility: hidden; }
+.generated-image[data-stage="revealing"] :is(figcaption, .image-tools) { animation: controls-in .4s .42s ease-out backwards; }
+@keyframes controls-in { from { opacity: 0; } }
+/* A new message normally fades in. This one takes over from the canvas in the same place. */
+.message:has(> .message-body > [data-handover]) { animation: none; }
+
+/* The reveal: the ring completes and glows, then the image sharpens as the canvas dissolves and light crosses it once. */
+.image-stage.is-finishing { background: none; pointer-events: none; }
+.is-finishing > canvas { animation: canvas-out .52s .2s cubic-bezier(.4, 0, .3, 1) forwards; }
+.is-finishing > .image-stage-mark { animation: canvas-out .2s forwards; }
+.is-finishing > .image-capsule { animation: capsule-out .3s .4s ease-in forwards; }
+.is-finishing .image-ring { animation: ring-light .5s ease-out; }
+[data-stage="revealing"] .image-frame > img { animation: image-sharpen .6s .2s cubic-bezier(.2, .7, .25, 1) backwards; }
+[data-stage="revealing"] .image-frame::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: light-sweep .62s .2s ease-out;
+  background: linear-gradient(112deg, transparent 38%, rgb(255 255 255 / 34%) 50%, transparent 62%);
+}
+@keyframes canvas-out { to { opacity: 0; } }
+@keyframes capsule-out { to { opacity: 0; scale: .94; } }
+@keyframes ring-light { 45% { filter: drop-shadow(0 0 7px light-dark(var(--accent-fill), #fff)); scale: 1.14; } }
+@keyframes image-sharpen { from { filter: blur(20px) saturate(1.25); transform: scale(1.06); } }
+@keyframes light-sweep { from { opacity: 1; transform: translateX(-70%); } to { opacity: 1; transform: translateX(80%); } }
+
+.image-issue { display: grid; justify-items: center; align-content: center; gap: 12px; width: 640px; max-width: 100%; min-height: 230px; padding: 26px 22px; border: 1px solid var(--line); border-radius: 12px; text-align: center;
+  background: radial-gradient(90% 120% at 50% 0, var(--accent-wash), transparent 75%), var(--surface); animation: stage-in .4s ease-out; }
+.image-issue-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
+.image-issue p { max-width: 42ch; margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.5; text-wrap: balance; }
+.image-issue > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.image-issue .workspace-action { display: inline-flex; align-items: center; gap: 7px; }
+.mobile-ui .image-issue { border: 0; border-radius: 24px; background: radial-gradient(90% 120% at 50% 0, var(--accent-wash), transparent 75%), var(--surface-2); }
+.mobile-ui .image-issue p { font-size: var(--type-subhead); }
+.mobile-ui .image-capsule { font-size: var(--type-subhead); }
+
+:root[data-high-contrast] .image-capsule { background: light-dark(#fff, #120a20); box-shadow: inset 0 0 0 1.5px light-dark(#241536, #fff); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .image-capsule { background: light-dark(rgb(255 255 255 / 92%), rgb(22 14 38 / 88%)); }
+}

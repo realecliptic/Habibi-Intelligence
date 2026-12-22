@@ -109,8 +109,7 @@
 @keyframes streaming { from { opacity: .35; } }
 .mobile-ui .response-status { color: var(--muted); font-size: var(--type-callout); }
 .mobile-ui .response-dots { display: none; }
-.mobile-ui .image-generating { width: min(300px, 100%); min-height: 220px; border: 0; border-radius: 24px; background: linear-gradient(160deg, var(--accent-wash), transparent), var(--surface-2); font-size: var(--type-subhead); }
-.mobile-ui .generated-image > img { border: 0; border-radius: 24px; }
+.mobile-ui .generated-image .image-frame { border: 0; border-radius: 24px; }
 .mobile-ui .generated-image figcaption { font-size: var(--type-footnote); }
 .mobile-ui .generated-file { padding: 12px 14px; border: 0; border-radius: 20px; background: var(--surface-2); }
 .mobile-ui .generated-file strong { font-size: var(--type-subhead); font-weight: 550; }

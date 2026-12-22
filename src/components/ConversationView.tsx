@@ -1,9 +1,11 @@
 import { attachmentTextCost } from '../attachment-contract';
 import { ImageReply } from './ImageReply';
+import { ImageIssue, type ImageProblem } from '../image-generation/ImageIssue';
+import type { ImageRun } from '../image-generation/progress';
 import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
-import { ArrowDown, Check, Copy, GitBranch, Image as Picture, Info, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from '../icons';
+import { ArrowDown, Check, Copy, GitBranch, Info, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from '../icons';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
@@ -26,7 +28,8 @@ type ConversationViewProps = {
   actions?: ReactNode;
   workspaceStatus: ReactNode;
   partialReply: string | null;
-  imagePending?: boolean;
+  imageRun?: ImageRun;
+  imageProblem?: ImageProblem;
   recovering?: boolean;
   filePending?: boolean;
   searching?: boolean;
@@ -52,7 +55,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imagePending, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imageRun, imageProblem, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -68,6 +71,12 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   const [copiedIndex, setCopiedIndex] = useState<number>();
   const [showLatest, setShowLatest] = useState(false);
   const [editor, setEditor] = useState<{ id: string; text: string }>();
+  const tail = messages.at(-1);
+  // Remembers the canvas that was showing for a prompt, so the image that answers it can take over from there.
+  const [lastRun, setLastRun] = useState<{ run: ImageRun; promptId?: string }>();
+  if (imageRun && lastRun?.run !== imageRun) setLastRun({ run: imageRun, promptId: tail?.id });
+  const revealRun = lastRun && !imageRun && tail?.generatedImage && messages.at(-2)?.id === lastRun.promptId ? lastRun.run : undefined;
+  const problem = !imageRun && tail?.role === 'user' && tail.imagePrompt && imageProblem?.promptId === tail.id ? imageProblem : undefined;
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -114,11 +123,11 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
     if (!scroll) return;
     const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 48;
     // New text or a closing keyboard can move the end away before this event arrives.
-    // On mobile, only a real move up the page stops following the reply.
+    // Only a real move up the page stops following the reply.
     const last = lastScroll.current;
     const movedUp = last.top - scroll.scrollTop > Math.max(0, scroll.clientHeight - last.height) + 1;
     lastScroll.current = { top: scroll.scrollTop, height: scroll.clientHeight };
-    followLatest.current = atEnd || (mobile && followLatest.current && !movedUp);
+    followLatest.current = atEnd || (followLatest.current && !movedUp);
     setShowLatest(!followLatest.current);
   }
 
@@ -187,6 +196,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
                   {message.generatedImage ? <ImageReply key={message.id} image={message.generatedImage} busy={busy}
+                    run={index === messages.length - 1 ? revealRun : undefined} onRevealed={() => setLastRun(undefined)}
                     file={imageScope && message.id ? `/generated-image/${imageScope.owner}/${imageScope.id}/${message.id}` : undefined}
                     regenerate={onImageRegenerate && imagePrompt ? () => onImageRegenerate(imagePrompt) : undefined}
                     revise={onImageRevise && imagePrompt ? () => onImageRevise(imagePrompt) : undefined} /> : message.role === 'assistant' ? (
@@ -249,24 +259,28 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
               </article>
               );
             })}
-            {(partialReply !== null || imagePending) && (
+            {(partialReply !== null || imageRun) && (
               <article className="message message-assistant">
                 {/* The mark gives way to the text, so a finished reply does not shift up when it disappears. */}
-                {mobile ? !partialReply && <BrandMark size={28} className="is-thinking" />
+                {mobile ? !partialReply && !imageRun && <BrandMark size={28} className="is-thinking" />
                   : <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
                 <div className={partialReply ? 'message-body is-streaming' : 'message-body'}>
                   <div className="message-label">Habibi Intelligence</div>
-                  {imagePending ? <div className="image-generating" role="status"><Picture size={21} aria-hidden="true" />{t('Creating your image…')}</div>
+                  {imageRun ? <ImageReply key={imageRun.startedAt} run={imageRun} busy regenerate={onImageRegenerate && (() => undefined)} revise={onImageRevise && (() => undefined)} />
                     : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
                     : !recovering && <PreparingResponse searching={searching} filePending={filePending} />}
-                  {recovering && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
+                  {recovering && !imageRun && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
             )}
-            {pendingNote && partialReply === null && !imagePending && !onRetry && messages.at(-1)?.role === 'user'
+            {pendingNote && partialReply === null && !imageRun && !onRetry && messages.at(-1)?.role === 'user'
               && <p className="conversation-note" role="note">{pendingNote}</p>}
-            {onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
-              {t(messages.at(-1)?.imagePrompt ? 'Retry image' : 'Try reply again')}
+            {problem ? <article className="message message-assistant">
+              {!mobile && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
+              <div className="message-body"><ImageIssue problem={problem} onRetry={onRetry} onRevise={onImageRevise && (() => onImageRevise(tail!.text))} /></div>
+            </article>
+              : onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
+              {t(tail?.imagePrompt ? 'Retry image' : 'Try reply again')}
             </button>}
           </div>
         </div>

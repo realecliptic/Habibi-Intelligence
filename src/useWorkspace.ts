@@ -8,6 +8,8 @@ import {
 
 import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply } from './generation-stream';
 import { fileRequest } from './generated-file-contract';
+import { endImageRun, findImageRun, startImageRun, type ImageRun } from './image-generation/progress';
+import type { ImageProblem } from './image-generation/ImageIssue';
 import { recentGemmaContext } from './gemma-relay-contract';
 
 let accountId: string | undefined;
@@ -197,7 +199,8 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: true; file?: boolean; recovering?: boolean; searching?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
+  const [imageProblem, setImageProblem] = useState<ImageProblem>();
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
   const restoredGeneration = useRef<{ controller: AbortController; chatId: string; promptId: string; attemptId?: string } | null>(null);
 
@@ -271,10 +274,12 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     const prompt = lastPrompt.id;
     const resume = async () => {
       const status = await workspaceRequest<{ state: string; stoppable?: boolean; attemptId?: string }>('/conversations/' + activeId + '/generation/' + prompt, 'GET', undefined, signal);
+      if (!signal.aborted && status.state !== 'running') endImageRun(prompt);
       if (signal.aborted || status.state === 'idle') return;
       if (status.stoppable) restoredGeneration.current = { controller, chatId: activeId, promptId: prompt, attemptId: status.attemptId };
-      setReplyDraft({ text: '', recovering: true, restored: true, stoppable: status.stoppable, ...(lastPrompt.imagePrompt && { image: true }) });
+      setReplyDraft({ text: '', recovering: true, restored: true, stoppable: status.stoppable, ...(lastPrompt.imagePrompt && { image: findImageRun(prompt, lastPrompt.timestamp) }) });
       const message = await recoverGeneration(activeId, prompt, signal, accountHeaders(), GENERATION_LEASE_AGE, replacing);
+      if (message) endImageRun(prompt);
       if (message && !signal.aborted) {
         const chat = await workspaceRequest<SavedConversation>('/conversations/' + activeId, 'GET', undefined, signal);
         if (!signal.aborted) updateConversation(chat);
@@ -388,18 +393,24 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
     generation.current = { controller, chatId: chat.id, prompt, temporary, attemptId: replacement?.attemptId };
     const lastPrompt = chat.messages.find((message) => message.id === prompt);
     const wantsImage = lastPrompt?.imagePrompt === true;
-    setReplyDraft({ text: '', replace, ...(wantsImage && { image: true }), file: Boolean(lastPrompt && !wantsImage && fileRequest(lastPrompt.text)) });
+    const imageAttempt = wantsImage ? crypto.randomUUID() : undefined;
+    if (imageAttempt) generation.current.attemptId = imageAttempt;
+    const imageRun = wantsImage ? startImageRun(prompt) : undefined;
+    let imageArrived = false;
+    setImageProblem(undefined);
+    setReplyDraft({ text: '', replace, ...(imageRun && { image: imageRun.run }), file: Boolean(lastPrompt && !wantsImage && fileRequest(lastPrompt.text)) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
       const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
-        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: crypto.randomUUID() }, controller.signal,
+        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt }, controller.signal,
         temporary ? undefined : { id: chat.id, promptId: prompt })
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
           tone, controller.signal, accountHeaders(), onDelta, onSearch)
         : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
           () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), onSearch);
+      imageArrived = wantsImage;
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };
       if (temporary) {
@@ -410,14 +421,16 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         const stopping = generation.current?.stopping;
         await stopping;
         if (temporary) {
-          if (current === version.current) report('Temporary reply stopped.');
+          if (wantsImage) setImageProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
+          else if (current === version.current) report('Temporary reply stopped.');
         } else if (stopping && current === version.current) {
           const saved = await workspaceRequest<SavedConversation>('/conversations/' + chat.id);
           if (current !== version.current) return;
           updateConversation(saved);
           const position = saved.messages.findIndex(({ id }) => id === prompt);
           const final = position >= 0 ? saved.messages[position + 1] : undefined;
-          report(final?.role === 'assistant' && final.id !== replace ? 'The reply finished and was saved.'
+          if (wantsImage && final?.role !== 'assistant') setImageProblem({ promptId: prompt, code: 'stopped', message: 'Image creation stopped.' });
+          else report(final?.role === 'assistant' && final.id !== replace ? 'The reply finished and was saved.'
             : replace ? 'Stopped. The previous reply is still saved.' : 'Stopped. Your message is saved.');
         } else if (current === version.current) {
           report('Stopped. Your message is saved.');
@@ -427,8 +440,14 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
       if (error instanceof GenerationError && error.code === 'provider_paused') {
         void workspaceRequest<WorkspaceProviderState>('/auth/session').then(updateProviders).catch(() => undefined);
       }
-      throw new WorkspaceRequestError(error instanceof GenerationError || error instanceof WorkspaceRequestError ? error.code : 'provider_unavailable');
+      const failure = new WorkspaceRequestError(error instanceof GenerationError || error instanceof WorkspaceRequestError ? error.code : 'provider_unavailable');
+      if (wantsImage && failure.code !== 'sign_in_required') {
+        setImageProblem({ promptId: prompt, code: failure.code, message: failure.message });
+        return;
+      }
+      throw failure;
     } finally {
+      imageRun?.end(imageArrived);
       generation.current = null;
       setReplyDraft(null);
     }
@@ -460,7 +479,13 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
         await workspaceRequest('/conversations/' + restored.chatId + '/stop', 'POST', {
           promptId: restored.promptId, attemptId: restored.attemptId,
         });
-        updateConversation(await workspaceRequest<SavedConversation>('/conversations/' + restored.chatId));
+        const saved = await workspaceRequest<SavedConversation>('/conversations/' + restored.chatId);
+        updateConversation(saved);
+        const last = saved.messages.at(-1);
+        if (last?.id === restored.promptId && last.imagePrompt) {
+          endImageRun(last.id);
+          setImageProblem({ promptId: last.id, code: 'stopped', message: 'Image creation stopped.' });
+        }
       });
       return;
     }
@@ -603,7 +628,7 @@ export function useWorkspace(report: (message: string) => void, guest: boolean) 
   }
 
   return {
-    mode, account, active, temporary, busy, replyDraft, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
+    mode, account, active, temporary, busy, replyDraft, imageProblem, retryReply, regenerateReply, stopReply, resetActive, open, save, rename, remove,
     organize, editMessage, branch, rateReply, changeFolder, savePreference, updateProviders,
     markShared(id: string) {
       setActive((chat) => chat?.id === id ? { ...chat, shared: 1 } : chat);

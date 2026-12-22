@@ -32,6 +32,18 @@ export function stopAccountGenerations(owner, provider) {
   }
 }
 
+/** Lets a person stop work that answers in one piece. Call done when it ends, whatever the outcome. */
+export function trackGeneration(owner, id, prompt, attemptId) {
+  const key = `${owner}/${id}/${prompt}`;
+  const controller = new AbortController();
+  const finished = Promise.withResolvers();
+  active.set(key, { controller, attemptId, finished: finished.promise });
+  return { signal: controller.signal, done() {
+    if (active.get(key)?.controller === controller) active.delete(key);
+    finished.resolve();
+  } };
+}
+
 export async function stopConversation(owner, id, prompt, attemptId) {
   const job = active.get(`${owner}/${id}/${prompt}`);
   if (job && job.attemptId === attemptId) {
