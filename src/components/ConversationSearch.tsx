@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { ArrowUpRight, Clock3, MessageSquare, Search, X } from 'lucide-react';
+import { ArrowUpRight, Clock3, MessageSquare, Search, X } from '../icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   SEARCH_MIN_LENGTH, SEARCH_QUERY_LIMIT, type ConversationSearchHit,

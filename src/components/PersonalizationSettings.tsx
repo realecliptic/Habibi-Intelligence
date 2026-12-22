@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check } from '../icons';
 import { ACCENT_COLORS, CHAT_TEXT_SIZES, LANGUAGE_DETAILS, THEME_MODES, type AppearancePreferences, type WorkspaceLanguageCode } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
 

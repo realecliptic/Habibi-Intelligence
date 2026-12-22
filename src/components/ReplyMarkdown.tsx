@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Nodes, Root } from 'mdast';
 import { safeSourceUrl } from '../web-search-contract';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy } from '../icons';
 import { useIsMobileUI } from '../mobile-ui-v3/context';
 import { useCopy } from '../workspace-language';
 import 'katex/dist/katex.min.css';

@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, CircleAlert, RefreshCw, Users } from 'lucide-react';
+import { Activity, ArrowRight, CircleAlert, RefreshCw, Users } from '../icons';
 import { useEffect, useState } from 'react';
 import { models } from '../design';
 import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';

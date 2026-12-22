@@ -3,8 +3,8 @@ import { motionReduced } from './context';
 
 /**
  * Lets a surface follow the finger and close when it is dragged far or fast enough.
- * `left` suits the sidebar and `down` suits bottom sheets. The gesture only starts on
- * `[data-drag-handle]` for sheets, so a sheet's own content still scrolls.
+ * `left` suits the sidebar and `down` suits bottom sheets. A sheet follows the finger from its
+ * `[data-drag-handle]`, or from content that is already scrolled to its top, as native sheets do.
  */
 export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down', onDismiss: () => void, enabled: boolean) {
   const ref = useRef<T>(null);
@@ -15,6 +15,7 @@ export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down
     const horizontal = direction === 'left';
     let start: { x: number; y: number; time: number } | undefined;
     let dragging = false;
+    let scroller: Element | null = null;
     let distance = 0;
     const reset = () => { start = undefined; dragging = false; distance = 0; element.style.transition = ''; element.style.transform = ''; };
     const begin = (event: TouchEvent) => {
@@ -22,7 +23,10 @@ export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down
       const target = event.target as Element;
       reset();
       // Leave the edge of the screen to the system's own gesture.
-      if (event.touches.length !== 1 || (horizontal ? touch.clientX <= 24 : !target.closest('[data-drag-handle]'))) return;
+      if (event.touches.length !== 1 || (horizontal && touch.clientX <= 24)) return;
+      scroller = horizontal || target.closest('[data-drag-handle]') ? null : target.closest('.sheet-content');
+      if (!horizontal && !scroller && !target.closest('[data-drag-handle]')) return;
+      if (scroller && scroller.scrollTop > 0) return;
       start = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
     };
     const move = (event: TouchEvent) => {
@@ -31,7 +35,10 @@ export function useSwipeDismiss<T extends HTMLElement>(direction: 'left' | 'down
       const x = touch.clientX - start.x;
       const y = touch.clientY - start.y;
       if (!dragging) {
+        // Claim a downward pull at the top at once. After the first movement the browser would start its own scroll.
+        if (scroller && y > Math.abs(x) && event.cancelable) event.preventDefault();
         if (Math.max(Math.abs(x), Math.abs(y)) < 9) return;
+        if (scroller && y <= 0) { start = undefined; return; }
         if (Math.abs(x) > Math.abs(y) !== horizontal) { start = undefined; return; }
         dragging = true;
         element.style.transition = 'none';

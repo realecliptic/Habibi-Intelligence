@@ -1,4 +1,4 @@
-import { Bell, Camera, HardDrive, Mic, RefreshCw, Smartphone } from 'lucide-react';
+import { Bell, Camera, HardDrive, Mic, RefreshCw, Smartphone } from '../icons';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { deviceEnvironment, type DeviceExperience } from '../device-experience';
 import { NOTIFICATIONS_PATH, type NotificationPreferences, type NotificationSettings } from '../notification-contract';

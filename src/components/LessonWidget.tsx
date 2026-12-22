@@ -1,4 +1,4 @@
-import { BookOpen, Clock3, DoorOpen, Timer, UserRound, X } from 'lucide-react';
+import { BookOpen, Clock3, DoorOpen, Timer, UserRound, X } from '../icons';
 import { useContext, useEffect, useState } from 'react';
 import { LESSONS_PATH, lessonMinutes, upcomingLessons, type LessonWindow } from '../lesson-contract';
 import { LANGUAGE_DETAILS } from '../workspace-contract';

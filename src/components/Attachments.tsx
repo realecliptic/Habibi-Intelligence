@@ -1,10 +1,11 @@
-import { Camera, FilePlus, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from 'lucide-react';
+import { Camera, FilePlus, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from '../icons';
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ATTACHMENT_TEXT_BUDGET, DOCUMENT_ACCEPT, IMAGE_ACCEPT, MAX_ATTACHMENTS, attachmentTextCost, type ChatAttachment,
 } from '../attachment-contract';
 import { MESSAGE_LIMIT } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
+import { usePresence } from '../mobile-ui-v3/motion';
 import { useToolbarPopover } from './useToolbarPopover';
 import { FILE_FORMATS, type FileFormat } from '../generated-file-contract';
 
@@ -90,6 +91,7 @@ export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage,
   const label = all ? 'Add files and tools' : tools ? 'Tools' : 'Attach';
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
+  const { mounted, closing } = usePresence(open && all);
   const blocked = disabled || draft?.loading;
   if (!(tools && (onCreateImage || onWebSearch || onFileFormat)) && !(files && draft)) return null;
   function change(event: ChangeEvent<HTMLInputElement>, kind: 'image' | 'document') {
@@ -106,7 +108,7 @@ export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage,
       {kind === 'tools' ? <Sparkles size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}<span>{t(label)}</span>
     </button>
     {open && all && <button type="button" className="popup-dismiss" tabIndex={-1} aria-label={t('Close')} onClick={close} />}
-    {open && <div id={panelId} className={`attachment-options${all ? ' glass-surface' : ''}`}>
+    {(all ? mounted : open) && <div id={panelId} className={`attachment-options${all ? ' glass-surface' : ''}`} data-closing={closing || undefined} inert={closing}>
       {tools && onCreateImage && <button type="button" className="attachment-option" disabled={blocked}
         onClick={() => { close(); onCreateImage(); }}><Sparkles size={16} aria-hidden="true" />{t('Create image')}</button>}
       {tools && onWebSearch && <button type="button" className="attachment-option" disabled={blocked}

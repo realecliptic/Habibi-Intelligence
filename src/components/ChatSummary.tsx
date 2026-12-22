@@ -1,4 +1,4 @@
-import { Copy, FileText, X } from 'lucide-react';
+import { Copy, FileText, X } from '../icons';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { workspaceRequest } from '../useWorkspace';
 import type { ChatSummaryState } from '../workspace-contract';

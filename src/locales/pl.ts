@@ -325,6 +325,7 @@ const pl: Readonly<Record<string, string>> = {
   'Connect an API key in Settings → Integrations to get replies from this provider.': 'Podłącz klucz API w sekcji Ustawienia → Integracje, aby otrzymywać odpowiedzi od tego dostawcy.',
   'Checking your workspace…': 'Sprawdzanie obszaru roboczego…',
   'Ask anything...': 'Zadaj pytanie…',
+  'Ask anything…': 'Zadaj pytanie…',
   'Message Habibi Intelligence': 'Napisz do Habibi Intelligence',
   'Attach': 'Załącz',
   'Tools': 'Narzędzia',
@@ -503,6 +504,19 @@ const pl: Readonly<Record<string, string>> = {
   'Make a holiday card': 'Zrób kartkę świąteczną',
   'A cosy winter holiday card with falling snow and warm window light': 'Przytulna zimowa kartka świąteczna z padającym śniegiem i ciepłym światłem w oknach',
   'Add files and tools': 'Dodaj pliki i narzędzia',
+  'Personalisation': 'Personalizacja',
+  'Summarise': 'Podsumuj',
+  'Jokes and a little cringe': 'Żarty i odrobina żenady',
+  'Thinks longer on hard questions': 'Dłużej myśli nad trudnymi pytaniami',
+  'Products side by side, from the web': 'Produkty obok siebie, z sieci',
+  'Now': 'Teraz',
+  'Until {time}': 'Do {time}',
+  '{time} left': 'Jeszcze {time}',
+  'In {time}': 'Za {time}',
+  'Starts': 'Początek',
+  'Ends': 'Koniec',
+  'Nothing after this today.': 'Potem już nic na dziś.',
+  'Lesson progress': 'Postęp lekcji',
 };
 
 export default pl;

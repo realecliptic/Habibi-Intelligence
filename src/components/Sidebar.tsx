@@ -2,7 +2,7 @@ import { useCopy } from '../workspace-language';
 import {
   Archive, Ellipsis, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
   Share2, ShieldCheck, SquarePen, X,
-} from 'lucide-react';
+} from '../icons';
 import type { RefObject } from 'react';
 import { useIsMobileUI } from '../mobile-ui-v3/context';
 import { useSwipeDismiss } from '../mobile-ui-v3/useSwipeDismiss';
@@ -96,7 +96,7 @@ export function Sidebar({
         <button className="icon-button collapse-button" aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} onClick={onToggleCollapsed}>
           {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
         </button>
-        <button ref={mobileCloseRef} className="icon-button mobile-close" aria-label={t('Close menu')} onClick={onCloseMobile}><X size={18} /></button>
+        <button ref={mobileCloseRef} className="icon-button mobile-close" aria-label={t('Close menu')} onClick={onCloseMobile}><X size={mobile ? 16 : 18} /></button>
       </div>
 
       <button className="new-chat" disabled={busy} onClick={onNewConversation} title={t('New conversation')}>

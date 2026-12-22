@@ -1,4 +1,4 @@
-import { Brain, Check, ChevronDown, Info, MessageSquareText, Scale, Smile } from 'lucide-react';
+import { Brain, Check, ChevronDown, Info, MessageSquareText, Scale, Smile } from '../icons';
 import { useEffect, useId, useRef } from 'react';
 import type { ResponseMode } from '../design';
 import { useCopy } from '../workspace-language';

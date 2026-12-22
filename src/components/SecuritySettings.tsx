@@ -1,4 +1,4 @@
-import { KeyRound, ShieldCheck, Smartphone } from 'lucide-react';
+import { KeyRound, ShieldCheck, Smartphone } from '../icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ACCOUNT_SECURITY } from '../google-contract';
 import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';

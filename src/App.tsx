@@ -2,7 +2,7 @@ import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { fileInstruction, fileRequest } from './generated-file-contract';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
+import { IconSet, CircleHelp, Clock3, Menu, Moon, Sun } from './icons';
 import {
   Composer,
   ConversationView,
@@ -567,7 +567,7 @@ export default function App() {
           setView('chat'); setMobileOpen(false); setModelOpen(false); setModeOpen(false);
         }}
       />
-      {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
+      {(mobileOpen || mobile) && <button className="scrim" aria-label={t('Close navigation')} inert={!mobileOpen} onClick={() => setMobileOpen(false)} />}
 
       <main className="main-panel" inert={mobileOpen}>
         {mobile ? <>
@@ -725,5 +725,5 @@ export default function App() {
   );
   // Hold a blank screen in the theme colour while the installed app's own layout loads, so the browser layout never flashes first.
   if (mobilePending) return null;
-  return <WorkspaceLanguage value={language}><MobileUI value={Boolean(mobile)}>{workspaceView}</MobileUI></WorkspaceLanguage>;
+  return <WorkspaceLanguage value={language}><MobileUI value={Boolean(mobile)}><IconSet value={mobile?.Glyph ?? null}>{workspaceView}</IconSet></MobileUI></WorkspaceLanguage>;
 }

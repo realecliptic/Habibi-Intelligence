@@ -1,7 +1,7 @@
 import {
   Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, KeyRound, Languages, LayoutDashboard,
   ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
-} from 'lucide-react';
+} from '../icons';
 import { useRef, type ComponentType } from 'react';
 import { models } from '../design';
 import { LEGAL_LINKS } from '../legal-links';

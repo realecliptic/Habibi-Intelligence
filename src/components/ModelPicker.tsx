@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { Check, ChevronDown, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Sparkles } from '../icons';
 import { useEffect, useId, useRef } from 'react';
 import { models, type Model, type ModelInfo } from '../design';
 import { KEY_PROVIDERS, type KeyProvider } from '../workspace-contract';

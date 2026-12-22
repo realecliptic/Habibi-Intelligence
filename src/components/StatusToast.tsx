@@ -1,4 +1,4 @@
-import { Info, X } from 'lucide-react';
+import { Info, X } from '../icons';
 
 export function StatusToast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   return (

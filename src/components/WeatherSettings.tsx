@@ -1,4 +1,4 @@
-import { Check, MapPin, Search } from 'lucide-react';
+import { Check, MapPin, Search } from '../icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GRANTHAM, isWeatherLocation, WEATHER_LOCATIONS_PATH, type WeatherLocation, type WeatherPreferences } from '../weather-contract';
 

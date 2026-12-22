@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { X } from '../icons';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useCopy } from '../workspace-language';
 import { motionReduced } from './context';
@@ -45,7 +45,7 @@ export function Sheet({ title, onClose, children, className = '' }: { title: Rea
       <header className="sheet-header" data-drag-handle>
         <span className="sheet-grabber" aria-hidden="true" />
         <h2 id="sheet-title">{title}</h2>
-        <button type="button" className="sheet-close" aria-label={t('Close')} onClick={dismiss}><X size={18} aria-hidden="true" /></button>
+        <button type="button" className="sheet-close" aria-label={t('Close')} onClick={dismiss}><X size={16} aria-hidden="true" /></button>
       </header>
       <div className="sheet-content">{children}</div>
     </div>

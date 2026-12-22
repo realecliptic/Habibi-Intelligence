@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { Search } from '../icons';
 import { useState } from 'react';
 import { WEB_SEARCH_LIMIT_MAX, type WebSearchAnalytics } from '../web-search-contract';
 import { workspaceRequest } from '../useWorkspace';

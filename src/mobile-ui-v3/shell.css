@@ -9,9 +9,19 @@
   --line-strong: light-dark(rgb(28 18 48 / 22%), rgb(255 255 255 / 24%));
   --text: light-dark(#17141e, #f4f3f7);
   --text-2: light-dark(#35313f, #dedce5);
-  --muted: light-dark(#615d6d, #a5a2b0);
-  --faint: light-dark(#6b6778, #918e9d);
+  --muted: light-dark(#5c5868, #aba8b6);
+  --faint: light-dark(#6b6778, #96939f);
   --shadow: 0 20px 56px light-dark(rgb(28 18 48 / 18%), rgb(0 0 0 / 56%));
+
+  /* Type scale, following Apple's text styles so sizes stay familiar next to native apps. */
+  --type-greeting: clamp(1.8rem, 7.5vw, 2.1rem);
+  --type-large: 32px;
+  --type-title: 20px;
+  --type-body: 17px;
+  --type-callout: 16px;
+  --type-subhead: 15px;
+  --type-footnote: 13px;
+  --type-caption: 12px;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -53,11 +63,14 @@
   position: absolute; z-index: 40; inset: 0 0 auto; pointer-events: none;
   padding: calc(var(--safe-top) + 4px) calc(var(--safe-right) + var(--gutter)) 0 calc(var(--safe-left) + var(--gutter));
 }
+/* An open menu comes above a notice. */
+.mobile-ui .app-header:has(.floating-menu) { z-index: 75; }
 /* Scrolling content fades out beneath the controls, so there is no bar and no divider. */
 .mobile-ui .app-header::before {
-  content: ''; position: absolute; z-index: -1; inset: 0 0 -26px;
+  content: ''; position: absolute; z-index: -1; inset: 0 0 -30px;
   --fade: var(--header-bg, var(--bg));
-  background: linear-gradient(var(--fade) calc(100% - 66px), color-mix(in srgb, var(--fade) 90%, transparent) calc(100% - 46px), color-mix(in srgb, var(--fade) 60%, transparent) calc(100% - 27px), color-mix(in srgb, var(--fade) 22%, transparent) calc(100% - 11px), transparent);
+  /* Solid behind the title so passing text never runs through it, then an eased release below the controls. */
+  background: linear-gradient(var(--fade) calc(100% - 50px), color-mix(in srgb, var(--fade) 93%, transparent) calc(100% - 38px), color-mix(in srgb, var(--fade) 70%, transparent) calc(100% - 26px), color-mix(in srgb, var(--fade) 34%, transparent) calc(100% - 14px), color-mix(in srgb, var(--fade) 9%, transparent) calc(100% - 5px), transparent);
 }
 .mobile-ui .app-toolbar { display: flex; align-items: center; gap: 8px; max-width: var(--content); min-height: var(--control); margin: 0 auto; pointer-events: auto; }
 .mobile-ui .round-control {
@@ -65,32 +78,46 @@
   border-radius: 50%; color: var(--text);
 }
 .mobile-ui .round-control:disabled { opacity: .45; }
-.mobile-ui .menu-glyph { display: grid; gap: 7px; width: 19px; }
-.mobile-ui .menu-glyph::before, .mobile-ui .menu-glyph::after { content: ''; height: 1.75px; border-radius: 2px; background: currentColor; }
-.mobile-ui .menu-glyph::after { width: 68%; }
-.mobile-ui .app-title { flex: 1; min-width: 0; margin: 0; padding-inline: 4px; overflow: hidden; font-size: 17px; font-weight: 600; letter-spacing: -.02em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-ui .back-glyph { margin-inline-start: -2px; }
+.mobile-ui .menu-glyph { display: grid; gap: 6.5px; width: 19px; }
+.mobile-ui .menu-glyph::before, .mobile-ui .menu-glyph::after { content: ''; height: 1.9px; border-radius: 2px; background: currentColor; }
+.mobile-ui .menu-glyph::after { width: 66%; }
+.mobile-ui .app-title { flex: 1; min-width: 0; margin: 0; padding-inline: 4px; overflow: hidden; font-size: var(--type-body); font-weight: 600; letter-spacing: -.02em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 
 .mobile-ui .model-control { position: relative; flex: 1; min-width: 0; }
 .mobile-ui .model-title {
-  display: flex; align-items: baseline; gap: 5px; max-width: 100%; min-height: var(--control); padding: 0 8px 0 6px;
-  border-radius: 14px; font-size: 18px; line-height: var(--control); letter-spacing: -.022em; text-align: start; transition: opacity .15s ease;
+  display: flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: var(--control); padding: 0 10px 0 6px;
+  border-radius: 14px; font-size: 18px; line-height: var(--control); letter-spacing: -.024em; text-align: start; white-space: nowrap; transition: opacity .15s ease, scale .3s var(--spring); transform-origin: 0 50%;
 }
-.mobile-ui .model-title:active { opacity: .55; }
-.mobile-ui .model-title strong { flex: none; font-weight: 500; }
-.mobile-ui .model-title span { min-width: 0; overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.mobile-ui .model-title svg { flex: none; align-self: center; margin-inline-start: 1px; color: var(--muted); transition: rotate .25s var(--spring); }
+.mobile-ui .model-title:active { opacity: .6; scale: .975; transition-duration: var(--press); }
+/* A long translation gives way first, then a long model name. */
+.mobile-ui .model-title strong { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.mobile-ui .model-title span { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-ui .model-title svg { flex: none; align-self: center; margin: 1px 0 0 -1px; color: var(--muted); transition: rotate .3s var(--spring); }
 .mobile-ui .model-title[aria-expanded="true"] svg { rotate: 180deg; }
 .mobile-ui .profile-control { position: relative; }
-.mobile-ui .profile-trigger .profile-avatar { width: 34px; height: 34px; }
-.mobile-ui .profile-trigger .profile-avatar-fallback { width: 100%; height: 100%; background: none; color: var(--text); }
+.mobile-ui .profile-trigger .profile-avatar { flex: none; width: 36px; height: 36px; font-size: var(--type-subhead); }
+
+/* Profile pictures: picture, then initials, then a silhouette. */
+:root[data-mobile-ui-v2] .avatar {
+  position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--press-fill); color: light-dark(#fff, #fff);
+  font-size: var(--type-subhead); font-weight: 600; letter-spacing: .01em; line-height: 1; -webkit-user-select: none; user-select: none;
+}
+:root[data-mobile-ui-v2] .avatar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px light-dark(rgb(28 18 48 / 16%), rgb(255 255 255 / 20%)); }
+:root[data-mobile-ui-v2] .avatar > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .18s ease; }
+:root[data-mobile-ui-v2] .avatar[data-state="loaded"] > img { opacity: 1; }
+:root[data-mobile-ui-v2] .avatar-fallback { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(150deg, color-mix(in srgb, var(--glow-c) 62%, var(--glow-a)), var(--glow-a)); animation: avatar-in .2s ease-out; }
+/* While a picture is on its way the disc stays plain. Initials step in only if it is slow. */
+:root[data-mobile-ui-v2] .avatar[data-state="loading"] .avatar-fallback { animation: avatar-in .25s 1.2s ease-out both; }
+@keyframes avatar-in { from { opacity: 0; } }
 
 /* Context pill */
 .mobile-ui .glance-pill {
   position: absolute; z-index: 5; top: calc(var(--header-height) + 4px); left: 50%; translate: -50% 0;
-  display: flex; align-items: center; gap: 13px; max-width: calc(100% - 48px); min-height: 44px; padding: 0 14px;
-  color: var(--muted); font-size: 13.5px; font-weight: 450; font-variant-numeric: tabular-nums; animation: rise .5s .12s var(--spring) both;
+  display: flex; align-items: center; gap: 14px; max-width: calc(100% - 48px); min-height: 44px; padding: 0 14px;
+  color: var(--muted); font-size: var(--type-subhead); font-weight: 500; font-variant-numeric: tabular-nums; animation: rise .5s .12s var(--spring) both; transition: opacity .15s ease, scale .3s var(--spring);
 }
-.mobile-ui .glance-pill:active { opacity: .6; }
+.mobile-ui .glance-pill:active { opacity: .65; scale: .97; transition-duration: var(--press); }
 .mobile-ui :is(.glance-pill, .glance-row) span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .mobile-ui :is(.glance-pill, .glance-row) svg { flex: none; }
 :root[data-keyboard] .mobile-ui .glance-pill { visibility: hidden; opacity: 0; }
@@ -104,15 +131,17 @@
 .mobile-ui .welcome-content { display: grid; justify-items: center; gap: 0; width: 100%; max-width: 480px; margin: auto; padding: 0; text-align: center; animation: none; }
 .mobile-ui .welcome-content > .brand-mark { animation: mark-in .8s var(--spring) both; }
 .mobile-ui .welcome-content > h1 {
-  max-width: 100%; margin: 18px 0 16px; font-size: clamp(1.75rem, 7.3vw, 2rem); font-weight: 400; line-height: 1.17; letter-spacing: -.026em;
+  max-width: 100%; margin: 20px 0 18px; font-size: var(--type-greeting); font-weight: 400; line-height: 1.17; letter-spacing: -.029em;
   overflow-wrap: anywhere; text-wrap: balance; animation: rise .6s .07s var(--spring) both;
 }
 .mobile-ui .welcome-content > h1 > span { display: inline-block; max-width: 100%; }
-.mobile-ui .suggestion-pill { display: flex; align-items: stretch; border-radius: 22px; --glass-shadow: none; animation: rise-in-place .6s .14s var(--spring) both; }
-.mobile-ui .suggestion-pill > button:not(.popup-dismiss) { position: relative; min-height: 38px; font-size: 15.5px; letter-spacing: -.015em; }
-.mobile-ui .suggestion-pill > button:not(.popup-dismiss)::after { content: ''; position: absolute; inset: -4px 0; }
-.mobile-ui .suggestion-lead { padding: 0 4px 0 17px; }
-.mobile-ui .suggestion-more { display: grid; place-items: center; width: 40px; padding: 0 5px 0 0; color: var(--muted); }
+.mobile-ui .suggestion-pill { display: flex; align-items: stretch; border-radius: 22px; --glass-shadow: 0 .5px 1.5px light-dark(rgb(28 18 48 / 18%), rgb(0 0 0 / 30%)), 0 4px 12px -4px light-dark(rgb(28 18 48 / 12%), transparent); animation: rise-in-place .6s .14s var(--spring) both; }
+.mobile-ui .suggestion-pill > button:not(.popup-dismiss) { position: relative; min-height: 40px; font-size: var(--type-callout); font-weight: 450; letter-spacing: -.015em; }
+.mobile-ui .suggestion-pill > button:not(.popup-dismiss)::after { content: ''; position: absolute; inset: -2px 0; }
+.mobile-ui .suggestion-lead { padding: 0 2px 0 19px; }
+.mobile-ui .suggestion-more { display: grid; place-items: center; width: 42px; padding: 1px 5px 0 0; color: var(--muted); }
+.mobile-ui .suggestion-more svg { transition: rotate .3s var(--spring); }
+.mobile-ui .suggestion-more[aria-expanded="true"] svg { rotate: 180deg; }
 .mobile-ui .suggestion-pill > button:active { opacity: .55; }
 :root[data-keyboard] .mobile-ui .welcome-content > .brand-mark { animation: none; }
 
@@ -125,53 +154,60 @@
 .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) > * { pointer-events: auto; }
 :root[data-keyboard] .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) { padding-bottom: 10px; }
 .mobile-ui .composer {
-  width: 100%; min-width: 0; margin: 0; padding: 10px; border-radius: 32px;
+  width: 100%; min-width: 0; margin: 0; padding: 8px; border-radius: 30px;
 }
 .mobile-ui .composer:focus-within { box-shadow: var(--glass-shadow); }
-.mobile-ui .composer-row { display: flex; align-items: flex-end; }
+/* One row while the draft fits between the buttons. A longer draft takes the full width and the buttons move beneath it. */
+.mobile-ui .composer-row { display: grid; grid-template: "add field voice send" auto / auto minmax(0, 1fr) 44px auto; align-items: end; }
+.mobile-ui .composer-row > .attachment-control { grid-area: add; }
+.mobile-ui .composer-row > textarea { grid-area: field; }
+.mobile-ui .composer-row > .voice-button { grid-area: voice; }
+.mobile-ui .composer-row > .send-button { grid-area: send; }
+.mobile-ui .composer[data-expanded] .composer-row { grid-template: "field field field field" auto "add . voice send" auto / auto minmax(0, 1fr) 44px auto; }
 .mobile-ui .composer textarea {
-  flex: 1; min-width: 0; min-height: 44px; max-height: min(180px, calc((100vh - var(--keyboard, 0px)) * .32)); padding: 10px 6px; margin: 0;
-  color: var(--text); font-size: 17px; line-height: 24px; letter-spacing: -.02em; -webkit-touch-callout: default;
+  flex: 1; min-width: 0; min-height: 44px; max-height: min(180px, calc((100vh - var(--keyboard, 0px)) * .32)); padding: 10px 6px; margin: 0; overflow: hidden auto; scrollbar-width: none; transition: height var(--quick) var(--ease-out);
+  color: var(--text); font-size: var(--type-body); line-height: 24px; letter-spacing: -.02em; -webkit-touch-callout: default;
 }
-.mobile-ui .composer textarea::placeholder { color: light-dark(#625e6f, #b7b3c6); }
+.mobile-ui .composer textarea::placeholder { overflow: hidden; color: light-dark(#5d596a, #c0bccf); text-overflow: ellipsis; white-space: nowrap; }
 .mobile-ui .composer-row > textarea:first-child { padding-left: 14px; }
+.mobile-ui .composer[data-expanded] textarea { padding: 9px 12px 5px 13px; }
 .mobile-ui .composer :is(.attach-button, .voice-button, .send-button) {
   display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-width: 0; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; color: var(--text); background: none;
 }
 .mobile-ui .composer .attach-button > span { display: none; }
-.mobile-ui .composer .attach-button svg { width: 25px; height: 25px; stroke-width: 1.6; color: inherit; transition: rotate .3s var(--spring); }
+.mobile-ui .composer .attach-button svg { width: 24px; height: 24px; color: inherit; transition: rotate .3s var(--spring); }
 .mobile-ui .composer .attach-button[aria-expanded="true"] svg { rotate: 45deg; }
-.mobile-ui .composer :is(.attach-button, .voice-button):active:not(:disabled) { opacity: .5; }
+.mobile-ui .composer :is(.attach-button, .voice-button):active:not(:disabled) { opacity: .6; scale: .9; transition-duration: var(--press); }
 .mobile-ui .composer :is(.attach-button, .voice-button):disabled { opacity: .4; }
 /* An empty composer ends in the microphone. Typing slides it aside and the send button takes the end position. */
-.mobile-ui .composer .voice-button { transition: background-color .22s ease, color .22s ease; }
+.mobile-ui .composer :is(.attach-button, .voice-button) { transition: background-color .2s ease, color .2s ease, opacity .15s ease, scale .3s var(--spring); }
 .mobile-ui .composer[data-idle] .voice-button { background: light-dark(rgb(28 18 48 / 6%), color-mix(in srgb, var(--glow-b) 38%, rgb(0 0 0 / 30%))); }
 .mobile-ui .composer .voice-button[aria-pressed="true"] { background: var(--accent-fill); color: #fff; }
-.mobile-ui .composer .send-button { background: var(--accent-fill); color: #fff; transition: flex-basis .26s var(--spring), width .26s var(--spring), opacity .18s ease, scale .26s var(--spring), background-color .2s ease; }
-.mobile-ui .composer[data-idle] .send-button { flex-basis: 0; width: 0; opacity: 0; scale: .4; visibility: hidden; }
+.mobile-ui .composer .send-button { background: var(--accent-fill); color: #fff; transition: width .28s var(--spring), opacity .16s ease, scale .28s var(--spring), background-color .2s ease, color .2s ease; }
+.mobile-ui .composer[data-idle] .send-button { width: 0; opacity: 0; scale: .4; visibility: hidden; }
 .mobile-ui .composer .send-button:not(:disabled):hover { transform: none; }
-.mobile-ui .composer .send-button:active:not(:disabled) { scale: .9; }
+.mobile-ui .composer .send-button:active:not(:disabled) { scale: .9; transition-duration: var(--press); }
 .mobile-ui .composer .send-button:disabled { background: light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 12%)); color: var(--muted); }
 .mobile-ui .composer .send-button.is-stopping { background: var(--text); color: var(--bg); }
 
-.mobile-ui .composer .image-tool-chip { margin: 2px 4px 6px; padding: 4px 4px 4px 12px; gap: 0 7px; border-radius: 20px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 8%)); color: var(--text); font-size: 14px; font-weight: 500; }
+.mobile-ui .composer .image-tool-chip { margin: 2px 2px 6px; padding: 4px 4px 4px 12px; gap: 0 7px; border-radius: 20px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 8%)); color: var(--text); font-size: var(--type-subhead); font-weight: 500; }
 .mobile-ui .composer .image-tool-chip > svg { color: var(--accent); }
 .mobile-ui .composer .image-tool-chip .icon-button { order: 1; margin-inline-start: auto; width: 40px; height: 40px; flex-basis: 40px; }
 .mobile-ui .composer .image-tool-chip small { display: none; }
 .mobile-ui .composer .shared-file-list { gap: 8px; margin: 2px 2px 8px; }
-.mobile-ui .composer .shared-file-list li { gap: 9px; max-width: 100%; padding: 6px 2px 6px 8px; border: 0; border-radius: 18px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 9%)); font-size: 13.5px; }
+.mobile-ui .composer .shared-file-list li { gap: 9px; max-width: 100%; padding: 6px 2px 6px 8px; border: 0; border-radius: 18px; background: light-dark(rgb(28 18 48 / 5%), rgb(255 255 255 / 9%)); font-size: var(--type-footnote); }
 .mobile-ui .composer .shared-file-list li > span { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mobile-ui .composer .shared-file-list img { width: 48px; height: 48px; border-radius: 12px; }
 .mobile-ui .composer .shared-file-list .icon-button { width: 40px; height: 40px; flex-basis: 40px; min-height: 0; }
-.mobile-ui :is(.speech-status, .speech-preview) { margin: 4px 10px 6px; font-size: 14px; }
+.mobile-ui :is(.speech-status, .speech-preview) { margin: 4px 10px 6px; font-size: var(--type-subhead); }
 
 .mobile-ui .attachment-control { position: static; }
 .mobile-ui .composer .attachment-options {
-  inset: auto auto calc(100% + 10px) 0; z-index: 2; gap: 0; width: min(290px, 100%); max-height: min(420px, calc(100vh - var(--keyboard, 0px) - 220px)); max-block-size: none; overflow: auto;
-  padding: 7px; border-radius: var(--radius-surface); transform-origin: 28px 100%; animation: menu-grow .3s var(--spring);
+  inset: auto auto calc(100% + 10px) 0; z-index: 3; gap: 0; width: min(290px, 100%); max-height: min(420px, calc(100vh - var(--keyboard, 0px) - 220px)); max-block-size: none; overflow: auto;
+  padding: 7px; border-radius: var(--radius-surface); transform-origin: 30px calc(100% + 30px);
 }
-.mobile-ui .attachment-option { gap: 13px; min-height: 48px; padding: 0 13px; border-radius: 19px; font-size: 16px; letter-spacing: -.015em; }
-.mobile-ui .attachment-option svg { width: 21px; height: 21px; stroke-width: 1.7; color: var(--text-2); }
+.mobile-ui .attachment-option { gap: 13px; min-height: 48px; padding: 0 13px; border-radius: 19px; font-size: var(--type-callout); letter-spacing: -.015em; }
+.mobile-ui .attachment-option svg { width: 23px; height: 23px; color: var(--text-2); }
 .mobile-ui .attachment-option:active { background: var(--press-fill); }
 .mobile-ui .attachment-option:focus-within { outline: 0; background: none; }
 .mobile-ui .attachment-option:has(input:focus-visible) { outline: 2px solid var(--accent); }
@@ -179,14 +215,14 @@
 .mobile-ui .attachment-options > :is(button, details) + label { margin-top: 13px; }
 .mobile-ui .attachment-options > :is(button, details) + label::before { content: ''; position: absolute; inset: -7px 13px auto; height: 1px; background: var(--line-soft); }
 .mobile-ui .file-format-grid { gap: 7px; padding: 4px 8px 10px; }
-.mobile-ui .file-format-grid button { min-height: 44px; border: 0; border-radius: 14px; background: var(--press-fill); color: var(--text); font-size: 13.5px; }
+.mobile-ui .file-format-grid button { min-height: 44px; border: 0; border-radius: 14px; background: var(--press-fill); color: var(--text); font-size: var(--type-footnote); }
 
 /* Provider notice */
-.mobile-ui .disclaimer { width: 100%; margin: 0; padding: 7px 6px 0; color: var(--muted); font-size: 12px; line-height: 1.35; letter-spacing: 0; text-align: center; text-wrap: balance; }
+.mobile-ui .disclaimer { width: 100%; margin: 0; padding: 7px 6px 0; color: var(--muted); font-size: var(--type-caption); line-height: 1.35; letter-spacing: 0; text-align: center; text-wrap: balance; }
 .mobile-ui .disclaimer:has(.disclosure) { padding: 0; }
 .mobile-ui .disclaimer .workspace-action { min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--press-fill); }
-.mobile-ui .disclosure { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; color: light-dark(#625e6f, #aeaabd); font-size: 11.5px; }
-.mobile-ui .disclosure::after { content: ''; position: absolute; inset: -2px 0 -14px; }
+.mobile-ui .disclosure { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; color: light-dark(#57536a, #bcb8ca); font-size: var(--type-caption); font-weight: 450; }
+.mobile-ui .disclosure::after { content: ''; position: absolute; inset: -4px -8px -12px; }
 :root[data-keyboard] .mobile-ui .disclaimer:has(.disclosure) { display: none; }
 
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
@@ -197,7 +233,7 @@
 
 @media (max-width: 389px) {
   .mobile-ui .app-toolbar { gap: 5px; }
-  .mobile-ui .model-title { gap: 4px; padding-inline: 4px 0; font-size: 17px; }
+  .mobile-ui .model-title { gap: 4px; padding-inline: 4px 0; font-size: var(--type-body); }
 }
 @media (max-height: 520px) {
   .mobile-ui .welcome-content > .brand-mark { display: none; }

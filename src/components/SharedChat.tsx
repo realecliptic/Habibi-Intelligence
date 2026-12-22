@@ -1,6 +1,6 @@
 import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
 import { fileInstruction, fileRequest } from '../generated-file-contract';
-import { Share2 } from 'lucide-react';
+import { Share2 } from '../icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceImageRequest, workspaceRequest } from '../useWorkspace';
 import { GenerationError, streamGeneration } from '../generation-stream';

@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink } from '../icons';
 import { useEffect, useState, type FormEvent } from 'react';
 import { models } from '../design';
 import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';

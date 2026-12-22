@@ -1,7 +1,7 @@
-import { BookOpen, Compass, GraduationCap, ImagePlus, ListChecks, PenLine, Snowflake, Sun, type LucideIcon } from 'lucide-react';
+import { BookOpen, Compass, GraduationCap, ImagePlus, ListChecks, PenLine, Snowflake, Sun, type AppIcon } from '../icons';
 import { suggestions } from '../design';
 
-export type Suggestion = { id: string; icon: LucideIcon; title: string; prompt: string; image?: boolean };
+export type Suggestion = { id: string; icon: AppIcon; title: string; prompt: string; image?: boolean };
 
 const [explain, write, explore, plan] = suggestions;
 

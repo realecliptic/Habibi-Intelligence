@@ -1,7 +1,7 @@
 import type { GeneratedImage } from './flux-contract';
 import type { ChatAttachment } from './attachment-contract';
 import type { GeneratedFile } from './generated-file-contract';
-import { BookOpen, CalendarDays, Compass, PenLine } from 'lucide-react';
+import { BookOpen, CalendarDays, Compass, PenLine } from './icons';
 
 export const workspace = { name: 'Tech Kidz', logo: '/tech-kidz-workspace.png' };
 

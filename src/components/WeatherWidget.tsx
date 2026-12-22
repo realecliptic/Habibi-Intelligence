@@ -1,12 +1,12 @@
 import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun,
   Droplets, Moon, Sun, Sunrise, Sunset, Wind, X,
-} from 'lucide-react';
+} from '../icons';
 import { useEffect, useState } from 'react';
 import { useToolbarPopover } from './useToolbarPopover';
 import { GRANTHAM, WEATHER_PATH, WEATHER_REFRESH_MS, type WeatherPreferences, type WeatherReport } from '../weather-contract';
 
-function conditions(code: number | null, isDay = true) {
+export function conditions(code: number | null, isDay = true) {
   switch (code) {
     case 0: return isDay ? { label: 'Sunny', Icon: Sun } : { label: 'Clear', Icon: Moon };
     case 1: return isDay ? { label: 'Mostly sunny', Icon: CloudSun } : { label: 'Mostly clear', Icon: CloudMoon };
@@ -25,24 +25,24 @@ function conditions(code: number | null, isDay = true) {
   }
 }
 
-const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
-const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
-const uvBands = [
+export const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+export const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+export const uvBands = [
   { limit: 2, label: 'Low', tone: 'good' }, { limit: 5, label: 'Moderate', tone: 'caution' },
   { limit: 7, label: 'High', tone: 'poor' }, { limit: 10, label: 'Very high', tone: 'poor' },
   { limit: Infinity, label: 'Extreme', tone: 'poor' },
 ];
-const airBands = [
+export const airBands = [
   { limit: 20, label: 'Good', tone: 'good' }, { limit: 40, label: 'Fair', tone: 'good' },
   { limit: 60, label: 'Moderate', tone: 'caution' }, { limit: 80, label: 'Poor', tone: 'poor' },
   { limit: 100, label: 'Very poor', tone: 'poor' }, { limit: Infinity, label: 'Extremely poor', tone: 'poor' },
 ];
 
-function measure(value: number | null, unit: string) {
+export function measure(value: number | null, unit: string) {
   return value === null ? '—' : `${Math.round(value)}${unit}`;
 }
 
-function direction(value: number | null) {
+export function direction(value: number | null) {
   const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return value === null ? '' : ` ${points[Math.round((((value % 360) + 360) % 360) / 45) % 8]}`;
 }

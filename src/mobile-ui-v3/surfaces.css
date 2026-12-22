@@ -1,9 +1,9 @@
 /* Menus, sheets, sidebar, settings, notices and dialogs. */
 
 /* Floating menus grow from the control that opened them. */
-.mobile-ui .floating-menu { position: absolute; z-index: 60; overflow: auto; overscroll-behavior: contain; padding: 7px; border-radius: var(--radius-surface); font-size: 16px; line-height: 1.25; letter-spacing: -.015em; text-align: start; animation: menu-grow .3s var(--spring); }
+.mobile-ui .floating-menu { position: absolute; z-index: 60; overflow: auto; overscroll-behavior: contain; padding: 7px; border-radius: var(--radius-surface); font-size: var(--type-callout); line-height: 1.25; letter-spacing: -.015em; text-align: start; }
 .mobile-ui .floating-menu > :is(button, a), .mobile-ui .floating-menu form button, .mobile-ui .message .message-menu-panel > button {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 19px; color: var(--text); font-size: 16px; letter-spacing: -.015em; text-align: start;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 19px; color: var(--text); font-size: var(--type-callout); letter-spacing: -.015em; text-align: start;
 }
 .mobile-ui .floating-menu form { margin: 0; }
 .mobile-ui :is(.floating-menu, .message-menu-panel) button:active, .mobile-ui .floating-menu a:active { background: var(--press-fill); }
@@ -13,139 +13,123 @@
 :root[data-mobile-ui-v2] .danger-action, :root[data-mobile-ui-v2] .danger-action > svg { color: light-dark(#c0264c, #ff8ba3) !important; }
 .mobile-ui :is(.floating-menu, .message-menu-panel) :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.mobile-ui .model-panel { top: calc(100% + 8px); left: -52px; width: min(348px, calc(100vw - 2 * var(--gutter) - var(--safe-left) - var(--safe-right))); max-height: calc(100vh - var(--header-height) - var(--safe-bottom) - 24px); transform-origin: 30% 0; }
-.mobile-ui :is(.floating-menu-label, .model-group-heading) { padding: 8px 13px 6px; color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: 0; }
-.mobile-ui .model-group, .mobile-ui .model-group + .model-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
-.mobile-ui :is(.mode-option, .model-option) { gap: 13px; min-height: 54px; padding: 6px 13px; border: 0; border-radius: 19px; }
-.mobile-ui :is(.mode-option, .model-option):hover:not(:disabled) { background: none; }
-.mobile-ui :is(.mode-option, .model-option):active:not(:disabled) { background: var(--press-fill); }
-.mobile-ui :is(.mode-option, .model-option)[aria-checked="true"], .mobile-ui :is(.mode-option, .model-option)[aria-checked="true"]:hover { background: var(--press-fill); }
-.mobile-ui .mode-option-icon, .mobile-ui .mode-option[aria-checked="true"] .mode-option-icon { flex-basis: 24px; width: 24px; height: 24px; border: 0; background: none; color: var(--text-2); }
-.mobile-ui .mode-option[aria-checked="true"] .mode-option-icon { color: var(--accent); }
-.mobile-ui .mode-option-icon svg { width: 21px; height: 21px; }
-.mobile-ui :is(.mode-option-copy, .model-option-name) strong { font-size: 16px; font-weight: 450; letter-spacing: -.015em; }
-.mobile-ui :is(.mode-option-copy, .model-option-name) small { font-size: 12.5px; line-height: 1.3; letter-spacing: 0; }
-.mobile-ui .mode-option-radio, .mobile-ui .mode-option[aria-checked="true"] .mode-option-radio { border: 0; background: none; color: var(--accent); }
-.mobile-ui .mode-option-radio svg { width: 18px; height: 18px; stroke-width: 2.4; }
-.mobile-ui .model-option-indicator svg { width: 18px; height: 18px; }
-.mobile-ui .model-panel .provider-mark { flex-basis: 24px; width: 24px; height: 24px; }
-.mobile-ui .model-panel .provider-status { padding: 0; border: 0; background: none; font-size: 12px; }
-.mobile-ui .gemma-mark { background: none; }
+.mobile-ui .model-panel { top: calc(100% + 8px); left: -52px; width: min(356px, calc(100vw - 2 * var(--gutter) - var(--safe-left) - var(--safe-right))); max-height: calc(100vh - var(--header-height) - var(--safe-bottom) - 24px); transform-origin: 34% -26px; }
+.mobile-ui .floating-menu-label { padding: 9px 13px 5px; color: var(--muted); font-size: var(--type-footnote); font-weight: 500; letter-spacing: 0; }
+/* Response modes and models are two different choices, so each keeps its own group with clear space between them. */
+.mobile-ui .choice-group { display: grid; gap: 1px; }
+.mobile-ui .choice-group + .choice-group { margin-top: 7px; padding-top: 5px; background: linear-gradient(var(--line-soft) 0 0) 50% 0 / calc(100% - 26px) 1px no-repeat; }
+.mobile-ui .choice-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 7px 14px 8px; border-radius: 19px; color: var(--text); text-align: start; transition: background-color .16s ease; }
+.mobile-ui .choice-row > :is(svg:first-child, .provider-mark) { flex: 0 0 24px; width: 24px; height: 24px; }
+.mobile-ui .choice-row > svg:first-child { color: var(--text-2); }
+.mobile-ui .choice-row[aria-checked="true"] { background: var(--selected-fill); }
+.mobile-ui .choice-row[aria-checked="true"] > svg { color: var(--accent); }
+.mobile-ui .choice-copy { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.mobile-ui .choice-copy strong { font-size: var(--type-callout); font-weight: 550; letter-spacing: -.018em; line-height: 1.25; }
+.mobile-ui .choice-copy small { color: var(--muted); font-size: var(--type-footnote); letter-spacing: 0; line-height: 1.3; }
+.mobile-ui .choice-status { flex: none; max-width: 40%; color: var(--muted); font-size: var(--type-footnote); letter-spacing: 0; text-align: end; }
+.mobile-ui .choice-row:disabled { opacity: .5; }
+/* Provider marks sit straight on the surface. Only the ChatGPT mark is a single dark colour, so it turns white in dark mode. */
+.mobile-ui .provider-mark { padding: 1px; border-radius: 0; background: none; }
+.mobile-ui .provider-mark.gemma-mark svg { width: 100%; height: 100%; }
+:root[data-theme="dark"] .mobile-ui .provider-mark[src$="chatgpt.svg"] { filter: invert(1); }
 
-.mobile-ui .profile-panel { top: calc(100% + 8px); right: 0; width: 276px; transform-origin: 92% 0; }
+.mobile-ui .profile-panel { top: calc(100% + 8px); right: 0; width: 276px; transform-origin: calc(100% - 22px) -30px; }
 .mobile-ui .profile-identity { display: grid; gap: 2px; margin: 0; padding: 9px 14px 11px; }
 .mobile-ui .profile-identity strong { font-weight: 600; }
-.mobile-ui .profile-identity small { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; }
-.mobile-ui .profile-panel p[role="alert"] { margin: 8px 14px; color: var(--danger); font-size: 14px; }
-.mobile-ui .suggestion-panel { bottom: calc(100% + 10px); left: 50%; width: 270px; max-height: min(380px, 44vh); margin-left: -135px; transform-origin: 50% 100%; }
+.mobile-ui .profile-identity small { overflow: hidden; color: var(--muted); font-size: var(--type-footnote); text-overflow: ellipsis; }
+.mobile-ui .profile-panel p[role="alert"] { margin: 8px 14px; color: var(--danger); font-size: var(--type-subhead); }
+.mobile-ui .suggestion-panel { bottom: calc(100% + 10px); left: 50%; width: 270px; max-height: min(380px, 44vh); margin-left: -135px; transform-origin: 72% calc(100% + 30px); }
 
 /* Bottom sheets */
 :root[data-mobile-ui-v2] .sheet {
   position: fixed; inset: auto 0 0; width: min(560px, calc(100vw - 16px)); max-width: none; max-height: calc(100vh - var(--safe-top) - 24px); margin: 0 auto max(8px, calc(var(--safe-bottom) - 24px)); padding: 0; overflow: hidden;
-  border-radius: 38px; animation: sheet-in .42s var(--spring); font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  border-radius: 38px; animation: sheet-in var(--sheet) var(--spring); font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 .sheet::backdrop { background: light-dark(rgb(20 12 36 / 22%), rgb(0 0 0 / 46%)); animation: overlay-enter .3s ease; transition: opacity .22s ease; }
 .sheet[data-closing]::backdrop { opacity: 0; }
 @keyframes sheet-in { from { transform: translate3d(0, 105%, 0); } }
 .sheet .sheet-body { display: flex; flex-direction: column; max-height: inherit; }
 .sheet .sheet-header { position: relative; display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 14px 8px 24px; touch-action: none; }
-.sheet .sheet-grabber { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--line-strong); }
-.sheet h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.022em; }
+.sheet .sheet-grabber { position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--line-strong); }
+.sheet h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; margin: 0; font-size: var(--type-title); font-weight: 600; letter-spacing: -.022em; }
 .sheet .sheet-close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--text-2); }
-.sheet .sheet-close svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: var(--press-fill); }
+.sheet .sheet-close svg { box-sizing: content-box; padding: 8px; border-radius: 50%; background: var(--press-fill); }
 .sheet .sheet-content { text-align: start; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 24px 26px; }
-.sheet .disclosure-text { margin: 0 0 14px; color: var(--text-2); font-size: 16px; line-height: 1.45; }
+.sheet .disclosure-text { margin: 0 0 14px; color: var(--text-2); font-size: var(--type-callout); line-height: 1.45; }
 .sheet .disclosure-facts { margin: 0; }
-.sheet .disclosure-facts > div, .sheet .disclosure-links a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; border-top: 1px solid var(--line-soft); font-size: 16px; }
+.sheet .disclosure-facts > div, .sheet .disclosure-links a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; border-top: 1px solid var(--line-soft); font-size: var(--type-callout); }
 .sheet .disclosure-facts dt { color: var(--muted); }
 .sheet .disclosure-facts dd { margin: 0; text-align: end; }
 .sheet .disclosure-links a { text-decoration: none; }
 .sheet .disclosure-links svg { color: var(--muted); }
-.glance-sheet h2 time { font-size: 34px; font-weight: 400; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.glance-sheet h2 small { color: var(--muted); font-size: 15px; font-weight: 400; letter-spacing: -.01em; }
-.glance-sheet .sheet-content > section + section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
-.glance-sheet section > h3 { margin: 0 0 10px; color: var(--muted); font-size: 14px; font-weight: 500; }
-.glance-sheet .weather-current { gap: 8px 14px; padding: 0; border: 0; background: none; }
-.glance-sheet .weather-current strong { font-size: 16px; font-weight: 550; color: var(--text); }
-.glance-sheet .lesson-current strong { font-size: 19px; }
-.glance-sheet .weather-current p { font-size: 14px; }
-.glance-sheet .weather-temperature { font-size: 40px; font-weight: 350; letter-spacing: -.05em; }
-.glance-sheet .weather-details { gap: 0 22px; }
-.glance-sheet .weather-details > div { min-height: 40px; }
-.glance-sheet :is(.weather-details dt, .weather-details dd) { font-size: 14px; }
-.glance-sheet .weather-details dt { gap: 6px; }
-.glance-sheet :is(.weather-details dt svg, .weather-environment-card h3 svg) { color: var(--muted); }
-.glance-sheet .weather-environment { gap: 10px; margin-top: 16px; }
-.glance-sheet .weather-environment-card { padding: 13px 14px; border: 0; border-radius: 20px; background: var(--press-fill); }
-.glance-sheet .weather-environment-card h3 { font-size: 13px; font-weight: 500; }
-.glance-sheet .weather-reading strong { font-size: 25px; font-weight: 450; }
-.glance-sheet .weather-reading span { font-size: 13px; }
-.glance-sheet .weather-environment-card p, .glance-sheet .weather-footer { font-size: 12px; }
-.glance-sheet .weather-forecast h3, .glance-sheet .lesson-agenda h3, .glance-sheet .lesson-next-day { color: var(--muted); font-size: 13px; font-weight: 500; }
-.glance-sheet .weather-forecast li { gap: 7px; padding: 11px 2px; border-radius: 18px; background: var(--press-fill); font-size: 13px; }
-.glance-sheet .weather-forecast small { font-size: 12px; }
-.glance-sheet .lesson-agenda li { min-height: 52px; padding: 8px 14px; border-radius: 18px; background: var(--press-fill); font-size: 15px; }
-.glance-sheet .lesson-agenda :is(small, time, .lesson-room) { font-size: 13px; }
-.glance-sheet :is(.lesson-status, .lesson-holiday, .weather-status, .lesson-agenda p) { font-size: 15px; line-height: 1.45; }
-.sheet .workspace-action { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--press-fill); font-size: 15px; }
+.sheet .sheet-close, .mobile-ui .sidebar .mobile-close { transition: scale .3s var(--spring); }
+.sheet .sheet-close:active, .mobile-ui .sidebar .mobile-close:active { scale: .88; transition-duration: var(--press); }
+.sheet .workspace-action { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--press-fill); font-size: var(--type-subhead); }
 
 /* Sidebar */
 :root[data-mobile-ui-v2] .mobile-ui .sidebar {
   --text: light-dark(#17141e, #f4f3f7); --text-2: light-dark(#35313f, #dedce5); --muted: light-dark(#5b5767, #aeabba); --faint: light-dark(#5b5767, #aeabba);
   --surface: light-dark(#fff, #2a2931); --surface-2: var(--press-fill); --surface-3: var(--press-fill); --line: light-dark(rgb(28 18 48 / 12%), rgb(255 255 255 / 13%)); --line-soft: var(--line);
-  color-scheme: inherit;
+  color-scheme: inherit; --accent: light-dark(var(--accent-ink, #7030ad), var(--accent-bright, #d4adff)); --accent-fill: var(--accent-button, #8138cc);
+  --selected-fill: light-dark(color-mix(in srgb, var(--accent-fill) 10%, transparent), color-mix(in srgb, var(--mark-from) 17%, transparent));
   position: fixed; z-index: 50; inset: calc(var(--viewport-offset, 0px) + max(8px, var(--safe-top) - 6px)) auto max(8px, calc(var(--safe-bottom) - 24px)) max(8px, var(--safe-left));
   display: flex; width: min(336px, calc(100vw - 58px)); height: auto; padding: 14px 12px 12px; border-radius: 36px; overflow: hidden; touch-action: pan-y;
-  transform: translate3d(calc(-100% - 40px), 0, 0); visibility: hidden; transition: transform .38s var(--spring), visibility 0s .38s;
+  transform: translate3d(calc(-100% - 40px), 0, 0); visibility: hidden; transition: transform var(--sheet) var(--spring), visibility 0s var(--sheet);
 }
 :root[data-mobile-ui-v2] .mobile-ui.mobile-open .sidebar { transform: translate3d(0, 0, 0); visibility: visible; transition-delay: 0s; box-shadow: var(--glass-thick-edge), var(--glass-thick-shadow); }
 :root[data-mobile-ui-v2] .mobile-ui:not(.mobile-open) .sidebar { box-shadow: none; }
-.mobile-ui .scrim { position: fixed; z-index: 45; inset: 0; display: block; background: light-dark(rgb(20 12 36 / 20%), rgb(0 0 0 / 46%)); }
+.mobile-ui .scrim { position: fixed; z-index: 45; inset: 0; display: block; background: light-dark(rgb(20 12 36 / 24%), rgb(0 0 0 / 54%)); opacity: 0; visibility: hidden; animation: none; transition: opacity .26s ease, visibility 0s .26s; }
+.mobile-ui.mobile-open .scrim { opacity: 1; visibility: visible; transition-delay: 0s; }
 .mobile-ui .sidebar > * { flex-shrink: 0; }
 .mobile-ui .sidebar-top { height: 44px; margin: 0 0 10px; }
 .mobile-ui .brand { gap: 11px; min-height: 44px; padding-left: 10px; }
-.mobile-ui .brand-name, .mobile-ui .brand-name span { color: var(--text); font-size: 17px; font-weight: 550; letter-spacing: -.028em; }
+.mobile-ui .brand-name, .mobile-ui .brand-name span { color: var(--text); font-size: var(--type-body); font-weight: 550; letter-spacing: -.028em; }
 .mobile-ui .brand-name span { color: var(--muted); font-weight: 400; }
 .mobile-ui .sidebar :is(.collapse-button, .new-chat kbd, .sidebar-footnote) { display: none; }
-.mobile-ui .sidebar .mobile-close { display: grid; border-radius: 50%; }
+.mobile-ui .sidebar .mobile-close { display: grid; border-radius: 50%; color: var(--text-2); }
+.mobile-ui .sidebar .mobile-close svg { box-sizing: content-box; padding: 8px; border-radius: 50%; background: var(--press-fill); }
 .mobile-ui .sidebar .icon-button { flex-basis: 44px; width: 44px; height: 44px; }
 .mobile-ui .sidebar .icon-button:hover { background: none; }
-.mobile-ui .sidebar :is(.new-chat, .nav-item) { gap: 14px; min-height: 46px; margin: 0; padding: 0 13px; border: 0; border-radius: 18px; background: none; color: var(--text); font-size: 16px; font-weight: 450; letter-spacing: -.018em; box-shadow: none; }
-.mobile-ui .sidebar :is(.new-chat, .nav-item) svg { flex: none; width: 20px; height: 20px; stroke-width: 1.75; color: var(--text-2); }
+.mobile-ui .sidebar :is(.new-chat, .nav-item) { gap: 14px; min-height: 47px; margin: 0; padding: 0 13px; border: 0; border-radius: 18px; background: none; color: var(--text); font-size: var(--type-callout); font-weight: 450; letter-spacing: -.018em; box-shadow: none; }
+.mobile-ui .sidebar :is(.new-chat, .nav-item) svg { flex: none; width: 23px; height: 23px; color: var(--text-2); }
 .mobile-ui .sidebar :is(.new-chat, .nav-item, .history-item, .account-button, .signed-in-profile, .glance-row):active { background: var(--press-fill); transform: none; }
 .mobile-ui .sidebar .sidebar-chat-tools .nav-item { width: 100%; }
-.mobile-ui .sidebar .nav-item[aria-pressed="true"] { background: var(--press-fill); color: var(--accent); }
+.mobile-ui .sidebar .nav-item[aria-pressed="true"] { background: var(--selected-fill); }
+.mobile-ui .sidebar .nav-item[aria-pressed="true"] svg { color: var(--accent); }
 .mobile-ui .glance-slot:empty { display: none; }
-.mobile-ui .glance-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 9px 0 14px; border-radius: 18px; background: var(--press-fill); color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.mobile-ui .glance-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; margin-top: 10px; padding: 0 13px 0 14px; border-radius: 18px; background: var(--press-fill); color: var(--text-2); font-size: var(--type-subhead); font-variant-numeric: tabular-nums; }
 .mobile-ui .glance-row span { overflow: hidden; text-overflow: ellipsis; }
 .mobile-ui .glance-row > svg { margin-inline-start: auto; color: var(--muted); }
 .mobile-ui .sidebar .sidebar-history {
   flex: 1 1 0; min-height: 60px; margin: 6px 0 4px; padding-bottom: 12px; overflow: hidden auto; scrollbar-width: none;
   -webkit-mask: linear-gradient(transparent, #000 14px calc(100% - 22px), transparent); mask: linear-gradient(transparent, #000 14px calc(100% - 22px), transparent);
 }
-.mobile-ui .history-heading { margin: 16px 0 3px; padding: 0 13px; font-size: 13px; font-weight: 500; letter-spacing: 0; }
-.mobile-ui .history-clear-filter { min-height: 32px; font-size: 13px; }
+.mobile-ui .history-heading { margin: 16px 0 3px; padding: 0 13px; font-size: var(--type-footnote); font-weight: 500; letter-spacing: 0; }
+.mobile-ui .history-clear-filter { min-height: 32px; font-size: var(--type-footnote); }
 .mobile-ui .history-row { border-radius: 18px; }
 .mobile-ui .history-row:hover, .mobile-ui .history-row:focus-within { background: none; }
-.mobile-ui .history-row.active { background: var(--press-fill); }
-.mobile-ui .sidebar .history-item { min-height: 48px; padding: 5px 0 5px 13px; border-radius: 18px; color: var(--text); font-size: 15.5px; letter-spacing: -.016em; }
+.mobile-ui .history-row.active { background: var(--selected-fill); }
+.mobile-ui .history-row.active .history-item { font-weight: 550; }
+.mobile-ui .sidebar .history-item { min-height: 50px; padding: 6px 0 6px 13px; border-radius: 18px; color: var(--text); font-size: var(--type-callout); letter-spacing: -.016em; }
 .mobile-ui .sidebar .history-item:hover { background: none; }
 .mobile-ui .sidebar .history-item > svg { display: none; }
-.mobile-ui .sidebar .history-item small { margin-top: 1px; overflow: hidden; font-size: 12.5px; letter-spacing: 0; text-overflow: ellipsis; }
+.mobile-ui .sidebar .history-item small { margin-top: 1px; overflow: hidden; font-size: var(--type-footnote); letter-spacing: 0; text-overflow: ellipsis; }
 .mobile-ui .sidebar .history-menu-trigger { margin: 0; color: var(--muted); }
-.mobile-ui .saved-history-empty { margin: 6px 0; padding: 0 13px; font-size: 15px; }
+.mobile-ui .saved-history-empty { margin: 6px 0; padding: 0 13px; font-size: var(--type-subhead); }
 .mobile-ui .sidebar .account-menu { padding: 6px 0 0; border-top: 1px solid var(--line-soft); }
 .mobile-ui .sidebar :is(.signed-in-profile, .account-button) { gap: 12px; min-height: 52px; padding: 6px 12px 6px 9px; border-radius: 18px; }
-.mobile-ui .sidebar :is(.profile-copy, .account-copy) strong { color: var(--text); font-size: 15.5px; font-weight: 500; letter-spacing: -.016em; }
-.mobile-ui .sidebar :is(.profile-copy, .account-copy) small { font-size: 12.5px; }
+.mobile-ui .sidebar :is(.profile-copy, .account-copy) strong { color: var(--text); font-size: var(--type-callout); font-weight: 500; letter-spacing: -.016em; }
+.mobile-ui .sidebar :is(.profile-copy, .account-copy) small { font-size: var(--type-footnote); }
 .mobile-ui .sidebar :is(.account-menu summary:hover, .account-menu[open] summary, .account-button:hover) { background: none; }
 .mobile-ui .sidebar .account-menu-panel { left: 4px; right: 4px; padding: 7px; border-radius: var(--radius-surface); background: light-dark(#fff, #35333d); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.mobile-ui .sidebar .account-menu-panel button { min-height: 48px; padding: 0 14px; border-radius: 19px; font-size: 16px; }
-.mobile-ui .sidebar .workspace-avatar { border-radius: 50%; }
+.mobile-ui .sidebar .account-menu-panel button { min-height: 48px; padding: 0 14px; border-radius: 19px; font-size: var(--type-callout); }
+.mobile-ui .sidebar :is(.account-chevron, .account-button > svg) { width: 20px; height: 20px; margin-inline-end: 2px; color: var(--muted); }
+.mobile-ui .sidebar .signed-in-profile > .account-chevron { width: 14px; height: 14px; margin-inline-end: 5px; }
+.mobile-ui .sidebar .workspace-avatar { border-radius: 50%; box-shadow: 0 0 0 .5px var(--line-strong); }
 .mobile-ui .sidebar .chat-folder-mark { border-radius: 8px; }
 
 /* Settings: grouped lists on the page, glass only on the header controls. */
-.mobile-ui:has(.settings-view) .main-panel { --header-bg: light-dark(#f3f2f7, #000); background: var(--header-bg); }
+.mobile-ui:has(.settings-view) .main-panel { --header-bg: light-dark(#f2f1f6, #000); background: var(--header-bg); }
 .mobile-ui .settings-view {
   position: absolute; inset: 0 0 var(--keyboard, 0px); overflow: hidden auto; overscroll-behavior: contain; outline: 0; scrollbar-width: none;
   padding: calc(var(--header-height) + 22px) calc(var(--safe-right) + var(--gutter)) calc(var(--safe-bottom) + 34px) calc(var(--safe-left) + var(--gutter));
@@ -153,38 +137,41 @@
 }
 .mobile-ui .settings-heading { display: none; }
 .mobile-ui .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: min(100%, var(--content)); margin-inline: auto; padding: 0; }
-.mobile-ui .settings-index { display: grid; gap: 26px; }
-.mobile-ui .settings-index h2 { margin: 0 16px 8px; color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: -.005em; }
+.mobile-ui .settings-index { display: grid; gap: 28px; }
+.mobile-ui .settings-index h2 { margin: 0 18px 8px; color: var(--muted); font-size: var(--type-subhead); font-weight: 500; letter-spacing: -.005em; }
 .mobile-ui .settings-list { overflow: hidden; border-radius: var(--radius-group); background: var(--surface); }
-.mobile-ui .settings-list > * { position: relative; display: flex; align-items: center; gap: 15px; width: 100%; min-height: 54px; padding: 6px 14px 6px 18px; font-size: 17px; letter-spacing: -.022em; text-align: start; }
-.mobile-ui .settings-list > * + *::before { content: ''; position: absolute; inset: 0 14px auto 53px; height: 1px; background: var(--line-soft); }
+.mobile-ui .settings-list > * { position: relative; display: flex; align-items: center; gap: 15px; width: 100%; min-height: 54px; padding: 6px 16px 6px 17px; font-size: var(--type-body); letter-spacing: -.022em; text-align: start; }
+.mobile-ui .settings-list > * + *::before { content: ''; position: absolute; inset: 0 0 auto 54px; height: 1px; background: var(--line-soft); }
 .mobile-ui .settings-list > *:active { background: var(--press-fill); }
 .mobile-ui .settings-list > *:focus-visible { outline-offset: -3px; border-radius: 22px; }
 .mobile-ui .settings-list span { flex: 1; min-width: 0; }
 .mobile-ui .settings-list svg { flex: none; color: var(--accent); }
 .mobile-ui .settings-list svg:last-child { color: var(--faint); }
-.mobile-ui .settings-section { padding: 20px 18px; border: 0; border-radius: var(--radius-group); background: var(--surface); font-size: 15px; line-height: 1.5; letter-spacing: -.01em; }
+.mobile-ui .settings-section { padding: 20px 18px; border: 0; border-radius: var(--radius-group); background: var(--surface); font-size: var(--type-subhead); line-height: 1.5; letter-spacing: -.01em; }
 .mobile-ui .settings-section .setting-title { padding: 0 0 14px; border: 0; }
 /* The header already shows the page name. */
 .mobile-ui .setting-title h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .mobile-ui .setting-title:not(:has(p)) { display: none; }
-.mobile-ui .setting-title p { font-size: 15px; line-height: 1.45; }
-.mobile-ui .settings-section h3 { font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; }
+.mobile-ui .setting-title p { font-size: var(--type-subhead); line-height: 1.45; }
+.mobile-ui .settings-section h3 { font-size: var(--type-callout); font-weight: 600; letter-spacing: -.02em; }
 .mobile-ui .settings-section :is(p, small, dt, dd, summary, label, td, th, li, .setting-row-copy strong, .setting-row-copy small, .settings-status) { font-size: max(14px, 1em); }
-.mobile-ui .settings-section :is(small, .setting-row-copy small, .settings-table th small, .usage-card footer, .settings-badge, .update-date, .availability) { font-size: 13px; }
+.mobile-ui .settings-section :is(small, .setting-row-copy small, .settings-table th small, .usage-card footer, .settings-badge, .update-date, .availability) { font-size: var(--type-footnote); }
 .mobile-ui .settings-section .setting-row-copy :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
 .mobile-ui .settings-section .settings-footnote { font-size: 13px !important; }
-.mobile-ui .settings-section .workspace-action { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--surface-2); font-size: 15.5px; font-weight: 500; letter-spacing: -.015em; }
+.mobile-ui .settings-section .workspace-action { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--surface-2); font-size: var(--type-callout); font-weight: 500; letter-spacing: -.015em; }
 .mobile-ui .settings-section .workspace-action.is-primary { background: var(--accent-fill); }
 .mobile-ui .settings-section .workspace-action:active:not(:disabled) { background: var(--surface-3); }
-.mobile-ui .settings-section :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { min-height: 46px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--surface-2); font-size: 16px; }
+.mobile-ui .settings-section :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { min-height: 46px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--surface-2); font-size: var(--type-callout); }
 .mobile-ui .settings-section :is(.usage-card, .integration-card, .managed-account, .settings-callout, .admin-metrics > div, .admin-provider-list > li, .memory-notes li, .privacy-note, .admin-activity-chart, .authenticator-setup) { border: 0; border-radius: 20px; background: var(--surface-2); }
 .mobile-ui .settings-section :is(.usage-card, .integration-card, .managed-account) :is(.workspace-action:not(.is-primary), input:not([type="checkbox"], [type="radio"]), select) { background: var(--surface-3); }
 .mobile-ui .settings-section .admin-analytics { padding: 16px 0 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: none; }
 .mobile-ui .settings-table-wrap { border: 0; border-radius: 20px; background: var(--surface-2); }
 .mobile-ui .theme-choices { gap: 10px; margin-top: 4px; }
-.mobile-ui .theme-choice { gap: 9px; padding: 7px 7px 10px; border: 0; border-radius: 20px; background: var(--surface-2); color: var(--text); font-size: 14.5px; }
-.mobile-ui .theme-choice.chosen { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+.mobile-ui .theme-choice { gap: 9px; padding: 7px 7px 10px; border: 0; border-radius: 20px; background: var(--surface-2); color: var(--text); font-size: var(--type-subhead); }
+.mobile-ui .theme-choice { position: relative; justify-items: stretch; transition: box-shadow .2s ease, scale .3s var(--spring); }
+.mobile-ui .theme-choice:active { scale: .97; transition-duration: var(--press); }
+.mobile-ui .theme-choice.chosen { background: var(--selected-fill); color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+.mobile-ui .theme-choice.chosen .theme-choice-label { font-weight: 550; }
 .mobile-ui .theme-choice-label { padding-left: 6px; }
 .mobile-ui .theme-preview { height: 84px; padding: 8px; border: 0; border-radius: 14px; background: linear-gradient(#fff 45%, color-mix(in srgb, var(--glow-c) 34%, #fff)); }
 .mobile-ui .theme-preview.dark-preview { background: linear-gradient(#000 45%, color-mix(in srgb, var(--glow-a) 62%, #000)); }
@@ -196,16 +183,18 @@
 .mobile-ui .theme-preview.dark-preview .preview-main i, .mobile-ui .theme-preview.system-preview .preview-main i { background: rgb(168 160 190 / 46%); }
 .mobile-ui .appearance-colours { padding-top: 18px; }
 .mobile-ui .accent-choices { justify-content: space-between; gap: 4px; }
-.mobile-ui .accent-choice { flex: 1; flex-direction: column; gap: 7px; min-width: 52px; padding: 6px 0; border: 0; border-radius: 16px; background: none !important; color: var(--muted); font-size: 13px; }
-.mobile-ui .accent-choice[aria-pressed="true"] { color: var(--text); }
+.mobile-ui .accent-choice { transition: scale .3s var(--spring); }
+.mobile-ui .accent-choice:active { scale: .93; transition-duration: var(--press); }
+.mobile-ui .accent-choice { flex: 1; flex-direction: column; gap: 7px; min-width: 52px; padding: 6px 0; border: 0; border-radius: 16px; background: none !important; color: var(--muted); font-size: var(--type-footnote); }
+.mobile-ui .accent-choice[aria-pressed="true"] { color: var(--text); font-weight: 550; }
 .mobile-ui .accent-swatch { width: 38px; height: 38px; }
 .mobile-ui .accent-choice[aria-pressed="true"] .accent-swatch { outline: 2px solid var(--accent); outline-offset: 3px; }
-.mobile-ui .language-picker { width: 100%; margin: 0; font-size: 15px; font-weight: 500; }
+.mobile-ui .language-picker { width: 100%; margin: 0; font-size: var(--type-subhead); font-weight: 500; }
 .mobile-ui .language-picker select { margin: 4px 0 10px; }
 .mobile-ui .settings-section .update-card { border: 0; border-radius: 20px; background: var(--surface-2); }
 .mobile-ui .accessibility-option { min-height: 64px; padding: 11px 0; }
 .mobile-ui .accessibility-option:last-child { border: 0; }
-.mobile-ui .accessibility-option span { font-size: 16px; }
+.mobile-ui .accessibility-option span { font-size: var(--type-callout); }
 .mobile-ui .accessibility-option span > :first-child { font-weight: 500; }
 .mobile-ui .settings-view :is(.accessibility-option, .device-preferences, .memory-toggle, .image-admin-form) input[type="checkbox"] {
   appearance: none; position: relative; flex: 0 0 52px; width: 52px; height: 31px; margin: 0; border: 0; border-radius: 999px; background: light-dark(#dcdae3, #3b3944); transition: background-color .25s ease;
@@ -220,38 +209,79 @@
 .mobile-ui .settings-view .device-preferences label:last-child { border: 0; }
 .mobile-ui .image-admin-form label:has(input[type="checkbox"]) { flex-direction: row-reverse; justify-content: space-between; }
 
+/* Every settings page uses the same few parts: plain rows with one hairline between them, filled groups, and full-width links. */
+.mobile-ui .setting-title:has(+ :is(.setting-row, .provider-row)) { padding-bottom: 4px; }
+.mobile-ui .settings-section .setting-title + :is(.setting-row, .provider-row) { margin-top: 0; border-top: 0; }
+.mobile-ui .settings-section .setting-row { gap: 13px; }
+.mobile-ui .settings-section .setting-row > svg { width: 21px; height: 21px; color: var(--accent); }
+.mobile-ui .settings-section .setting-row-copy strong { font-size: var(--type-callout); font-weight: 550; letter-spacing: -.015em; }
+.mobile-ui .settings-section .setting-row-copy small { line-height: 1.4; }
+.mobile-ui .settings-section .provider-row { gap: 14px; min-height: 62px; margin-top: 0; padding: 8px 0; }
+.mobile-ui .settings-section .provider-row .provider-mark { flex-basis: 26px; width: 26px; height: 26px; }
+.mobile-ui .settings-section .provider-status { padding: 0; border: 0; background: none; font-size: var(--type-footnote); }
+.mobile-ui .settings-section .provider-status:not(.online) { color: var(--muted); }
+.mobile-ui .settings-section .account-setting-profile .avatar { flex: 0 0 52px; width: 52px; height: 52px; font-size: 19px; }
+.mobile-ui .settings-updates { gap: 0; margin: 4px 0 0; }
+.mobile-ui .settings-updates li, .mobile-ui .settings-updates li:first-child { gap: 3px; padding: 15px 0; border: 0; border-radius: 0; background: none; }
+.mobile-ui .settings-updates li + li { border-top: 1px solid var(--line-soft); }
+.mobile-ui .settings-updates .update-date { color: var(--accent); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.mobile-ui .settings-updates p { font-size: var(--type-subhead); line-height: 1.45; }
+.mobile-ui :is(.about-links, .policy-links) { display: grid; gap: 0; margin: 10px 0 -10px; }
+.mobile-ui :is(.about-links, .policy-links) a { justify-content: space-between; min-height: 50px; border-top: 1px solid var(--line-soft); color: var(--text); font-size: var(--type-callout); letter-spacing: -.015em; text-decoration: none; }
+.mobile-ui :is(.about-links, .policy-links) a:active { opacity: .55; }
+.mobile-ui .about-links svg { width: 18px; height: 18px; color: var(--faint); }
+.mobile-ui .settings-section .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mobile-ui .settings-section .admin-metrics > div { padding: 14px 16px; }
+.mobile-ui .settings-section .admin-metrics > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* A choice of two or three becomes a segmented control. */
+.mobile-ui .weather-unit-picker { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 32px 0 14px; padding: 3px; border-radius: 17px; background: var(--surface-2); }
+.mobile-ui .weather-unit-picker legend { position: absolute; top: -30px; left: 0; margin: 0; font-size: var(--type-subhead); }
+.mobile-ui .weather-unit-picker label { justify-content: center; min-height: 40px; border: 0; border-radius: 14px; font-size: var(--type-subhead); font-weight: 500; transition: background-color .2s ease; }
+.mobile-ui .weather-unit-picker label:has(input:checked) { background: light-dark(#fff, #46434f); box-shadow: 0 1px 4px rgb(0 0 0 / 14%); }
+.mobile-ui .weather-unit-picker label:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.mobile-ui .weather-unit-picker input { position: absolute; opacity: 0; pointer-events: none; }
+/* Pop-up buttons share one chevron instead of the browser's own arrow. */
+:root[data-mobile-ui-v2][data-theme] :is(.mobile-ui .settings-section, .context-dialog, .chat-folder-dialog) select {
+  -webkit-appearance: none; appearance: none; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%238d899b'%3E%3Cpath d='M184.49 167.51a12 12 0 0 1 0 17l-48 48a12 12 0 0 1-17 0l-48-48a12 12 0 0 1 17-17L128 207l39.51-39.52a12 12 0 0 1 16.98.03M88.49 88.49 128 49l39.51 39.52a12 12 0 0 0 17-17l-48-48a12 12 0 0 0-17 0l-48 48a12 12 0 0 0 17 17Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 18px;
+}
+:root[data-mobile-ui-v2] .share-link-row { align-items: center; gap: 12px; }
+:root[data-mobile-ui-v2] .share-link-row > svg { align-self: end; width: 22px; height: 22px; margin: 0 0 13px; }
+:root[data-mobile-ui-v2] .share-link-row label { flex: 1; }
+
 /* Dialogs become floating sheets that rise with the keyboard */
 :root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog) {
   position: fixed; inset: auto 0 0; width: min(560px, calc(100vw - 16px)); max-width: none;
   max-height: calc(100vh - var(--safe-top) - var(--keyboard, 0px) - 24px); margin: 0 auto calc(var(--keyboard, 0px) + max(8px, var(--safe-bottom) - 24px)); border-radius: 36px; overflow: auto; overscroll-behavior: contain;
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: -.011em;
 }
-:root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog)[open] { animation: sheet-in .42s var(--spring); }
+:root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog)[open] { animation: sheet-in var(--sheet) var(--spring); }
 :root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog)::backdrop { background: light-dark(rgb(20 12 36 / 22%), rgb(0 0 0 / 46%)); }
 :root[data-mobile-ui-v2] .context-dialog-body, :root[data-mobile-ui-v2] :is(.chat-folder-dialog, .device-onboarding) { padding: 22px; }
-:root[data-mobile-ui-v2] :is(.context-dialog h2, .search-header h2, .chat-folder-heading h2) { font-size: 20px; font-weight: 600; letter-spacing: -.022em; }
-:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog) :is(p, label, legend) { font-size: 15.5px; line-height: 1.45; }
+:root[data-mobile-ui-v2] :is(.context-dialog h2, .search-header h2, .chat-folder-heading h2) { font-size: var(--type-title); font-weight: 600; letter-spacing: -.022em; }
+:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog) :is(p, label, legend) { font-size: var(--type-callout); line-height: 1.45; }
 :root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog) .icon-button { flex-basis: 44px; width: 44px; height: 44px; border-radius: 50%; background: var(--press-fill); color: var(--text-2); }
-:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog) :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 48px; padding: 10px 14px; border: 0; border-radius: 16px; background: var(--press-fill); font-size: 16px; }
-:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog, .conversation-search) .workspace-action { min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: var(--press-fill); font-size: 16px; font-weight: 500; }
+:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog) :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 48px; padding: 10px 14px; border: 0; border-radius: 16px; background: var(--press-fill); font-size: var(--type-callout); }
+:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog, .conversation-search) .workspace-action { min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: var(--press-fill); font-size: var(--type-callout); font-weight: 500; }
 :root[data-mobile-ui-v2] .chat-action-dialog .context-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
-:root[data-mobile-ui-v2] .chat-action-dialog .context-actions > button { justify-content: center; min-height: 50px; border-radius: 25px; }
+:root[data-mobile-ui-v2] .chat-action-dialog .context-actions > button { justify-content: center; padding-inline: 10px; white-space: nowrap; min-height: 50px; border-radius: 25px; }
 :root[data-mobile-ui-v2] .chat-action-dialog .context-actions > button[type="submit"]:not(.danger-action) { background: var(--accent-fill); color: #fff; }
 :root[data-mobile-ui-v2] .conversation-search { height: min(640px, calc(100vh - var(--safe-top) - var(--keyboard, 0px) - 24px)); overflow: hidden; }
 :root[data-mobile-ui-v2] .search-panel { height: 100%; }
 :root[data-mobile-ui-v2] .search-header { padding: 16px 14px 4px 24px; }
 :root[data-mobile-ui-v2] .search-form { margin: 8px 16px 4px; padding: 0 16px; border: 0; border-radius: 24px; background: var(--press-fill); color: var(--muted); }
-:root[data-mobile-ui-v2] .search-form input { font-size: 17px; min-height: 48px; }
+:root[data-mobile-ui-v2] .search-form input { font-size: var(--type-body); min-height: 48px; }
 :root[data-mobile-ui-v2] .search-result { min-height: 54px; padding: 8px 14px; border-radius: 18px; color: var(--muted); }
-:root[data-mobile-ui-v2] .search-result-copy strong { font-size: 16px; font-weight: 500; }
-:root[data-mobile-ui-v2] :is(.search-result-copy span, .search-feedback) { font-size: 14px; }
-:root[data-mobile-ui-v2] .search-result-copy small { font-size: 12.5px; }
+:root[data-mobile-ui-v2] .search-result-copy strong { font-size: var(--type-callout); font-weight: 500; }
+:root[data-mobile-ui-v2] :is(.search-result-copy span, .search-feedback) { font-size: var(--type-subhead); }
+:root[data-mobile-ui-v2] .search-result-copy small { font-size: var(--type-footnote); }
 :root[data-mobile-ui-v2] .generated-image-dialog { border-radius: 30px; }
 :root[data-mobile-ui-v2] .generated-image-dialog img { border-radius: 20px; }
 
 /* Chat actions menu */
 :root[data-mobile-ui-v2] .chat-context-menu { width: 246px; padding: 7px; border-radius: 26px; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; animation: menu-grow .28s var(--spring); }
-:root[data-mobile-ui-v2] .chat-context-menu button { flex-direction: row-reverse; justify-content: space-between; min-height: 46px; padding: 0 14px; border-radius: 19px; font-size: 16px; letter-spacing: -.015em; }
+:root[data-mobile-ui-v2] .chat-context-menu button { flex-direction: row-reverse; justify-content: space-between; min-height: 46px; padding: 0 14px; border-radius: 19px; font-size: var(--type-callout); letter-spacing: -.015em; }
 :root[data-mobile-ui-v2] .chat-context-menu button > svg { width: 19px; height: 19px; color: var(--text-2); }
 :root[data-mobile-ui-v2] .chat-context-menu button:is(:hover, :focus-visible) { background: none; }
 :root[data-mobile-ui-v2] .chat-context-menu button:active { background: var(--press-fill); }
@@ -260,12 +290,12 @@
 /* Notices drop in under the header, clear of the composer. */
 :root[data-mobile-ui-v2] .mobile-ui .toast {
   position: absolute; z-index: 70; inset: calc(var(--header-height) + 10px) 0 auto; width: fit-content; max-width: min(420px, calc(100% - 32px)); min-height: 48px; margin: 0 auto; padding: 5px 5px 5px 18px;
-  border-radius: 26px; font-size: 15px; line-height: 1.35; animation: toast-drop .4s var(--spring);
+  border-radius: 26px; font-size: var(--type-subhead); line-height: 1.35; animation: toast-drop .4s var(--spring);
 }
 .mobile-ui .toast > button { width: 40px; height: 40px; flex-basis: 40px; margin: 0; border-radius: 50%; }
 @keyframes toast-drop { from { opacity: 0; transform: translate3d(0, -18px, 0) scale(.94); } }
 .mobile-ui .device-offline-banner {
-  position: absolute; z-index: 32; inset: calc(var(--header-height) + 8px) 0 auto; width: fit-content; max-width: calc(100% - 40px); margin: 0 auto; padding: 8px 18px; border-radius: 20px; background: var(--surface-2); font-size: 14px; line-height: 1.4; text-align: center;
+  position: absolute; z-index: 32; inset: calc(var(--header-height) + 8px) 0 auto; width: fit-content; max-width: calc(100% - 40px); margin: 0 auto; padding: 8px 18px; border-radius: 20px; background: var(--surface-2); font-size: var(--type-subhead); line-height: 1.4; text-align: center;
 }
 .mobile-ui:has(.device-offline-banner) .glance-pill { display: none; }
 
