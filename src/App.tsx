@@ -1,5 +1,5 @@
 import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract';
-import type { ImageProblem } from './image-generation/ImageIssue';
+import type { ReplyProblem } from './components/ReplyIssue';
 import { startImageRun, type ImageRun } from './image-generation/progress';
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { fileInstruction, fileRequest } from './generated-file-contract';
@@ -76,11 +76,12 @@ export default function App() {
   const [guestImageEnabled, setGuestImageEnabled] = useState(false);
   const [guestGenerating, setGuestGenerating] = useState(false);
   const [guestImageRun, setGuestImageRun] = useState<ImageRun>();
-  const [guestImageProblem, setGuestImageProblem] = useState<ImageProblem>();
+  const [guestImageProblem, setGuestImageProblem] = useState<ReplyProblem>();
   const guestImageRequest = useRef<AbortController>(undefined);
   const guestImageBusy = useRef(false);
   const [input, setInput] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeState] = useState<{ text: string; reference?: string }>();
+  const setNotice = useCallback((text: string, reference?: string) => setNoticeState(text ? { text, reference } : undefined), []);
   const [incomingShares, setIncomingShares] = useState<IncomingShare[]>([]);
   const [ownedShares, setOwnedShares] = useState<string[]>([]);
   const [activeShare, setActiveShare] = useState<SharedTarget>();
@@ -267,9 +268,9 @@ export default function App() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(''), 4200);
+    const timer = window.setTimeout(() => setNotice(''), notice.reference ? 10_000 : 4200);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, setNotice]);
 
   function updateDraft(value: string) {
     setInput(value);
@@ -673,7 +674,7 @@ export default function App() {
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}
             imageRun={guestImageRun ?? workspace.replyDraft?.image}
-            imageProblem={workspace.mode === 'guest' ? guestImageProblem : workspace.imageProblem}
+            replyProblem={workspace.mode === 'guest' ? guestImageProblem : workspace.replyProblem}
             pendingNote={workspace.mode === 'guest' ? <>{t('Guests don’t get AI replies.')} <a href="/login">{t('Sign in with Google')}</a> {t('to chat with Gemma 4.')}</> : undefined}
             imageScope={owner && active && !temporary ? { owner, id: active.id } : undefined}
             onImageRegenerate={imageEnabled ? (prompt) => { void sendImage(prompt, false); } : undefined}
@@ -692,7 +693,7 @@ export default function App() {
             copyMessage={copyMessage}
           />
         )}
-        {notice && <StatusToast message={notice} onDismiss={() => setNotice('')} />}
+        {notice && <StatusToast message={t(notice.text)} reference={notice.reference} onDismiss={() => setNotice('')} />}
       </main>
       {owner && <NotificationOnboarding device={device} />}
       {chatMenu && menuChat && <ConversationActions key={(incomingMenu?.owner ?? '') + '/' + menuChat.id}
@@ -712,7 +713,8 @@ export default function App() {
             if (activeShare?.id === incomingMenu.id && activeShare.owner === incomingMenu.owner) clearChat();
             return true;
           } catch (error) {
-            setNotice(error instanceof WorkspaceRequestError ? error.message : t('The shared conversation could not be updated.'));
+            if (error instanceof WorkspaceRequestError) setNotice(error.message, error.reference);
+            else setNotice(t('The shared conversation could not be updated.'));
             return false;
           }
         } : undefined} />}

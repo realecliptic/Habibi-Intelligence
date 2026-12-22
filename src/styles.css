@@ -871,6 +871,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .toast { position: absolute; z-index: 60; inset-inline-end: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; max-width: min(510px, calc(100% - 32px)); padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); color: var(--text-2); font-size: 12px; line-height: 1.5; animation: toast-in .16s ease-out; }
 .toast-icon { flex: 0 0 auto; color: var(--accent); }
 .toast > span { flex: 1; }
+.toast-code { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
 .toast > button { display: grid; flex: 0 0 28px; width: 28px; height: 28px; margin-inline-start: 3px; place-items: center; border-radius: 5px; color: var(--muted); }
 .toast > button:hover { background: var(--surface-2); color: var(--text); }
 .scrim { display: none; }
