@@ -37,8 +37,8 @@
 .mobile-ui .settings-sections { animation: page-forward .34s var(--spring); }
 .mobile-ui .settings-index[data-returning] { animation: page-back .34s var(--spring); }
 .mobile-ui .app-title { animation: title-in .24s ease-out; }
-@keyframes page-forward { from { opacity: 0; transform: translate3d(44px, 0, 0); } }
-@keyframes page-back { from { opacity: 0; transform: translate3d(-32px, 0, 0); } }
+@keyframes page-forward { from { opacity: 0; transform: translate3d(calc(44px * var(--dir)), 0, 0); } }
+@keyframes page-back { from { opacity: 0; transform: translate3d(calc(-32px * var(--dir)), 0, 0); } }
 @keyframes title-in { from { opacity: 0; } }
 
 /* Only the waiting reply moves in. Finished messages never do, so nothing jumps when a reply completes. */

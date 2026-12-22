@@ -73,7 +73,13 @@ export interface ProviderConnection {
 export type SaveProvider = typeof SAVE_PROVIDERS[number];
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export const ACCENT_COLORS = ['purple', 'blue', 'teal', 'rose', 'amber'] as const;
-export const WORKSPACE_LANGUAGES = ['en', 'pl', 'de', 'fr', 'es', 'it', 'pt'] as const;
+export const WORKSPACE_LANGUAGES = [
+  'en', 'pl', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'sv', 'da', 'nb', 'fi',
+  'cs', 'sk', 'sl', 'hr', 'sr', 'bg', 'uk', 'ru', 'el', 'hu', 'ro', 'lt',
+  'lv', 'et', 'sq', 'ca', 'cy', 'ga', 'tr', 'ar', 'he', 'fa', 'ur', 'hi',
+  'bn', 'pa', 'ta', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'vi', 'th', 'id', 'sw', 'fil',
+  'af',
+] as const;
 export const CHAT_TEXT_SIZES = ['standard', 'large'] as const;
 export type WorkspaceLanguageCode = typeof WORKSPACE_LANGUAGES[number];
 /** Native name for the picker, English name for model prompts, and the locale for dates and speech. */
@@ -85,7 +91,51 @@ export const LANGUAGE_DETAILS: Readonly<Record<WorkspaceLanguageCode, { name: st
   es: { name: 'Español', english: 'Spanish', locale: 'es-ES' },
   it: { name: 'Italiano', english: 'Italian', locale: 'it-IT' },
   pt: { name: 'Português', english: 'Portuguese', locale: 'pt-PT' },
+  nl: { name: 'Nederlands', english: 'Dutch', locale: 'nl-NL' },
+  sv: { name: 'Svenska', english: 'Swedish', locale: 'sv-SE' },
+  da: { name: 'Dansk', english: 'Danish', locale: 'da-DK' },
+  nb: { name: 'Norsk bokmål', english: 'Norwegian', locale: 'nb-NO' },
+  fi: { name: 'Suomi', english: 'Finnish', locale: 'fi-FI' },
+  cs: { name: 'Čeština', english: 'Czech', locale: 'cs-CZ' },
+  sk: { name: 'Slovenčina', english: 'Slovak', locale: 'sk-SK' },
+  sl: { name: 'Slovenščina', english: 'Slovenian', locale: 'sl-SI' },
+  hr: { name: 'Hrvatski', english: 'Croatian', locale: 'hr-HR' },
+  sr: { name: 'Српски', english: 'Serbian', locale: 'sr-RS' },
+  bg: { name: 'Български', english: 'Bulgarian', locale: 'bg-BG' },
+  uk: { name: 'Українська', english: 'Ukrainian', locale: 'uk-UA' },
+  ru: { name: 'Русский', english: 'Russian', locale: 'ru-RU' },
+  el: { name: 'Ελληνικά', english: 'Greek', locale: 'el-GR' },
+  hu: { name: 'Magyar', english: 'Hungarian', locale: 'hu-HU' },
+  ro: { name: 'Română', english: 'Romanian', locale: 'ro-RO' },
+  lt: { name: 'Lietuvių', english: 'Lithuanian', locale: 'lt-LT' },
+  lv: { name: 'Latviešu', english: 'Latvian', locale: 'lv-LV' },
+  et: { name: 'Eesti', english: 'Estonian', locale: 'et-EE' },
+  sq: { name: 'Shqip', english: 'Albanian', locale: 'sq-AL' },
+  ca: { name: 'Català', english: 'Catalan', locale: 'ca-ES' },
+  cy: { name: 'Cymraeg', english: 'Welsh', locale: 'cy-GB' },
+  ga: { name: 'Gaeilge', english: 'Irish', locale: 'ga-IE' },
+  tr: { name: 'Türkçe', english: 'Turkish', locale: 'tr-TR' },
+  ar: { name: 'العربية', english: 'Arabic', locale: 'ar-EG' },
+  he: { name: 'עברית', english: 'Hebrew', locale: 'he-IL' },
+  fa: { name: 'فارسی', english: 'Persian', locale: 'fa-IR' },
+  ur: { name: 'اردو', english: 'Urdu', locale: 'ur-PK' },
+  hi: { name: 'हिन्दी', english: 'Hindi', locale: 'hi-IN' },
+  bn: { name: 'বাংলা', english: 'Bengali', locale: 'bn-BD' },
+  pa: { name: 'ਪੰਜਾਬੀ', english: 'Punjabi', locale: 'pa-IN' },
+  ta: { name: 'தமிழ்', english: 'Tamil', locale: 'ta-IN' },
+  'zh-Hans': { name: '简体中文', english: 'Simplified Chinese', locale: 'zh-CN' },
+  'zh-Hant': { name: '繁體中文', english: 'Traditional Chinese', locale: 'zh-TW' },
+  ja: { name: '日本語', english: 'Japanese', locale: 'ja-JP' },
+  ko: { name: '한국어', english: 'Korean', locale: 'ko-KR' },
+  vi: { name: 'Tiếng Việt', english: 'Vietnamese', locale: 'vi-VN' },
+  th: { name: 'ไทย', english: 'Thai', locale: 'th-TH' },
+  id: { name: 'Bahasa Indonesia', english: 'Indonesian', locale: 'id-ID' },
+  sw: { name: 'Kiswahili', english: 'Swahili', locale: 'sw-KE' },
+  fil: { name: 'Filipino', english: 'Filipino', locale: 'fil-PH' },
+  af: { name: 'Afrikaans', english: 'Afrikaans', locale: 'af-ZA' },
 };
+
+export const RTL_LANGUAGES: ReadonlySet<string> = new Set(['ar', 'fa', 'he', 'ur']);
 
 export interface AppearancePreferences {
   theme: typeof THEME_MODES[number];

@@ -44,7 +44,7 @@ export function ConversationActions({ target, busy, folders, onClose, rename, re
     const width = element.offsetWidth;
     const height = element.offsetHeight;
     const edge = 8;
-    const x = point?.x ?? bounds.right - width;
+    const x = point?.x ?? (document.documentElement.dir === 'rtl' ? bounds.left : bounds.right - width);
     const y = point?.y ?? bounds.bottom + 5;
     element.style.left = Math.max(edge, Math.min(x, document.documentElement.clientWidth - width - edge)) + 'px';
     element.style.top = Math.max(edge, Math.min(y, window.innerHeight - height - edge)) + 'px';

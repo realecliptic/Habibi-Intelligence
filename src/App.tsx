@@ -26,7 +26,7 @@ import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, signInPath, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
-import { LANGUAGE_DETAILS, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
+import { LANGUAGE_DETAILS, RTL_LANGUAGES, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-language';
 import { useDeviceExperience } from './device-experience';
@@ -211,14 +211,14 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
-    root.lang = LANGUAGE_DETAILS[appearance.language].locale;
+    root.lang = appearance.language;
+    root.dir = RTL_LANGUAGES.has(appearance.language) ? 'rtl' : 'ltr';
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content',
       mobile ? (dark ? '#000000' : '#ffffff') : (dark ? '#15101d' : '#f8f5fc'));
     root.dataset.accent = appearance.accentColor;
     root.dataset.chatText = appearance.chatTextSize;
     root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
     root.toggleAttribute('data-high-contrast', appearance.highContrast);
-    root.lang = appearance.language;
     if (guest) saveGuestAppearance(appearance);
   }, [appearance, dark, guest, mobile]);
 

@@ -11,9 +11,13 @@ export type AppIcon = ComponentType<IconProps>;
  */
 export const IconSet = createContext<ComponentType<IconProps & { name: string }> | null>(null);
 
+/** Icons that point along the reading direction, so they turn around in right-to-left languages. */
+const directional = new Set(['ArrowRight', 'ArrowUpRight', 'ChevronLeft', 'ChevronRight', 'LogIn', 'LogOut', 'PanelLeftClose', 'PanelLeftOpen']);
+
 function adapt(name: string, Base: Lucide.LucideIcon): AppIcon {
-  return function Icon({ weight, ...props }: IconProps) {
+  return function Icon({ weight, ...given }: IconProps) {
     const Glyph = useContext(IconSet);
+    const props = directional.has(name) ? { ...given, className: ['icon-directional', given.className].filter(Boolean).join(' ') } : given;
     return Glyph ? <Glyph name={name} weight={weight} {...props} /> : <Base {...props} />;
   };
 }

@@ -14,7 +14,7 @@ const keyProviders: Record<KeyProvider, { maker: string; logo: string }> = {
 };
 const providerList = new Intl.ListFormat('en-GB').format(KEY_PROVIDERS);
 const eitherProvider = new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(KEY_PROVIDERS);
-const languages = Object.values(LANGUAGE_DETAILS).map(({ english }) => english);
+const languageCount = Object.keys(LANGUAGE_DETAILS).length;
 
 const statusBar = `<div class="status-bar" aria-hidden="true"><span>19:31</span><i></i><svg viewBox="0 0 52 14" fill="currentColor"><rect x="0" y="8" width="3.4" height="5" rx="1"/><rect x="5" y="5.6" width="3.4" height="7.4" rx="1"/><rect x="10" y="3" width="3.4" height="10" rx="1"/><rect x="15" y="0" width="3.4" height="13" rx="1"/><rect x="25.5" y="1" width="22" height="11.5" rx="3.6" fill="none" stroke="currentColor" opacity=".45"/><rect x="27.2" y="2.7" width="18.6" height="8.1" rx="2.2"/><path d="M49 4.8v4c.9-.3 1.5-1.1 1.5-2s-.6-1.7-1.5-2z" opacity=".5"/></svg></div>`;
 
@@ -251,7 +251,7 @@ const features = `
           <p class="lead">Go light, go dark, or follow your device. Pick an accent and the light in the room changes with it.</p>
           <fieldset class="segments"><legend>Appearance</legend>${['Light', 'Dark'].map((theme) => `<label><input type="radio" name="theme" value="${theme.toLowerCase()}"${theme === 'Dark' ? ' checked' : ''}><span>${icon(theme === 'Dark' ? 'moon' : 'sun')}${theme}</span></label>`).join('')}</fieldset>
           <fieldset class="swatches"><legend>Accent colour</legend>${ACCENT_COLORS.map((accent, index) => `<label data-swatch="${accent}"><input type="radio" name="accent" value="${accent}"${index ? '' : ' checked'}><i>${icon('check')}</i><span>${accent[0].toUpperCase() + accent.slice(1)}</span></label>`).join('')}</fieldset>
-          <p class="yours-more">Available in ${new Intl.ListFormat('en-GB').format(languages)}.</p>
+          <p class="yours-more">The workspace speaks ${languageCount} languages, from Afrikaans to Welsh, including Arabic, Hindi, Japanese and Spanish.</p>
         </div>
         <div class="yours-window" aria-hidden="true">
           <div class="app-light"><i></i><i></i><i></i></div>

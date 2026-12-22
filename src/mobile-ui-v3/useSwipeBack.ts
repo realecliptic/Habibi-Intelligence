@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { motionReduced } from './context';
+import { motionReduced, readingDirection } from './context';
 
 /** What moves with the finger. `finish` runs once the finger lifts and must leave no inline styles behind. */
 type Surface = { width: number; move: (distance: number) => void; finish: (accepted: boolean) => void };
@@ -16,7 +16,7 @@ function usesSideways(target: Element, root: Element) {
   return false;
 }
 
-/** Follows a rightward swipe that begins in the left part of `root`. A swipe counts once it is long or quick enough. */
+/** Follows a rightward swipe that begins in the left part of `root`, or the mirror image in right-to-left languages. A swipe counts once it is long or quick enough. */
 function trackSwipeRight(root: HTMLElement, begin: () => Surface | undefined) {
   let start: { x: number; y: number } | undefined;
   let surface: Surface | undefined;
@@ -27,8 +27,9 @@ function trackSwipeRight(root: HTMLElement, begin: () => Surface | undefined) {
     start = undefined;
     const touch = event.touches[0];
     const target = event.target as Element;
-    const { left, width } = root.getBoundingClientRect();
-    if (event.touches.length !== 1 || touch.clientX - left > width * .4 || usesSideways(target, root)) return;
+    const { left, right, width } = root.getBoundingClientRect();
+    const inset = readingDirection() > 0 ? touch.clientX - left : right - touch.clientX;
+    if (event.touches.length !== 1 || inset > width * .4 || usesSideways(target, root)) return;
     // After visiting a page such as Help, iOS has its own edge swipe that would leave the workspace. Keep it here instead.
     if (touch.clientX <= 24 && window.history.length > 1 && event.cancelable && !target.closest('button, a, input, textarea, label, summary')) event.preventDefault();
     start = { x: touch.clientX, y: touch.clientY };
@@ -38,7 +39,7 @@ function trackSwipeRight(root: HTMLElement, begin: () => Surface | undefined) {
     if (!start) return;
     if (event.touches.length !== 1) { release(false); return; }
     const touch = event.touches[0];
-    const x = touch.clientX - start.x;
+    const x = (touch.clientX - start.x) * readingDirection();
     if (!surface) {
       const y = Math.abs(touch.clientY - start.y);
       if (Math.max(Math.abs(x), y) < 9) return;
@@ -48,14 +49,14 @@ function trackSwipeRight(root: HTMLElement, begin: () => Surface | undefined) {
       if (!surface) { start = undefined; return; }
     }
     if (event.cancelable) event.preventDefault();
-    last = { x: touch.clientX, time: event.timeStamp, speed: (touch.clientX - last.x) / Math.max(1, event.timeStamp - last.time) };
+    last = { x: touch.clientX, time: event.timeStamp, speed: (touch.clientX - last.x) * readingDirection() / Math.max(1, event.timeStamp - last.time) };
     surface.move(Math.max(0, x));
   };
   const up = (event: TouchEvent) => {
     if (!start || !surface) { start = undefined; return; }
-    const distance = last.x - start.x;
+    const distance = (last.x - start.x) * readingDirection();
     const speed = event.timeStamp - last.time > 80 ? 0 : last.speed;
-    // Moving back to the left at the end is a change of mind.
+    // Moving back at the end is a change of mind.
     release(speed > -.2 && (distance > surface.width * .35 || (distance > 36 && speed > .4)));
   };
   const cancel = () => release(false);
@@ -77,7 +78,7 @@ function page(element: HTMLElement, back: () => void): Surface {
   const width = element.offsetWidth;
   const still = motionReduced();
   let distance = 0;
-  const frame = (x: number) => ({ transform: `translate3d(${x}px, 0, 0)`, opacity: String(1 - .5 * Math.min(1, x / width)) });
+  const frame = (x: number) => ({ transform: `translate3d(${x * readingDirection()}px, 0, 0)`, opacity: String(1 - .5 * Math.min(1, x / width)) });
   return {
     width,
     move(next) { distance = next; if (!still) Object.assign(element.style, frame(distance)); },
@@ -105,7 +106,7 @@ function sidebar(open: () => void): Surface | undefined {
     move(distance) {
       if (still) return;
       const shown = Math.min(1, distance / width);
-      Object.assign(panel.style, { transition: 'none', visibility: 'visible', transform: `translate3d(${(shown - 1) * width}px, 0, 0)` });
+      Object.assign(panel.style, { transition: 'none', visibility: 'visible', transform: `translate3d(${(shown - 1) * width * readingDirection()}px, 0, 0)` });
       Object.assign(scrim.style, { transition: 'none', visibility: 'visible', opacity: String(shown) });
     },
     finish(accepted) {

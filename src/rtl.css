@@ -1,0 +1,21 @@
+/* Arabic, Hebrew, Persian and Urdu read from right to left. The other stylesheets use logical sides, so most of the
+   layout mirrors itself. These rules cover what CSS can't mirror, and keep code, maths and charts left to right. */
+:root { --dir: 1; }
+:root[dir="rtl"] { --dir: -1; }
+[dir="rtl"] .icon-directional { scale: -1 1; }
+[dir="rtl"] :is(.weather-panel, .glance-sheet) :is(.day-range, .metric-scale, .daylight-track) { direction: ltr; }
+[dir="rtl"] .lesson-progress i { transform-origin: 100% 0; }
+[dir="rtl"] .mobile-ui .sidebar { right: max(8px, var(--safe-right)); left: auto; }
+[dir="rtl"] .suggestion-more { padding-inline: 5px 0; }
+
+/* Each paragraph follows its own language, so an Arabic reply reads correctly in an English workspace, and the reverse. */
+.message-body > p, .reply-content > p, .markdown-content :is(p, li, h1, h2, h3, h4, h5, h6, th, td), .history-item span, textarea { unicode-bidi: plaintext; }
+.markdown-content :is(pre, code, .katex) { direction: ltr; unicode-bidi: isolate; }
+.markdown-content pre { text-align: left; }
+
+/* Joined and stacked scripts lose their shape when letters are pulled together. */
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(he), :lang(hi), :lang(mr), :lang(bn), :lang(pa), :lang(gu), :lang(ta), :lang(te), :lang(th)) :is(*, *::before, *::after) { letter-spacing: 0 !important; }
+
+/* The drawn arrow on pop-up buttons is a background, so its side has to be set by hand. */
+[dir="rtl"] .settings-mobile-nav { background-position: left 13px center, left 18px center; }
+:root[data-mobile-ui-v2][data-theme][dir="rtl"] :is(.mobile-ui .settings-section, .context-dialog, .chat-folder-dialog) select { background-position: left 12px center; }

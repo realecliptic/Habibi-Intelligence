@@ -131,9 +131,9 @@
     color-mix(in srgb, var(--c) 34%, transparent) 54%, color-mix(in srgb, var(--c) 15%, transparent) 72%,
     color-mix(in srgb, var(--c) 4%, transparent) 88%, transparent);
 }
-.mobile-ui .ambient i:nth-child(1) { --c: var(--glow-a); inset: 60% -10% -34% -62%; opacity: calc(.62 * var(--glow-strength, 1)); }
-.mobile-ui .ambient i:nth-child(2) { --c: var(--glow-b); inset: 47% -78% -22% 14%; opacity: calc(.6 * var(--glow-strength, 1)); }
-.mobile-ui .ambient i:nth-child(3) { --c: var(--glow-c); inset: 74% -34% -30% -26%; opacity: calc(.5 * var(--glow-strength, 1)); }
+.mobile-ui .ambient i:nth-child(1) { --c: var(--glow-a); inset-block: 60% -34%; inset-inline: -62% -10%; opacity: calc(.62 * var(--glow-strength, 1)); }
+.mobile-ui .ambient i:nth-child(2) { --c: var(--glow-b); inset-block: 47% -22%; inset-inline: 14% -78%; opacity: calc(.6 * var(--glow-strength, 1)); }
+.mobile-ui .ambient i:nth-child(3) { --c: var(--glow-c); inset-block: 74% -30%; inset-inline: -26% -34%; opacity: calc(.5 * var(--glow-strength, 1)); }
 .mobile-ui .ambient[data-scene="welcome"] i:nth-child(1) { animation: ambient-drift 38s ease-in-out infinite alternate; }
 .mobile-ui .ambient[data-scene="welcome"] i:nth-child(2) { animation: ambient-drift 46s ease-in-out infinite alternate-reverse; }
 @keyframes ambient-drift { from { transform: translate3d(-3%, 2%, 0); } to { transform: translate3d(9%, -3%, 0); } }

@@ -14,7 +14,7 @@ import { useWeather } from '../components/WeatherWidget';
 import { models, type Model, type ModelInfo, type ResponseMode } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
 import type { WeatherPreferences } from '../weather-contract';
-import { KEY_PROVIDERS, LANGUAGE_DETAILS, type GoogleProfile, type KeyProvider } from '../workspace-contract';
+import { KEY_PROVIDERS, LANGUAGE_DETAILS, type GoogleProfile, type KeyProvider, type WorkspaceLanguageCode } from '../workspace-contract';
 import { useCopy, WorkspaceLanguage } from '../workspace-language';
 import { motionReduced } from './context';
 import { LessonCards, WeatherCards } from './GlanceCards';
@@ -226,7 +226,7 @@ function GlanceView({ now, weatherPreferences, pill, slot, onOpen, schedule }: G
     .filter(Boolean).join('. ');
   const facts = <>
     {schedule && <span><BookOpen size={17} weight="duotone" aria-hidden="true" />{schedule.schedule ? lesson : schedule.heading}</span>}
-    <span><weather.Icon size={18} weight="duotone" aria-hidden="true" />{weather.temperature}</span>
+    <span><weather.Icon size={18} weight="duotone" aria-hidden="true" /><bdi dir="ltr">{weather.temperature}</bdi></span>
   </>;
   return <>
     {pill && <button type="button" className="glance-pill" aria-haspopup="dialog" aria-label={label} onClick={show}>{facts}</button>}
@@ -269,10 +269,16 @@ type WelcomeProps = {
   onSuggestion: (suggestion: Suggestion) => void;
 };
 
+/** Between the greeting and the name, for languages that don’t use a Latin comma there. */
+const nameSeparators: Partial<Record<WorkspaceLanguageCode, string>> = {
+  ar: '، ', fa: '، ', ur: '، ', ja: '、', 'zh-Hans': '，', 'zh-Hant': '，', th: ' ',
+};
+
 export function Welcome({ composer, workspaceStatus, now, name, images, onSuggestion }: WelcomeProps) {
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
   const { mounted, closing } = usePresence(open);
+  const language = useContext(WorkspaceLanguage);
   const hour = now.getHours();
   const greeting = t(hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
   const firstName = name?.trim().split(/\s+/u)[0];
@@ -291,7 +297,7 @@ export function Welcome({ composer, workspaceStatus, now, name, images, onSugges
     <div className="welcome-stage">
       <div className="welcome-content">
         <BrandMark size={48} lively />
-        <h1>{firstName ? <>{greeting}, <span>{firstName}</span></> : greeting}</h1>
+        <h1>{firstName ? <>{greeting}{nameSeparators[language] ?? ', '}<span>{firstName}</span></> : greeting}</h1>
         <div className="suggestion-pill glass glass-clear" ref={root} onBlur={onBlur}>
           <button type="button" className="suggestion-lead" onClick={() => onSuggestion(first)}>{t(first.title)}</button>
           <button type="button" className="suggestion-more" ref={trigger} aria-haspopup="menu" aria-expanded={open}
