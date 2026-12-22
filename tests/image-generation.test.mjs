@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { fluxAdapter, generateImage } from '../backend/flux.mjs';
-import { IMAGE_ERROR_CODES, imageErrorCode } from '../src/image-generation/error-codes.ts';
+import { IMAGE_ERRORS, imageError } from '../src/image-generation/error-codes.ts';
 import { generationStatus, stopConversation } from '../backend/generation.mjs';
 import { createConversation, getConversation, openWorkspace } from '../backend/storage.mjs';
 import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
@@ -161,9 +161,10 @@ test('stopping an image frees the chat, saves nothing and still counts the attem
 });
 
 test('every image failure has its own reference, and the Pi passes on what the relay says', async (t) => {
-  assert.equal(new Set(Object.values(IMAGE_ERROR_CODES)).size, Object.keys(IMAGE_ERROR_CODES).length);
-  assert.equal(imageErrorCode('stopped'), undefined);
-  assert.equal(imageErrorCode('something_new'), 'IMG-300');
+  assert.equal(new Set(Object.values(IMAGE_ERRORS).map(({ reference }) => reference)).size, Object.keys(IMAGE_ERRORS).length);
+  assert.equal(imageError('something_new').reference, 'IMG-300');
+  assert.equal(imageError('storage_unavailable').reference, 'IMG-401');
+  assert.equal(imageError('provider_quota_reached'), IMAGE_ERRORS.image_limit);
   const logged = [];
   t.mock.method(console, 'warn', (line) => logged.push(line));
   for (const [status, error, expected, provider] of [
@@ -173,7 +174,7 @@ test('every image failure has its own reference, and the Pi passes on what the r
   ]) {
     t.mock.method(globalThis, 'fetch', async () => Response.json({ error }, { status, headers: provider ? { 'X-HI-Provider-Code': String(provider) } : {} }));
     await assert.rejects(fluxAdapter('a'.repeat(64))('Private words'), { message: expected, status: status === 500 ? 503 : status });
-    assert.ok(IMAGE_ERROR_CODES[expected]);
+    assert.ok(IMAGE_ERRORS[expected]);
     assert.deepEqual(JSON.parse(logged.at(-1)), { event: 'image_failed', code: expected, ...(provider && { provider }), status });
   }
   assert.doesNotMatch(logged.join(), /Private words/u);
