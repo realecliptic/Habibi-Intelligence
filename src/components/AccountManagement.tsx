@@ -5,7 +5,7 @@ import { ModelUsageTable, UsageMeter } from './WorkspaceUsage';
 
 
 export function AccountManagement() {
-  const [data, setData] = useState<{ accounts: ManagedAccount[]; models: ModelUsage[] }>();
+  const [data, setData] = useState<{ accounts: ManagedAccount[]; models: ModelUsage[]; places: number }>();
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +37,7 @@ export function AccountManagement() {
   return <>
     <div className="settings-group">
       <div className="settings-group-heading"><h3>Invite a member</h3>
-        <p>Approve a Gmail or Google Workspace address. They can sign in with Google straight away. The workspace has five places.</p></div>
+        <p>Approve a Gmail or Google Workspace address. They can sign in with Google straight away.{data ? ` The workspace has ${data.places} places.` : ''}</p></div>
       <form className="settings-inline-form" onSubmit={(event) => {
         event.preventDefault();
         void manage(email, 'approve');
@@ -50,7 +50,7 @@ export function AccountManagement() {
       {message && <p role="status" className="settings-status">{message}</p>}
     </div>
     <div className="settings-group">
-      <div className="settings-group-heading"><h3>Members{data ? ` · ${members} of 5` : ''}</h3>
+      <div className="settings-group-heading"><h3>Members{data ? ` · ${members} of ${data.places}` : ''}</h3>
         <p>Open a member to see their usage, change their limits, or suspend their access.</p></div>
     {!data && (message
       ? <button className="workspace-action" onClick={() => { setMessage(''); setRefresh((value) => value + 1); }}>Retry loading accounts</button>

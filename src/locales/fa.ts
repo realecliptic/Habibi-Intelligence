@@ -197,7 +197,7 @@ const fa: Readonly<Record<string, string>> = {
   'Administration': 'مدیریت',
   'Workspace activity, provider availability and access.': 'فعالیت فضای کاری، دسترس‌پذیری سرویس‌دهندگان و دسترسی.',
   'Access': 'دسترسی',
-  'Manage the five private workspace places and review usage.': 'پنج جای خصوصی فضای کاری را مدیریت و مصرف را بررسی کنید.',
+  'Manage the private workspace places and review usage.': 'جاهای خصوصی فضای کاری را مدیریت و مصرف را بررسی کنید.',
   'Providers': 'سرویس‌دهندگان',
   'Integrations': 'یکپارچه‌سازی‌ها',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'کلید API خودتان برای Gemini، OpenAI یا Claude را وصل کنید.',

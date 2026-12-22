@@ -44,7 +44,7 @@ const messages: Record<string, string> = {
   image_invalid: 'The provider did not return a usable image.',
   image_storage_limit: 'There is not enough image storage in this chat. Start a new chat or delete an old one.',
   access_denied: 'This account does not have access.',
-  account_capacity: 'The workspace already has five approved or suspended accounts.',
+  account_capacity: 'Every workspace place is taken. Suspended accounts count too.',
   account_not_found: 'This account is unavailable.',
   invalid_email: 'Enter a valid email address.',
   invalid_import: 'The file contains an unsupported conversation.',

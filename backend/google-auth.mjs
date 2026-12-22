@@ -7,7 +7,7 @@ import { count, transaction, WorkspaceError } from './storage.mjs';
 
 const CHALLENGE_TTL = 300;
 const SESSION_TTL = 7 * 24 * 60 * 60;
-const MAX_ACCOUNTS = 5;
+export const MAX_ACCOUNTS = 10;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const secret = () => randomBytes(32).toString('hex');
 const hash = (value) => createHash('sha256').update(value).digest('hex');

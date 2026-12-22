@@ -197,7 +197,7 @@ const sr: Readonly<Record<string, string>> = {
   'Administration': 'Администрација',
   'Workspace activity, provider availability and access.': 'Активност радног простора, доступност пружалаца и приступ.',
   'Access': 'Приступ',
-  'Manage the five private workspace places and review usage.': 'Управљајте са пет приватних места у радном простору и прегледајте коришћење.',
+  'Manage the private workspace places and review usage.': 'Управљајте приватним местима у радном простору и прегледајте коришћење.',
   'Providers': 'Пружаоци',
   'Integrations': 'Интеграције',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Повежите сопствени API кључ за Gemini, OpenAI или Claude.',

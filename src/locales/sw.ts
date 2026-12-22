@@ -197,7 +197,7 @@ const sw: Readonly<Record<string, string>> = {
   'Administration': 'Usimamizi',
   'Workspace activity, provider availability and access.': 'Shughuli za eneo la kazi, upatikanaji wa watoa huduma na ufikiaji.',
   'Access': 'Ufikiaji',
-  'Manage the five private workspace places and review usage.': 'Dhibiti nafasi tano za faragha za eneo la kazi na ukague matumizi.',
+  'Manage the private workspace places and review usage.': 'Dhibiti nafasi za faragha za eneo la kazi na ukague matumizi.',
   'Providers': 'Watoa huduma',
   'Integrations': 'Miunganisho',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Unganisha ufunguo wako mwenyewe wa API wa Gemini, OpenAI au Claude.',

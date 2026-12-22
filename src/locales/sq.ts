@@ -197,7 +197,7 @@ const sq: Readonly<Record<string, string>> = {
   'Administration': 'Administrimi',
   'Workspace activity, provider availability and access.': 'Veprimtaria e hapësirës së punës, disponueshmëria e ofruesve dhe qasja.',
   'Access': 'Qasja',
-  'Manage the five private workspace places and review usage.': 'Menaxho pesë vendet private të hapësirës së punës dhe shqyrto përdorimin.',
+  'Manage the private workspace places and review usage.': 'Menaxho vendet private të hapësirës së punës dhe shqyrto përdorimin.',
   'Providers': 'Ofruesit',
   'Integrations': 'Integrimet',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Lidh çelësin tënd API për Gemini, OpenAI ose Claude.',

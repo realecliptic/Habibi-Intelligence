@@ -197,7 +197,7 @@ const ko: Readonly<Record<string, string>> = {
   'Administration': '관리',
   'Workspace activity, provider availability and access.': '작업 공간 활동, 제공업체 이용 가능 여부, 접근.',
   'Access': '접근',
-  'Manage the five private workspace places and review usage.': '작업 공간의 비공개 자리 다섯 개를 관리하고 사용량을 검토하세요.',
+  'Manage the private workspace places and review usage.': '작업 공간의 비공개 자리를 관리하고 사용량을 검토하세요.',
   'Providers': '제공업체',
   'Integrations': '연동',
   'Connect your own Gemini, OpenAI, or Claude API key.': '내 Gemini, OpenAI 또는 Claude API 키를 연결하세요.',

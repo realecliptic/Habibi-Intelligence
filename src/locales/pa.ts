@@ -197,7 +197,7 @@ const pa: Readonly<Record<string, string>> = {
   'Administration': 'ਪ੍ਰਬੰਧਨ',
   'Workspace activity, provider availability and access.': 'ਵਰਕਸਪੇਸ ਦੀ ਸਰਗਰਮੀ, ਪ੍ਰਦਾਤਾਵਾਂ ਦੀ ਉਪਲਬਧਤਾ ਅਤੇ ਪਹੁੰਚ।',
   'Access': 'ਪਹੁੰਚ',
-  'Manage the five private workspace places and review usage.': 'ਵਰਕਸਪੇਸ ਦੀਆਂ ਪੰਜ ਨਿੱਜੀ ਥਾਵਾਂ ਸੰਭਾਲੋ ਅਤੇ ਵਰਤੋਂ ਦੇਖੋ।',
+  'Manage the private workspace places and review usage.': 'ਵਰਕਸਪੇਸ ਦੀਆਂ ਨਿੱਜੀ ਥਾਵਾਂ ਸੰਭਾਲੋ ਅਤੇ ਵਰਤੋਂ ਦੇਖੋ।',
   'Providers': 'ਪ੍ਰਦਾਤਾ',
   'Integrations': 'ਇੰਟੀਗ੍ਰੇਸ਼ਨ',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'ਆਪਣੀ Gemini, OpenAI ਜਾਂ Claude API ਕੁੰਜੀ ਜੋੜੋ।',

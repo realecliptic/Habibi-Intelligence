@@ -197,7 +197,7 @@ const lv: Readonly<Record<string, string>> = {
   'Administration': 'Administrēšana',
   'Workspace activity, provider availability and access.': 'Darbvietas darbība, nodrošinātāju pieejamība un piekļuve.',
   'Access': 'Piekļuve',
-  'Manage the five private workspace places and review usage.': 'Pārvaldiet piecas privātās darbvietas vietas un pārskatiet lietojumu.',
+  'Manage the private workspace places and review usage.': 'Pārvaldiet privātās darbvietas vietas un pārskatiet lietojumu.',
   'Providers': 'Nodrošinātāji',
   'Integrations': 'Integrācijas',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Pievienojiet savu Gemini, OpenAI vai Claude API atslēgu.',

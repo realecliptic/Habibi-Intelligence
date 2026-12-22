@@ -180,7 +180,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
               canCheckProviders={account.providerConnectivity === true} canManageModels={account.providerModelManagement === true} />}
           </section>}
           {admin && <section className="settings-section" id="management" hidden={selected !== 'management'}>
-            <div className="setting-title"><div><h2>{t('Access')}</h2><p>{t('Manage the five private workspace places and review usage.')}</p></div></div>
+            <div className="setting-title"><div><h2>{t('Access')}</h2><p>{t('Manage the private workspace places and review usage.')}</p></div></div>
             <AccountManagement />
           </section>}
           <section className="settings-section" id="providers" hidden={selected !== 'providers'}>

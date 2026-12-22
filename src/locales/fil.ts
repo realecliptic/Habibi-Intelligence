@@ -197,7 +197,7 @@ const fil: Readonly<Record<string, string>> = {
   'Administration': 'Pangangasiwa',
   'Workspace activity, provider availability and access.': 'Aktibidad ng workspace, availability ng provider at access.',
   'Access': 'Access',
-  'Manage the five private workspace places and review usage.': 'Pamahalaan ang limang pribadong puwesto sa workspace at suriin ang paggamit.',
+  'Manage the private workspace places and review usage.': 'Pamahalaan ang mga pribadong puwesto sa workspace at suriin ang paggamit.',
   'Providers': 'Mga provider',
   'Integrations': 'Mga integration',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Ikonekta ang sarili mong Gemini, OpenAI o Claude API key.',

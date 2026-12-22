@@ -197,7 +197,7 @@ const uk: Readonly<Record<string, string>> = {
   'Administration': 'Адміністрування',
   'Workspace activity, provider availability and access.': 'Активність робочого простору, доступність постачальників і доступ.',
   'Access': 'Доступ',
-  'Manage the five private workspace places and review usage.': 'Керуйте п’ятьма приватними місцями в робочому просторі та переглядайте використання.',
+  'Manage the private workspace places and review usage.': 'Керуйте приватними місцями в робочому просторі та переглядайте використання.',
   'Providers': 'Постачальники',
   'Integrations': 'Інтеграції',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Підключіть власний ключ API для Gemini, OpenAI або Claude.',

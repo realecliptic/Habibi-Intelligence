@@ -1,7 +1,7 @@
 import { personalImageUsage } from './flux.mjs';
 import { pipeline } from 'node:stream/promises';
 import { SAVE_PROVIDERS } from '../src/workspace-contract.ts';
-import { approveAccount, deleteGoogleAccount, manageMember, normalizeEmail, readSession, revokeToken } from './google-auth.mjs';
+import { MAX_ACCOUNTS, approveAccount, deleteGoogleAccount, manageMember, normalizeEmail, readSession, revokeToken } from './google-auth.mjs';
 import { stopAccountGenerations } from './generation.mjs';
 import { accountSecurityEvents, clearGoogleAlert } from './risc.mjs';
 import { importConversation } from './chat-import.mjs';
@@ -79,6 +79,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
         usage: accountId ? getUsage(db, subjectFor(accountId), accountId) : [],
       })),
       models: modelUsage(db),
+      places: MAX_ACCOUNTS,
     };
   }
   if (path === '/admin/accounts' && method === 'POST') {

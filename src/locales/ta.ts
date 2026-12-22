@@ -197,7 +197,7 @@ const ta: Readonly<Record<string, string>> = {
   'Administration': 'நிர்வாகம்',
   'Workspace activity, provider availability and access.': 'பணியிடச் செயல்பாடு, வழங்குநர் கிடைக்கும் நிலை, அணுகல்.',
   'Access': 'அணுகல்',
-  'Manage the five private workspace places and review usage.': 'பணியிடத்தின் ஐந்து தனிப்பட்ட இடங்களை நிர்வகித்து, பயன்பாட்டைப் பார்க்கவும்.',
+  'Manage the private workspace places and review usage.': 'பணியிடத்தின் தனிப்பட்ட இடங்களை நிர்வகித்து, பயன்பாட்டைப் பார்க்கவும்.',
   'Providers': 'வழங்குநர்கள்',
   'Integrations': 'ஒருங்கிணைப்புகள்',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'உங்கள் சொந்த Gemini, OpenAI அல்லது Claude API விசையை இணைக்கவும்.',

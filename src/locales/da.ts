@@ -197,7 +197,7 @@ const da: Readonly<Record<string, string>> = {
   'Administration': 'Administration',
   'Workspace activity, provider availability and access.': 'Aktivitet i arbejdsområdet, udbyderes tilgængelighed og adgang.',
   'Access': 'Adgang',
-  'Manage the five private workspace places and review usage.': 'Administrer de fem private pladser i arbejdsområdet, og se forbruget.',
+  'Manage the private workspace places and review usage.': 'Administrer de private pladser i arbejdsområdet, og se forbruget.',
   'Providers': 'Udbydere',
   'Integrations': 'Integrationer',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Tilslut din egen API-nøgle til Gemini, OpenAI eller Claude.',

@@ -197,7 +197,7 @@ const et: Readonly<Record<string, string>> = {
   'Administration': 'Haldus',
   'Workspace activity, provider availability and access.': 'Tööruumi tegevus, teenusepakkujate saadavus ja juurdepääs.',
   'Access': 'Juurdepääs',
-  'Manage the five private workspace places and review usage.': 'Halda tööruumi viit privaatset kohta ja vaata kasutust.',
+  'Manage the private workspace places and review usage.': 'Halda tööruumi privaatseid kohti ja vaata kasutust.',
   'Providers': 'Teenusepakkujad',
   'Integrations': 'Lõimingud',
   'Connect your own Gemini, OpenAI, or Claude API key.': 'Ühenda oma Gemini, OpenAI või Claude API võti.',

@@ -251,7 +251,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
   let admin;
   let member;
   let other;
-  await t.test('code-free bootstrap, Google email authority, five-person capacity and permanent Google account linking', async () => {
+  await t.test('code-free bootstrap, Google email authority, ten-person capacity and permanent Google account linking', async () => {
     const boot = approveAccount(db, 'admin@gmail.com', { admin: true });
     assert.equal('code' in boot, false);
     admin = await login(boot.email);
@@ -271,8 +271,11 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     assert.equal(approveMembers(db, ['fifth@gmail.com', 'fifth@gmail.com']), 1);
     assert.equal(approveMembers(db, ['fifth@gmail.com', boot.email]), 0);
     assert.equal(db.prepare('SELECT role FROM google_allowlist WHERE email = ?').get(boot.email).role, 'admin');
-    assert.throws(() => approveMembers(db, ['sixth@gmail.com']), { message: 'account_capacity' });
-    await expect(post('/admin/accounts', { email: 'sixth@gmail.com', action: 'approve' }, { session: admin }), 409, 'account_capacity');
+    const extras = Array.from({ length: 10 - db.prepare('SELECT count(*) total FROM google_allowlist').get().total }, (_, index) => `extra${index}@gmail.com`);
+    assert.equal(approveMembers(db, extras), extras.length);
+    assert.equal((await expect(api('/admin/accounts', { session: admin }), 200)).places, 10);
+    assert.throws(() => approveMembers(db, ['eleventh@gmail.com']), { message: 'account_capacity' });
+    await expect(post('/admin/accounts', { email: 'eleventh@gmail.com', action: 'approve' }, { session: admin }), 409, 'account_capacity');
     await expect(open('hosted@project.example'), 403, 'access_denied');
     await expect(open('hosted@project.example', undefined, { hd: 'different.example' }), 403, 'access_denied');
     await expect(open('hosted@project.example', undefined, { hd: 'project.example' }), 200);
