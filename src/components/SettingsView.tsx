@@ -210,7 +210,7 @@ export function SettingsView({ appearance, onAppearanceChange, workspaceMode, av
           <section className="settings-section about-section" id="about" hidden={selected !== 'about'}>
             <div className="setting-title"><div><h2>{t('About Habibi Intelligence')}</h2><p>{t('A considered space to work with AI, built for the Habibi Land community.')}</p></div></div>
             <dl className="about-facts">
-              <div><dt>{t('Version')}</dt><dd>{t('Release 1.5 · December 2026')}</dd></div>
+              <div><dt>{t('Version')}</dt><dd>{t('Release 1.5.1 · December 2026')}</dd></div>
               <div><dt>{t('Built-in models')}</dt><dd>Gemma 4 · FLUX.2 Klein 4B</dd></div>
               <div><dt>{t('Made by')}</dt><dd>Habibi Land</dd></div>
             </dl>

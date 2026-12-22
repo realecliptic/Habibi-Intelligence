@@ -88,6 +88,10 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><small className="update-date">{t('Release 1.5.1 · December 2026')}</small><h3>{t('Cross-Account Protection')}</h3>
+      <p>{t('If Google finds a serious problem with your Google Account, it can now tell Habibi Intelligence, so we can sign you out on every device. See whether it covers you in Settings → Security.')}</p></li>
+    <li><small className="update-date">{t('Release 1.5.1 · December 2026')}</small><h3>{t('A new home page')}</h3>
+      <p>{t('The public website has a new look, with a preview of what Habibi Intelligence can do.')}</p></li>
     <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('A redesigned phone app')}</h3>
       <p>{t('The installed app has a new look, with glass controls, true black and white themes, and simpler menus.')}</p></li>
     <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('Swipe to go back')}</h3>
