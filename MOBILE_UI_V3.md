@@ -71,6 +71,7 @@ Compressed, against version 3: main script +2.8 KB, mobile script +19.2 KB (most
 - The shell is `100vh`, not `100dvh`: an installed app can launch one status bar short, and only a full-height page corrects it.
 - Move the composer dock with `bottom`, never `transform`. A transform would trap the fixed tap-to-close layer inside it.
 - While the keyboard is open, a Home Screen app can lose one status bar of layout height, and iOS then scrolls the page by that much. `useViewport` moves the shell to match, using `visualViewport.pageTop`. WebKit's `scrollY` already includes `offsetTop`, so never add them. Do not call `scrollTo` while the keyboard is open: iOS reports the result late and the shell jumps. Fixed layers use the `-fixed` properties, everything inside the shell uses `--keyboard`.
+- iOS reports the final page position before it slides there, so following it makes the shell bounce. The composer therefore takes focus with `preventScroll`, for taps too, and the page stays still while the composer rises. Fields that still make iOS slide the page, such as those in settings, rely on the short `top` transition on the shell.
 - `register.js` loads before the first paint in `index.html`. If it is deferred, the browser theme's purple background flashes at launch.
 - Text fields stay at 16px or larger so iOS does not zoom.
 

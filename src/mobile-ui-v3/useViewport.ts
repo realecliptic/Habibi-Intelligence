@@ -31,7 +31,8 @@ export function useViewport() {
         const covered = Math.max(0, shell - viewport.height);
         // A Home Screen app can launch one status bar short, so small differences are not a keyboard.
         const keyboard = covered > 110 && Boolean(field);
-        root.style.setProperty('--viewport-offset', `${Math.round(viewport.pageTop)}px`);
+        // iOS reports the page's return late, so start back as soon as the field loses focus.
+        root.style.setProperty('--viewport-offset', `${field ? Math.round(viewport.pageTop) : 0}px`);
         root.style.setProperty('--viewport-offset-fixed', `${keyboard ? Math.round(viewport.offsetTop) : 0}px`);
         root.style.setProperty('--keyboard-fixed', `${keyboard ? Math.max(0, Math.round(root.clientHeight - viewport.offsetTop - viewport.height)) : 0}px`);
         root.style.setProperty('--keyboard', `${keyboard ? Math.round(covered) : 0}px`);

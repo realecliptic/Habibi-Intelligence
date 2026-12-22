@@ -1,7 +1,7 @@
 import { useCopy } from '../workspace-language';
 import { ArrowUp, Mic, Sparkles, Square, X } from '../icons';
 import { motionReduced, useIsMobileUI } from '../mobile-ui-v3/context';
-import { useLayoutEffect, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { AttachmentDraftPreview, AttachmentMenu, type AttachmentDraft } from './Attachments';
 import { useDictation } from './useDictation';
 import type { FileFormat } from '../generated-file-contract';
@@ -92,6 +92,31 @@ export function Composer({ input, loading, onStop, attachments, imageTool, onWeb
     });
     observer.observe(element);
     return () => observer.disconnect();
+  }, [mobile, inputRef]);
+
+  useEffect(() => {
+    const element = inputRef.current;
+    if (!mobile || !element) return;
+    // iOS slides the whole page up to show a focused field. The composer already rises with the keyboard, so every
+    // focus, including the tap that opens the keyboard, asks iOS to leave the page where it is.
+    element.focus = (options) => HTMLElement.prototype.focus.call(element, { ...options, preventScroll: true });
+    let start: Touch | null = null;
+    const down = (event: TouchEvent) => { start = event.touches.length === 1 ? event.touches[0] : null; };
+    const up = (event: TouchEvent) => {
+      const end = event.changedTouches[0];
+      const tapped = start && Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY) < 10;
+      start = null;
+      if (!tapped || !event.cancelable || element.readOnly || document.activeElement === element) return;
+      event.preventDefault();
+      element.focus();
+    };
+    element.addEventListener('touchstart', down, { passive: true });
+    element.addEventListener('touchend', up);
+    return () => {
+      element.removeEventListener('touchstart', down);
+      element.removeEventListener('touchend', up);
+      Reflect.deleteProperty(element, 'focus');
+    };
   }, [mobile, inputRef]);
 
   const nothingToSend = !input.trim() && !attachments?.files.length;
