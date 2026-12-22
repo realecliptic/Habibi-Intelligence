@@ -347,6 +347,7 @@ const fr: Readonly<Record<string, string>> = {
   'Your allowance': 'Votre quota',
   'Daily counts reset at midnight UTC. Monthly counts reset on the first of the month.': 'Les compteurs quotidiens sont remis à zéro à minuit UTC. Les compteurs mensuels le premier du mois.',
   'This month': 'Ce mois-ci',
+  'Runs on your own API key, with no workspace limit.': 'Utilise votre propre clé API, sans limite de l’espace de travail.',
   'Tokens not reported': 'Tokens non communiqués',
   'tokens this month': 'tokens ce mois-ci',
   'failed request': 'requête échouée',

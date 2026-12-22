@@ -215,8 +215,11 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.deepEqual(await searchUpdate.json(), { ...searchSettings, configured: false, today: 0, month: 0 });
   assert.deepEqual((await (await api('/admin/overview', 'GET', adminSession)).json()).webSearch,
     { ...searchSettings, configured: false, today: 0, month: 0 });
-  const updateLimits = { provider: 'Gemini', perMinute: 1, daily: 1, monthly: 2, globalMonthly: 2 };
+  const { limits: editable } = await (await api('/admin/limits', 'GET', adminSession)).json();
+  assert.deepEqual(editable.map((row) => row.provider), ['Gemma']);
+  const updateLimits = editable[0];
   assert.equal((await api('/admin/limits', 'PUT', adminSession, updateLimits)).status, 200);
+  assert.equal((await api('/admin/limits', 'PUT', adminSession, { ...updateLimits, provider: 'Gemini' })).status, 400);
   assert.equal((await api('/admin/limits', 'PUT', adminSession, { ...updateLimits, daily: -1 })).status, 400);
   assert.equal((await api('/preferences', 'PATCH', memberSession, { provider: 'ChatGPT', theme: 'dark' })).status, 200);
   assert.deepEqual((await (await api('', 'GET', memberSession)).json()).preferences, { provider: 'ChatGPT', theme: 'dark' });
@@ -227,7 +230,7 @@ test('Worker and Pi backend keep conversations private and persistent', async (t
   assert.equal((await (await search(memberSession, 'RENAMED')).json()).hits[0].id, id);
   assert.equal((await api(`/conversations/${id}/generate`, 'POST', memberSession, { promptId: appended.id })).status, 409);
   const usage = (await (await api('/usage', 'GET', memberSession)).json()).usage.find((row) => row.provider === 'Gemini');
-  assert.deepEqual([usage.daily, usage.monthly, usage.failuresThisMonth, usage.dailyLimit, usage.monthlyLimit], [0, 0, 1, 1, 2]);
+  assert.deepEqual([usage.daily, usage.monthly, usage.failuresThisMonth, usage.dailyLimit, usage.monthlyLimit], [0, 0, 1, null, null]);
 
   const gemmaId = randomUUID();
   const gemmaPrompt = { id: randomUUID(), text: 'Test prompt for Gemma' };
@@ -518,23 +521,25 @@ test('provider adapter reservations cap spending and record usage and failures',
   const subject = key();
   const failedSubject = key();
   const input = { model: 'test model', messages: [], maxOutputTokens: 32, signal: AbortSignal.timeout(1000) };
-  db.exec("UPDATE provider_limits SET perMinute=1, daily=1, monthly=2, globalMonthly=2 WHERE provider='Gemini'");
+  db.exec('UPDATE provider_limits SET perMinute=1, daily=1, monthly=2, globalMonthly=2');
   const adapter = {
     models: async () => [],
     generate: async () => ({ text: 'Fixture response', usage: { inputTokens: 2, outputTokens: 3 } }),
     classifyError: () => 'unavailable',
   };
   adapters.set('Gemini', adapter);
+  adapters.set('Gemma', adapter);
   try {
-    assert.equal((await generate(db, subject, 'Gemini', input)).text, 'Fixture response');
-    await assert.rejects(generate(db, subject, 'Gemini', input), { message: 'provider_rate_limited' });
+    assert.equal((await generate(db, subject, 'Gemma', input)).text, 'Fixture response');
+    await assert.rejects(generate(db, subject, 'Gemma', input), { message: 'provider_rate_limited' });
+    // A member's own key is never capped by the workspace, whatever limits an older release stored.
+    for (let request = 0; request < 5; request += 1) reserveUsage(db, subject, 'Gemini', undefined);
     adapter.generate = async () => { throw new Error('Fixture failure'); };
-    await assert.rejects(generate(db, failedSubject, 'Gemini', input), { message: 'provider_unavailable' });
-    assert.throws(() => reserveUsage(db, key(), 'Gemini'), { message: 'provider_quota_reached' });
-    reserveUsage(db, subject, 'Gemma', 1);
+    await assert.rejects(generate(db, failedSubject, 'Gemma', input), { message: 'provider_unavailable' });
+    assert.throws(() => reserveUsage(db, key(), 'Gemma'), { message: 'provider_quota_reached' });
     assert.throws(() => reserveUsage(db, key(), 'Gemma', 1), { message: 'provider_daily_allowance' });
-    assert.equal(getUsage(db, subject).find((item) => item.provider === 'Gemini').tokensThisMonth, 5);
-    assert.equal(getUsage(db, failedSubject).find((item) => item.provider === 'Gemini').failuresThisMonth, 1);
+    assert.equal(getUsage(db, subject).find((item) => item.provider === 'Gemma').tokensThisMonth, 5);
+    assert.equal(getUsage(db, failedSubject).find((item) => item.provider === 'Gemma').failuresThisMonth, 1);
     await assert.rejects(generate(db, subject, 'ChatGPT', input), WorkspaceError);
   } finally {
     adapters.clear();

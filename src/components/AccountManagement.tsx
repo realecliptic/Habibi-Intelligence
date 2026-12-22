@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { workspaceRequest } from '../useWorkspace';
-import { SAVE_PROVIDERS, type ManagedAccount, type ModelUsage, type SaveProvider } from '../workspace-contract';
+import type { ManagedAccount, ModelUsage } from '../workspace-contract';
 import { ModelUsageTable, UsageMeter } from './WorkspaceUsage';
 
 
@@ -92,7 +92,8 @@ export function AccountManagement() {
 }
 
 function MemberQuota({ account, onSave }: { account: ManagedAccount; onSave: () => void }) {
-  const [provider, setProvider] = useState<SaveProvider>('Gemma');
+  // The other providers run on the member's own API key, so only Gemma has a limit to set.
+  const provider = 'Gemma';
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const override = account.limits.find((row) => row.provider === provider);
@@ -114,12 +115,9 @@ function MemberQuota({ account, onSave }: { account: ManagedAccount; onSave: () 
     const values = new FormData(event.currentTarget);
     void save({ daily: Number(values.get('daily')), monthly: Number(values.get('monthly')) });
   }}>
-    <label>Provider<select value={provider} onChange={(event) => setProvider(event.target.value as SaveProvider)}>
-      {SAVE_PROVIDERS.map((item) => <option key={item}>{item}</option>)}
-    </select></label>
-    <div className="account-actions" key={`${provider}/${override?.daily}/${override?.monthly}`}>
-      <label>Daily limit<input name="daily" type="number" min="0" max="1000" required defaultValue={override?.daily ?? usage?.dailyLimit} /></label>
-      <label>Monthly limit<input name="monthly" type="number" min="0" max="10000" required defaultValue={override?.monthly ?? usage?.monthlyLimit} /></label>
+    <div className="account-actions" key={`${override?.daily}/${override?.monthly}`}>
+      <label>Gemma daily limit<input name="daily" type="number" min="0" max="1000" required defaultValue={override?.daily ?? usage?.dailyLimit ?? undefined} /></label>
+      <label>Gemma monthly limit<input name="monthly" type="number" min="0" max="10000" required defaultValue={override?.monthly ?? usage?.monthlyLimit ?? undefined} /></label>
     </div>
     <div className="account-actions">
       <button className="workspace-action is-primary" disabled={busy} type="submit">Save account limits</button>

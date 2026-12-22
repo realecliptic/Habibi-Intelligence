@@ -20,7 +20,7 @@ import {
   appendMessage, createConversation, enforceRequestLimit, getConversation, listConversations,
   openWorkspace, searchConversations, transaction, WorkspaceError,
 } from './storage.mjs';
-import { pruneUsage } from './usage.mjs';
+import { hasWorkspaceLimits, pruneUsage } from './usage.mjs';
 import { generationStatus, respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
 import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
 import { LESSONS_PATH } from '../src/lesson-contract.ts';
@@ -285,10 +285,12 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
       return providerState(db, owner);
     }
     if (path === '/admin/limits' && method === 'GET') {
-      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits WHERE provider <> ? ORDER BY provider').all(FLUX_USAGE_PROVIDER) };
+      return { limits: db.prepare('SELECT provider, perMinute, daily, monthly, globalMonthly FROM provider_limits WHERE provider <> ? ORDER BY provider')
+        .all(FLUX_USAGE_PROVIDER).filter((row) => hasWorkspaceLimits(row.provider)) };
     }
     if (path === '/admin/limits' && method === 'PUT') {
       const selected = provider(body.provider);
+      if (!hasWorkspaceLimits(selected)) fail(400, 'invalid_provider');
       const perMinute = acceptableLimit(body.perMinute, 60);
       const daily = acceptableLimit(body.daily, 1000);
       const monthly = acceptableLimit(body.monthly, 10000);

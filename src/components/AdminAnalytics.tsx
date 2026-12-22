@@ -64,7 +64,7 @@ export function AdminAnalytics({ rows, checkedAt, providers }: {
   const modelRows = [...byModel].sort(([, a], [, b]) => requests(b.totals) - requests(a.totals));
   const peak = Math.max(1, ...Array.from(byDay.values(), requests));
   const finalised = totals.succeeded + totals.unsuccessful;
-  const quotas = providers.filter((row) => (!provider || row.provider === provider) && row.state !== 'planned');
+  const quotas = providers.filter((row) => (!provider || row.provider === provider) && row.state !== 'planned' && (row.sharedDailyLimit != null || row.sharedMonthlyLimit != null));
   const options = providers.filter((row) => row.state !== 'planned' || rows.some((item) => item.provider === row.provider));
   const csv = [
     'Date (UTC),Requests,Succeeded,Failed or stopped,Unfinalised,Unavailable events,Requests with token counts,Reported tokens',
@@ -142,7 +142,7 @@ export function AdminAnalytics({ rows, checkedAt, providers }: {
       {quotas.map((row) => <div className="admin-quota-provider" key={row.provider}>
         <strong>{providerName(row.provider)}</strong>
         <dl>{row.sharedDailyLimit != null && quota(row.requestsToday, row.sharedDailyLimit, 'Today (UTC)')}
-          {row.sharedMonthlyLimit !== undefined && quota(row.requestsThisMonth, row.sharedMonthlyLimit, 'This month (UTC)')}</dl>
+          {row.sharedMonthlyLimit != null && quota(row.requestsThisMonth, row.sharedMonthlyLimit, 'This month (UTC)')}</dl>
       </div>)}
     </div>}
     <p className="admin-analytics-note">Counts include connectivity checks. Failed and stopped replies share an outcome. Unavailable provider events are counted separately. Token totals cover requests with provider-reported counts. For per-account totals, open Manage workspace access.</p>
