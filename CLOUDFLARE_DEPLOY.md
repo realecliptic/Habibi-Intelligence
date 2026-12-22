@@ -24,9 +24,12 @@ The connected project must deploy `src/worker.ts` with the static asset bundle f
 For the Git-connected Worker, use the repository root and set:
 
 - Build command: `npm run build`
-- Deploy command: `npx wrangler deploy`
+- Deploy command: `npx wrangler deploy --dry-run`
+- Branch control: **Enable Preview Builds** off
 
-Deploy the latest `main` commit after adding the secrets. The custom domain and existing routes stay attached to the Worker named `habibi-intelligence`.
+This makes the GitHub check build the Worker without releasing it. Releases stay manual, because some also need the Pi updated. Changing the command to `npx wrangler deploy` would put every merge to `main` live.
+
+After adding the secrets, deploy the latest `main` commit from a signed-in checkout with Wrangler. The custom domain and existing routes stay attached to the Worker named `habibi-intelligence`.
 
 Cloudflare runs the Worker before serving static assets when `run_worker_first` is enabled. This is required for authentication on a static site; otherwise matching files can be returned without calling the Worker. See [Worker Static Assets routing](https://developers.cloudflare.com/workers/static-assets/binding/#run_worker_first).
 
