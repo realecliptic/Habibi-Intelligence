@@ -19,14 +19,15 @@ export function AccountManagement() {
     return () => controller.abort();
   }, [refresh]);
 
-  async function manage(email: string, action: 'approve' | 'suspend' | 'remove') {
+  async function manage(email: string, action: 'approve' | 'suspend' | 'remove' | 'clear-google-alert') {
     setBusy(true);
     setMessage('');
     try {
       await workspaceRequest('/admin/accounts', 'POST', { email, action });
       setConfirmRemove(undefined);
       if (action === 'approve') setEmail('');
-      setMessage(action === 'approve' ? 'Access approved.' : action === 'suspend' ? 'Access suspended. Active sessions have ended.' : 'Account removed.');
+      setMessage(action === 'approve' ? 'Access approved.' : action === 'suspend' ? 'Access suspended. Active sessions have ended.'
+        : action === 'remove' ? 'Account removed.' : 'Google alert cleared.');
       setRefresh((value) => value + 1);
     } catch (error) { setMessage((error as Error).message); }
     finally { setBusy(false); }
@@ -58,9 +59,17 @@ export function AccountManagement() {
       <details key={account.email} className="managed-account">
         <summary><strong>{account.displayName ?? account.email}</strong>
           <span className="settings-badge">{account.role === 'admin' ? 'Admin' : 'Member'}</span>
-          <span className={`settings-badge is-${account.status}`}>{account.status === 'approved' ? 'Active' : account.status[0].toUpperCase() + account.status.slice(1)}</span></summary>
+          <span className={`settings-badge is-${account.status}`}>{account.status === 'approved' ? 'Active' : account.status[0].toUpperCase() + account.status.slice(1)}</span>
+          {account.googleAlert && <span className="settings-badge is-suspended">{account.googleAlert === 'restricted' ? 'Google sign-in paused' : 'Check activity'}</span>}</summary>
         <p className="managed-account-email">{account.displayName ? account.email + ' · ' : ''}{account.linked ? 'Google Account linked' : 'Awaiting first sign-in'}</p>
         {account.lastSignIn && <p>Last sign-in {new Date(account.lastSignIn * 1000).toLocaleDateString()}</p>}
+        {account.googleAlert && <>
+          <p>{account.googleAlert === 'restricted'
+            ? 'Google reported this Google Account as disabled, so it can’t sign in here. This ends by itself when Google says the account is back. Clear it only if you’ve confirmed the member has recovered the account.'
+            : 'Google disabled this Google Account for suspected bulk or automated use. Look over the member’s usage, then clear this note.'}</p>
+          <button className="workspace-action" disabled={busy} onClick={() => { void manage(account.email, 'clear-google-alert'); }}>
+            {account.googleAlert === 'restricted' ? 'Allow Google sign-in again' : 'Clear note'}</button>
+        </>}
         {account.role === 'member' && <>
           <div className="account-actions">
             {account.status === 'suspended'

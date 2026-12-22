@@ -792,6 +792,10 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .provider-row { display: flex; align-items: center; gap: 10px; min-height: 46px; margin-top: 5px; padding: 5px 0 0; border-top: 1px solid var(--line-soft); }
 .provider-row:first-of-type { margin-top: 14px; }
 .provider-row .provider-mark { width: 24px; height: 24px; }
+.protection-row { align-items: flex-start; }
+.protection-row .setting-row-copy { flex-basis: 220px; }
+.protection-row .setting-row-copy small { line-height: 1.5; }
+.setting-row-copy .protection-on { color: var(--green); font-weight: 600; }
 .provider-row .setting-row-copy { gap: 2px; }
 .provider-row .setting-row-copy strong { font-size: 12px; }
 .provider-row .setting-row-copy small { font-size: 11px; }

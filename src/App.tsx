@@ -25,7 +25,7 @@ import { useAttachmentDraft } from './components/Attachments';
 import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
-import { getDraft, setDraft, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
+import { getDraft, setDraft, signInPath, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
 import { LANGUAGE_DETAILS, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
 import { defaultAppearance, getGuestAppearance, resolveAppearance, saveGuestAppearance } from './appearance';
 import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-language';
@@ -488,7 +488,7 @@ export default function App() {
 
   if (workspace.mode === 'expired') return (
     <main className="session-expired"><h1>Your session has ended</h1>
-      <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
+      <p>Sign in to open your workspace again.</p><a className="workspace-action" href={signInPath()}>Sign in</a></main>
   );
   const modeAvailability = {
     reasoningAvailable: displayedModel === 'Gemma' && canGenerate && !guest,

@@ -1,3 +1,4 @@
+import type { ProtectionOverview } from './risc-contract';
 import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
 import type { GeneratedFile } from './generated-file-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
@@ -199,6 +200,7 @@ export interface AdminOverview {
   activity?: AdminActivityRow[];
   images?: ImageAnalytics;
   webSearch?: WebSearchAnalytics;
+  protection?: ProtectionOverview;
 }
 
 export interface AdminActivityTotals {
@@ -267,6 +269,8 @@ export interface AccountLimit {
 }
 
 export interface ManagedAccount {
+  /** Set by a Google security event. `restricted` pauses Google sign-in. `review` only asks for a look. */
+  googleAlert?: 'restricted' | 'review' | null;
   email: string;
   displayName: string | null;
   lastSignIn: number | null;

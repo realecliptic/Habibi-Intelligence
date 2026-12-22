@@ -7,10 +7,12 @@ import { resolve, extname } from 'node:path';
 import { Readable } from 'node:stream';
 import { OAuth2Client } from 'google-auth-library';
 import { approveAccount, googleVerifier, issueChallenge, signIn } from '../backend/google-auth.mjs';
-import { certificates, clientId, fixtureToken } from './google-fixture.mjs';
+import { certificates, clientId, eventClaims, eventKeys, eventSigner, fixtureToken } from './google-fixture.mjs';
 import { adapters } from '../backend/provider-contract.ts';
 import { createServer as createVite } from 'vite';
 import { createWorkspaceServer } from '../backend/server.mjs';
+import { securityEventVerifier } from '../backend/risc.mjs';
+import { RISC_PATH } from '../src/risc-contract.ts';
 import { openWorkspace } from '../backend/storage.mjs';
 import { fileRequest } from '../src/generated-file-contract.ts';
 
@@ -94,7 +96,9 @@ const initialPin = previewPinFile ? key() : '246810';
 OAuth2Client.prototype.getFederatedSignonCertsAsync = async () => certificates;
 const fixtureImage = process.env.HI_FIXTURE_FLUX === '1' ? readFileSync(new URL('./fixtures/upload.jpg', import.meta.url)) : undefined;
 if (fixtureImage) db.prepare('UPDATE flux_settings SET guest = 1 WHERE id = 1').run();
+const googleEvents = eventSigner();
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
+  verifySecurityEvent: securityEventVerifier(clientId, eventKeys(() => [googleEvents.jwk])),
   push: process.env.HI_FIXTURE_PUSH === '1' ? { publicKey: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url'), async send() {} } : undefined,
   webSearch: process.env.HI_FIXTURE_EXA === '1' ? async (_query, _signal, compare) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -174,6 +178,14 @@ const handleRequest = async (req, res) => {
         'Location': twoFactorRequired ? '/two-factor' : '/workspace', 'Cache-Control': 'no-store',
       });
       res.end();
+      return;
+    }
+    if (url.pathname === '/__fixture/google-event') {
+      // A mock Google security event, for example ?type=sessions-revoked&user=member or ?type=account-disabled&reason=hijacking&user=member
+      const reason = url.searchParams.get('reason');
+      const claims = eventClaims(url.searchParams.get('type'), emails[url.searchParams.get('user')], { details: reason ? { reason } : {} });
+      const result = await worker.fetch(new Request(new URL(RISC_PATH, browserUrl), { method: 'POST', body: googleEvents.signToken(claims) }), env);
+      res.writeHead(result.status).end();
       return;
     }
     const headers = new Headers();

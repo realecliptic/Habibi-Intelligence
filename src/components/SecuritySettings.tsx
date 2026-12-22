@@ -1,5 +1,6 @@
-import { KeyRound, ShieldCheck, Smartphone } from '../icons';
+import { KeyRound, LockKeyhole, ShieldCheck, Smartphone } from '../icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { CrossAccountProtection } from '../risc-contract';
 import { ACCOUNT_SECURITY } from '../google-contract';
 import { WorkspaceRequestError, workspaceRequest } from '../useWorkspace';
 
@@ -14,6 +15,7 @@ const strengthLabels = {
 interface SecurityStatus {
   enabled: boolean;
   recoveryCodesRemaining: number;
+  crossAccountProtection?: CrossAccountProtection;
   googleAuthentication?: {
     authenticatedAt: number | null;
     strength: keyof typeof strengthLabels | null;
@@ -35,6 +37,31 @@ const errors: Record<string, string> = {
   two_factor_already_enabled: 'Advanced Account Security is already enabled. Refresh your settings.',
   sign_in_required: 'Your session has ended. Sign in again to manage security.',
 };
+
+const PROTECTION_HELP = 'https://support.google.com/accounts/answer/112802';
+
+function protectionStatus({ health, account }: CrossAccountProtection) {
+  if (account === 'workspace') return ['Not available', 'Google doesn’t send these alerts for Google Workspace accounts. Your sign-in works as usual.'];
+  if (health === 'not_connected') return ['Not active', 'This workspace isn’t connected to Google’s security alerts yet.'];
+  if (health === 'unconfirmed') return ['Not confirmed', 'The connection to Google’s security alerts needs checking by the workspace administrator.'];
+  if (account === 'unknown') return ['Not confirmed', 'We’ll check whether your Google Account is covered the next time you sign in with Google.'];
+  return ['On', 'If Google detects a serious problem with your Google Account, it tells Habibi Intelligence. We can then sign you out on every device and pause sign-in until the account is safe. Your chats and files stay as they are.'];
+}
+
+function ProtectionRow({ protection }: { protection: CrossAccountProtection }) {
+  const [status, explanation] = protectionStatus(protection);
+  return <div className="setting-row protection-row">
+    <LockKeyhole size={19} aria-hidden="true" />
+    <div className="setting-row-copy">
+      <strong>Cross-Account Protection</strong>
+      <small className={status === 'On' ? 'protection-on' : undefined}>{status}</small>
+      <small>{explanation}</small>
+      {protection.passwordAdviceAt && <small>On {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(protection.passwordAdviceAt * 1000))},
+        {' '}Google recommended changing your Google password. If you haven’t already, you can do that in your Google Account.</small>}
+    </div>
+    <a className="workspace-action" href={PROTECTION_HELP} target="_blank" rel="noreferrer">Learn more<span className="visually-hidden"> about Cross-Account Protection (opens in a new tab)</span></a>
+  </div>;
+}
 
 function SetupQr({ uri }: { uri: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -152,6 +179,7 @@ export function SecuritySettings() {
         ? <button type="button" className="workspace-action" disabled={busy} onClick={() => { setFeedback(''); setDisabling(true); }}>Turn off</button>
         : <button type="button" className="workspace-action" disabled={busy} onClick={() => void update('setup')}>Set up authenticator</button>)}
     </div> : !error && <p className="account-status" role="status">Loading security settings…</p>}
+    {security?.crossAccountProtection && !setup && !disabling && <ProtectionRow protection={security.crossAccountProtection} />}
     {feedback && <p className="account-status" role="status">{feedback}</p>}
     {error && <div className="account-status" role="alert">
       <p>{errors[error] ?? 'Security settings are temporarily unavailable. Try again.'}</p>

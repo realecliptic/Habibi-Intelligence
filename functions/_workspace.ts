@@ -21,6 +21,31 @@ export function workspaceError(status: number, code: string, headers?: HeadersIn
   return Response.json({ error: code }, { status, headers: safe });
 }
 
+/** The Pi's validated address and the credentials for Cloudflare Access and the backend, or nothing if they aren't set up. */
+export function backendRequest(env: WorkspaceEnvironment, url: URL, local?: boolean) {
+  const { HI_BACKEND_URL, HI_BACKEND_KEY, HI_ACCESS_CLIENT_ID, HI_ACCESS_CLIENT_SECRET } = env;
+  if (!HI_BACKEND_URL || !/^[a-f0-9]{64}$/u.test(HI_BACKEND_KEY ?? '') ||
+      (!local && (!HI_ACCESS_CLIENT_ID || !HI_ACCESS_CLIENT_SECRET))) return;
+  let origin: URL;
+  try {
+    origin = new URL(HI_BACKEND_URL);
+  } catch {
+    return;
+  }
+  const localBackend = local && origin.protocol === 'http:' && origin.hostname === '127.0.0.1';
+  if ((!localBackend && origin.protocol !== 'https:') || origin.origin === url.origin || origin.username || origin.password ||
+      origin.pathname !== '/' || origin.search || origin.hash) return;
+  const headers = new Headers({
+    Authorization: `Bearer ${HI_BACKEND_KEY}`,
+    'User-Agent': 'Habibi-Intelligence-Worker/1.0',
+  });
+  if (HI_ACCESS_CLIENT_ID && HI_ACCESS_CLIENT_SECRET) {
+    headers.set('CF-Access-Client-Id', HI_ACCESS_CLIENT_ID);
+    headers.set('CF-Access-Client-Secret', HI_ACCESS_CLIENT_SECRET);
+  }
+  return { origin, headers };
+}
+
 interface WorkspaceForward {
   path: string;
   token?: string;
@@ -38,19 +63,9 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   if (!write && request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
   if (write && (request.headers.get('Origin') !== url.origin || request.headers.get('X-HI-CSRF') !== '1')) return workspaceError(403, 'invalid_origin');
 
-  const { HI_BACKEND_URL, HI_BACKEND_KEY, HI_ACCESS_CLIENT_ID, HI_ACCESS_CLIENT_SECRET } = env;
-  if (!HI_BACKEND_URL || !/^[a-f0-9]{64}$/u.test(HI_BACKEND_KEY ?? '') ||
-      (!local && (!HI_ACCESS_CLIENT_ID || !HI_ACCESS_CLIENT_SECRET))) return workspaceError(503, 'storage_unavailable');
-
-  let origin: URL;
-  try {
-    origin = new URL(HI_BACKEND_URL);
-  } catch {
-    return workspaceError(503, 'storage_unavailable');
-  }
-  const localBackend = local && origin.protocol === 'http:' && origin.hostname === '127.0.0.1';
-  if ((!localBackend && origin.protocol !== 'https:') || origin.origin === url.origin || origin.username || origin.password ||
-      origin.pathname !== '/' || origin.search || origin.hash) return workspaceError(503, 'storage_unavailable');
+  const backend = backendRequest(env, url, local);
+  if (!backend) return workspaceError(503, 'storage_unavailable');
+  const { origin, headers } = backend;
 
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (request.body) {
@@ -90,14 +105,6 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
 
   // Assign to an already validated URL so a client path cannot override the origin.
   origin.pathname = path;
-  const headers = new Headers({
-    Authorization: `Bearer ${HI_BACKEND_KEY}`,
-    'User-Agent': 'Habibi-Intelligence-Worker/1.0',
-  });
-  if (HI_ACCESS_CLIENT_ID && HI_ACCESS_CLIENT_SECRET) {
-    headers.set('CF-Access-Client-Id', HI_ACCESS_CLIENT_ID);
-    headers.set('CF-Access-Client-Secret', HI_ACCESS_CLIENT_SECRET);
-  }
   if (token) headers.set('X-HI-Session', token);
   if (nonce) headers.set('X-HI-Nonce', nonce);
   if (account) headers.set('X-HI-Account', account);

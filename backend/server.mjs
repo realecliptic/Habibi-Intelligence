@@ -23,6 +23,8 @@ import {
 import { hasWorkspaceLimits, pruneUsage } from './usage.mjs';
 import { generationStatus, respondToConversation, respondToTemporaryChat, stopAccountGenerations, stopConversation } from './generation.mjs';
 import { configuredHabibiKnowledge, createHabibiKnowledge } from './habibi-knowledge.mjs';
+import { RISC_BACKEND_PATH, RISC_BODY_LIMIT } from '../src/risc-contract.ts';
+import { accountProtection, applySecurityEvent, protectionOverview, recordRejection, securityEventVerifier } from './risc.mjs';
 import { LESSONS_PATH } from '../src/lesson-contract.ts';
 import { configuredLessonSchedule } from './lesson-schedule.mjs';
 import { changeMemory, memoryState } from './account-memory.mjs';
@@ -77,8 +79,7 @@ function provider(value) {
   return value;
 }
 
-async function readJson(request, limit = BODY_LIMIT) {
-  if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') fail(415, 'json_required');
+async function readBody(request, limit) {
   if (Number(request.headers['content-length']) > limit) fail(413, 'body_too_large');
   const chunks = [];
   let bytes = 0;
@@ -88,8 +89,14 @@ async function readJson(request, limit = BODY_LIMIT) {
     if (bytes > limit) fail(413, 'body_too_large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function readJson(request, limit = BODY_LIMIT) {
+  if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') fail(415, 'json_required');
+  const content = await readBody(request, limit);
   try {
-    return object(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    return object(JSON.parse(content));
   } catch {
     return fail(400, 'invalid_body');
   }
@@ -309,7 +316,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null }) {
+  verifySecurityEvent = securityEventVerifier(clientId), knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -356,6 +363,33 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           const { prompt, attemptId } = await readJson(request, 14_000);
           send(response, 200, await generateImage(db, { adapter: flux, subject, prompt, attemptId: identifier(attemptId), guest: true }));
         } else fail(405, 'method_not_allowed');
+        return;
+      }
+      if (path === RISC_BACKEND_PATH) {
+        if (method !== 'POST') fail(405, 'method_not_allowed');
+        const source = request.headers['x-hi-auth-source'];
+        if (typeof source !== 'string' || !/^[a-f0-9:.]{1,45}$/iu.test(source)) fail(403, 'invalid_auth_source');
+        enforceRequestLimit(db, 'risc:' + subjectFor(source), 60);
+        let claims;
+        try {
+          claims = await verifySecurityEvent(await readBody(request, RISC_BODY_LIMIT));
+        } catch (error) {
+          if (error instanceof WorkspaceError && error.status === 400) {
+            recordRejection(db, error.message);
+            console.warn(JSON.stringify({ event: 'security_event_rejected', reason: error.message }));
+          }
+          throw error;
+        }
+        const { duplicate, results, effects } = applySecurityEvent(db, clientId, claims);
+        for (const { kind, owner } of effects) {
+          if (kind === 'sessions_ended') stopAccountGenerations(owner);
+          else if (push) queueNotification(db, owner, 'security', randomUUID(), '/workspace?settings=security');
+        }
+        // The audit log records what happened, never the token or who it was about.
+        for (const { type, outcome } of duplicate ? [{ type: 'duplicate', outcome: 'ignored' }] : results) {
+          console.log(JSON.stringify({ event: 'security_event_received', type, outcome }));
+        }
+        send(response, 202, { accepted: true });
         return;
       }
       if (method === 'POST' && ['/auth/challenge', '/auth/google'].includes(path)) {
@@ -561,7 +595,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         return;
       }
       if (path === ACCOUNT_SECURITY && method === 'GET') {
-        send(response, 200, securityStatus(db, identity));
+        send(response, 200, { ...securityStatus(db, identity), crossAccountProtection: accountProtection(db, clientId, identity) });
         return;
       }
       if (method === 'POST' && path === ACCOUNT_SECURITY + '/setup') {
@@ -573,7 +607,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const status = action(db, mfaKey, identity, subject, body.code);
         stopAccountGenerations(owner);
         if (push) queueNotification(db, owner, 'security', randomUUID(), '/workspace?settings=security');
-        send(response, 200, status);
+        send(response, 200, { ...status, crossAccountProtection: accountProtection(db, clientId, identity) });
         return;
       }
       if (path === '/account/export' && method === 'GET') {
@@ -625,6 +659,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         return;
       }
       const content = await route(db, { method, path, owner, admin: identity.role === 'admin', subject, body, flux, webSearch });
+      if (path === '/admin/overview') content.protection = protectionOverview(db, clientId);
       if (path === '/') {
         const { owner: accountId, email, displayName, picture, createdAt, lastSignIn } = identity;
         const profile = { email, displayName, picture, createdAt, lastSignIn };
@@ -640,7 +675,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       if (error instanceof WorkspaceError) {
         const headers = error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : {};
         if (error.status === 413) headers.Connection = 'close';
-        send(response, error.status, { error: error.message }, headers);
+        send(response, error.status, { error: error.message, ...(error.reason && { reason: error.reason }) }, headers);
       } else {
         console.error(JSON.stringify({ event: 'workspace_request_failed' }));
         send(response, 500, { error: 'internal_error' });

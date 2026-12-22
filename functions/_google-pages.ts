@@ -33,7 +33,7 @@ const artwork = `<div class="artwork" aria-hidden="true">
     </div>`;
 const brand = '<div class="brand"><img src="/habibi-intelligence-logo.png" width="42" height="42" alt="">habibi intelligence</div>';
 
-function loginPage(clientId: string | undefined, guest?: GuestLogin) {
+function loginPage(clientId: string | undefined, guest?: GuestLogin, securityNotice = false) {
   const configured = GOOGLE_CLIENT_ID.test(clientId ?? '');
   const pinError = guest?.feedback === 'limited'
     ? 'Too many PIN attempts. Wait a minute and try again.'
@@ -45,6 +45,7 @@ function loginPage(clientId: string | undefined, guest?: GuestLogin) {
       ${brand}
       <h1>Welcome back</h1>
       <p class="intro">Choose a Google Account approved for the Tech Kidz Workspace.</p>
+      ${securityNotice ? '<p class="security-notice" role="status">Google reported a security change to your Google Account, so we signed you out to keep it safe. Sign in with Google again to continue. Your chats and files haven’t changed.</p>' : ''}
       ${guest?.enabled ? `
       <form class="guest-form" action="/guest/login" method="post">
         <label for="passcode">Guest PIN</label>
@@ -93,8 +94,8 @@ export function twoFactorPage() {
     </main>`, true);
 }
 
-export function googlePage(clientId: string | undefined, page: 'home' | 'login' | 'denied' | 'unavailable', hasSession = false, guest?: GuestLogin) {
-  if (page === 'login') return loginPage(clientId, guest);
+export function googlePage(clientId: string | undefined, page: 'home' | 'login' | 'denied' | 'unavailable', hasSession = false, guest?: GuestLogin, securityNotice = false) {
+  if (page === 'login') return loginPage(clientId, guest, securityNotice);
   if (page === 'home') return homePage(hasSession);
   const content = {
     denied: ['Private workspace', 'Access unavailable', 'This Google Account does not have access to the workspace. Try a different account or contact the workspace administrator to check your invitation.', '<a class="button" href="/login">Choose a Google Account</a>'],

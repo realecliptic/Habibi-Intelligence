@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { GOOGLE_CLIENT_ID, SESSION_TOKEN } from '../src/google-contract.ts';
+import { checkSignInAllowed, endedByGoogle, pruneSecurityEvents } from './risc.mjs';
+import { GOOGLE_SECURITY_REASON } from '../src/risc-contract.ts';
 import { count, transaction, WorkspaceError } from './storage.mjs';
 
 const CHALLENGE_TTL = 300;
@@ -65,7 +67,7 @@ export function validateGoogleClaims(payload, clientId, nonce) {
     subject: payload.sub, email, authoritative: domain === 'gmail.com' || payload.hd === domain,
     displayName: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim().slice(0, 160) : email,
     picture: pictureUrl(payload.picture),
-    googleAuthentication: googleAuthentication(payload, now),
+    googleAuthentication: googleAuthentication(payload, now), issued: payload.iat, hosted: typeof payload.hd === 'string' && payload.hd !== '',
   };
 }
 
@@ -91,6 +93,7 @@ export function pruneGoogleAuth(db, now = nowSeconds()) {
   db.prepare('DELETE FROM google_sessions WHERE expires <= ?').run(now);
   db.prepare('UPDATE google_allowlist SET code_hash = NULL, code_expires = NULL WHERE code_expires <= ?').run(now);
   db.prepare('DELETE FROM account_two_factor WHERE enabled = 0 AND setup_expires <= ?').run(now);
+  pruneSecurityEvents(db, now);
 }
 
 export function issueChallenge(db) {
@@ -174,6 +177,7 @@ export async function signIn(db, { clientId, verify }, { credential }, nonce, ol
         .run(identity.displayName, identity.picture, now, owner);
     }
 
+    checkSignInAllowed(db, owner, identity);
     revokeToken(db, oldToken);
     db.prepare('DELETE FROM google_sessions WHERE expires <= ?').run(now);
     const twoFactorRequired = Boolean(db.prepare('SELECT enabled FROM account_two_factor WHERE owner = ?').get(owner)?.enabled);
@@ -207,7 +211,9 @@ export function readSession(db, token, pending = false) {
     JOIN google_allowlist l ON l.email = a.email
     WHERE s.token_hash = ? AND s.expires > ? AND s.mfa_pending = ? AND l.status = 'approved'
   `).get(hash(token), now, Number(pending));
-  if (!identity) throw new WorkspaceError(401, 'sign_in_required');
+  if (!identity) {
+    throw new WorkspaceError(401, 'sign_in_required', undefined, endedByGoogle(db, hash(token)) ? GOOGLE_SECURITY_REASON : undefined);
+  }
   db.prepare('UPDATE google_sessions SET last_seen = ? WHERE id = ? AND last_seen < ?').run(now, identity.sessionId, now - 60);
   return identity;
 }
