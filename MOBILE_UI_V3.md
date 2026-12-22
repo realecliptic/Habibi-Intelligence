@@ -70,6 +70,7 @@ Compressed, against version 3: main script +2.8 KB, mobile script +19.2 KB (most
 - Safari does not apply SVG displacement in `backdrop-filter`, so the lit edge is drawn rather than refracted.
 - The shell is `100vh`, not `100dvh`: an installed app can launch one status bar short, and only a full-height page corrects it.
 - Move the composer dock with `bottom`, never `transform`. A transform would trap the fixed tap-to-close layer inside it.
+- While the keyboard is open, a Home Screen app can lose one status bar of layout height, and iOS then scrolls the page by that much. `useViewport` undoes it. Fixed layers use `--keyboard-fixed`, everything inside the shell uses `--keyboard`.
 - Text fields stay at 16px or larger so iOS does not zoom.
 
 ## Checked by simulation

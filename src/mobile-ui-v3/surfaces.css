@@ -253,7 +253,7 @@
 /* Dialogs become floating sheets that rise with the keyboard */
 :root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog) {
   position: fixed; inset: auto 0 0; width: min(560px, calc(100vw - 16px)); max-width: none;
-  max-height: calc(100vh - var(--safe-top) - var(--keyboard, 0px) - 24px); margin: 0 auto calc(var(--keyboard, 0px) + max(8px, var(--safe-bottom) - 24px)); border-radius: 36px; overflow: auto; overscroll-behavior: contain;
+  max-height: calc(100vh - var(--safe-top) - var(--keyboard, 0px) - 24px); margin: 0 auto calc(var(--keyboard-fixed, 0px) + max(8px, var(--safe-bottom) - 24px)); border-radius: 36px; overflow: auto; overscroll-behavior: contain;
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: -.011em;
 }
 :root[data-mobile-ui-v2] :is(.context-dialog, .conversation-search, .chat-folder-dialog)[open] { animation: sheet-in var(--sheet) var(--spring); }
