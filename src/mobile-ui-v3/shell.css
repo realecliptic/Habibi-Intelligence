@@ -54,6 +54,8 @@
   height: 100vh; min-height: 0; padding: 0; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: -.011em;
   -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+  /* iOS reports where the page will end up before it slides there, so the shell has to travel, not jump. */
+  transition: top .28s cubic-bezier(.3, .7, .2, 1);
 }
 .mobile-ui [hidden] { display: none !important; }
 .mobile-ui button { touch-action: manipulation; }
@@ -151,7 +153,7 @@
 .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) {
   position: absolute; z-index: 30; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, var(--content)); justify-content: center; gap: 0;
   width: auto; padding: 0 calc(var(--safe-right) + clamp(14px, 5.4vw, 24px)) max(10px, calc(var(--safe-bottom) - 16px)) calc(var(--safe-left) + clamp(14px, 5.4vw, 24px));
-  pointer-events: none;
+  pointer-events: none; transition: padding-bottom .28s cubic-bezier(.3, .7, .2, 1);
 }
 .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) > * { pointer-events: auto; }
 :root[data-keyboard] .mobile-ui :is(.welcome-dock, .conversation-composer-wrap) { padding-bottom: 6px; }
@@ -221,11 +223,11 @@
 
 /* Provider notice */
 .mobile-ui .disclaimer { width: 100%; margin: 0; padding: 7px 6px 0; color: var(--muted); font-size: var(--type-caption); line-height: 1.35; letter-spacing: 0; text-align: center; text-wrap: balance; }
-.mobile-ui .disclaimer:has(.disclosure) { padding: 0; }
+.mobile-ui .disclaimer:has(.disclosure) { padding: 0; transition: margin-bottom .28s cubic-bezier(.3, .7, .2, 1), opacity .16s, visibility .16s; }
 .mobile-ui .disclaimer .workspace-action { min-height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--press-fill); }
 .mobile-ui .disclosure { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 10px; color: light-dark(#57536a, #bcb8ca); font-size: var(--type-caption); font-weight: 450; }
 .mobile-ui .disclosure::after { content: ''; position: absolute; inset: -4px -8px -12px; }
-:root[data-keyboard] .mobile-ui .disclaimer:has(.disclosure) { display: none; }
+:root[data-keyboard] .mobile-ui .disclaimer:has(.disclosure) { margin-bottom: -28px; opacity: 0; visibility: hidden; }
 
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
 /* No opacity here: fading a glass element's parent would switch its blur off mid-animation. */
