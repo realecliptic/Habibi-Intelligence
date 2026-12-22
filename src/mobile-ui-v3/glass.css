@@ -1,0 +1,141 @@
+/*
+ * Glass material system for the installed app.
+ *
+ * Light falls from the upper left. Each material is a fill, a soft sheen, a lit rim that is bright where the light
+ * enters and again where it leaves, an inner shade that gives the edge its curve, and a contact shadow close to the page.
+ * Safari does not apply SVG displacement inside backdrop-filter, so the bend at the rim is drawn, not refracted.
+ *
+ *   Clear     .glass-clear    Thin. Shows the most of what is behind it. The suggestion pill.
+ *   Regular   .glass          Small floating controls. The header buttons and the jump button.
+ *   Tinted    .glass-tinted   Takes in the accent light, and its rim takes colour from the page. The composer.
+ *   Thick     .glass-surface  Menus. Nearly solid, so text underneath never competes with the menu's own.
+ *   Sheet     .sheet          Thick glass with the most cover, for long reading.
+ *   .glass-interactive        Adds the press response and a highlight that starts under the finger.
+ *
+ * .glass paints on ::before and ::after so a menu inside the control can still blur the page.
+ * .glass-surface paints on the element itself so its contents can scroll. Never nest the two.
+ */
+:root[data-mobile-ui-v2][data-theme] {
+  --glass-filter: blur(14px) saturate(190%) brightness(var(--glass-lift));
+  --glass-fill: light-dark(rgb(255 255 255 / 58%), rgb(52 50 61 / 50%));
+  --glass-sheen: linear-gradient(152deg, light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 15%)), transparent 38%, transparent 72%, light-dark(rgb(255 255 255 / 42%), rgb(255 255 255 / 5%)));
+  /* The rim: the light enters at the upper left, leaves at the lower right, and the sides stay quiet. */
+  --glass-edge: conic-gradient(from 315deg,
+    light-dark(#fff, rgb(255 255 255 / 52%)), light-dark(rgb(28 18 48 / 7%), rgb(255 255 255 / 13%)) 22%, light-dark(rgb(28 18 48 / 11%), rgb(255 255 255 / 8%)) 36%,
+    light-dark(rgb(255 255 255 / 95%), rgb(255 255 255 / 32%)) 50%, light-dark(rgb(28 18 48 / 11%), rgb(255 255 255 / 8%)) 64%, light-dark(rgb(28 18 48 / 7%), rgb(255 255 255 / 13%)) 78%, light-dark(#fff, rgb(255 255 255 / 52%)));
+  --glass-inner: inset 1px 1.5px 2px light-dark(#fff, rgb(255 255 255 / 9%)), inset -2px -3px 6px -3px light-dark(rgb(28 18 48 / 13%), rgb(255 255 255 / 15%)), inset 0 0 9px light-dark(rgb(255 255 255 / 45%), rgb(255 255 255 / 4%));
+  --glass-shadow: 0 .5px 1.5px light-dark(rgb(28 18 48 / 13%), rgb(0 0 0 / 40%)), 0 3px 7px -2px light-dark(rgb(28 18 48 / 7%), rgb(0 0 0 / 28%)), 0 12px 26px -6px light-dark(rgb(28 18 48 / 12%), rgb(0 0 0 / 40%));
+
+  --glass-thick-filter: blur(30px) saturate(200%);
+  --glass-thick-fill: light-dark(rgb(252 251 254 / 94%), rgb(31 30 38 / 93%));
+  --glass-thick-edge: inset 0 0 0 .5px light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 11%)), inset .75px 1px .5px light-dark(#fff, rgb(255 255 255 / 25%)), inset -.75px -1px .5px light-dark(#fff, rgb(255 255 255 / 11%));
+  --glass-thick-shadow: 0 1px 3px light-dark(rgb(28 18 48 / 8%), rgb(0 0 0 / 34%)), 0 22px 54px -8px light-dark(rgb(28 18 48 / 24%), rgb(0 0 0 / 66%));
+
+  --press-fill: light-dark(rgb(28 18 48 / 6.5%), rgb(255 255 255 / 10%));
+  --selected-fill: light-dark(color-mix(in srgb, var(--accent-fill) 10%, transparent), color-mix(in srgb, var(--mark-from) 17%, transparent));
+}
+:root[data-mobile-ui-v2][data-theme="dark"] { --glass-lift: 1.16; }
+:root[data-mobile-ui-v2][data-theme="light"] { --glass-lift: 1.02; }
+
+:root[data-mobile-ui-v2][data-theme="dark"] { --glow-strength: .82; }
+:root[data-mobile-ui-v2][data-theme="light"] { --glow-strength: .36; }
+
+/* Accent light. Each accent brings two close companions so the glow has depth without extra hues. */
+:root[data-mobile-ui-v2] { --glow-a: #6c2bd9; --glow-b: #3f37c9; --glow-c: #4a6cf0; --mark-from: #c79bff; --mark-to: #8f49f5; }
+:root[data-mobile-ui-v2][data-accent="blue"] { --glow-a: #2f5fe0; --glow-b: #2a3fb0; --glow-c: #3f8ee8; --mark-from: #a9ceff; --mark-to: #4a86ee; }
+:root[data-mobile-ui-v2][data-accent="teal"] { --glow-a: #0c8a7c; --glow-b: #125a80; --glow-c: #1ba3a8; --mark-from: #92ecda; --mark-to: #16a08f; }
+:root[data-mobile-ui-v2][data-accent="rose"] { --glow-a: #b52f68; --glow-b: #702a9c; --glow-c: #d3567f; --mark-from: #ffb8cf; --mark-to: #dc4d83; }
+:root[data-mobile-ui-v2][data-accent="amber"] { --glow-a: #a8620f; --glow-b: #7a3520; --glow-c: #c98a2a; --mark-from: #ffd596; --mark-to: #d98a22; }
+
+.mobile-ui .glass { position: relative; isolation: isolate; border: 0; background: none; box-shadow: var(--glass-shadow); }
+.mobile-ui .glass::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
+  background: var(--glass-sheen), var(--glass-fill); box-shadow: var(--glass-inner);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  transition: background-color .2s ease;
+}
+.mobile-ui .glass::after {
+  content: ''; position: absolute; z-index: -1; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;
+  background: var(--glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.mobile-ui .glass-clear {
+  --glass-filter: blur(8px) saturate(185%);
+  --glass-fill: light-dark(rgb(255 255 255 / 34%), rgb(70 66 84 / 30%));
+}
+
+/* The glow behind the composer reads through it, brightened, so the capsule looks lit from below. */
+.mobile-ui .glass-tinted {
+  --glass-filter: blur(20px) saturate(185%) brightness(var(--glass-lift));
+  --glass-fill: light-dark(rgb(255 255 255 / 60%), color-mix(in srgb, var(--glow-c) 14%, rgb(56 53 70 / 46%)));
+  --glass-sheen: linear-gradient(174deg, light-dark(rgb(255 255 255 / 88%), rgb(255 255 255 / 13%)), transparent 34%, transparent 62%, light-dark(rgb(255 255 255 / 30%), color-mix(in srgb, var(--glow-c) 20%, transparent)));
+  --glass-edge: linear-gradient(168deg,
+    light-dark(#fff, color-mix(in srgb, var(--mark-from) 34%, rgb(255 255 255 / 50%))), light-dark(rgb(28 18 48 / 7%), rgb(255 255 255 / 13%)) 30%,
+    light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 9%)) 66%, light-dark(#fff, color-mix(in srgb, var(--glow-c) 55%, rgb(255 255 255 / 42%))));
+  --glass-shadow: 0 .5px 2px light-dark(rgb(28 18 48 / 12%), rgb(0 0 0 / 34%)), 0 5px 12px -4px light-dark(rgb(48 24 96 / 9%), rgb(0 0 0 / 30%)), 0 20px 40px -10px light-dark(rgb(48 24 96 / 18%), rgb(0 0 0 / 46%));
+}
+
+/* The composer's rim lifts the colour behind it, the way the edge of real glass gathers light. Used once, because each filter costs a pass. */
+.mobile-ui .glass-tinted::after { padding: 1.25px; -webkit-backdrop-filter: brightness(1.35) saturate(1.7); backdrop-filter: brightness(1.35) saturate(1.7); }
+
+/* Pressing compresses the glass and lights it from the point of contact. Release springs back. */
+.mobile-ui .glass-interactive { transition: scale .36s var(--spring), opacity .2s ease; }
+.mobile-ui .glass-interactive:active:not(:disabled) { scale: .92; transition-duration: var(--press); }
+.mobile-ui .glass-interactive:active:not(:disabled)::before {
+  background: radial-gradient(circle at var(--press-x, 50%) var(--press-y, 50%), light-dark(#fff, rgb(255 255 255 / 34%)), transparent 78%), var(--glass-sheen), var(--glass-fill);
+}
+
+/* Dialogs and menus can be drawn outside the app shell, so this one is scoped to the page. */
+:root[data-mobile-ui-v2] .glass-surface,
+:root[data-mobile-ui-v2] :is(.context-dialog, .chat-folder-dialog, .conversation-search, .generated-image-dialog, .chat-context-menu, .toast, .account-menu-panel) {
+  border: 0; background: var(--glass-thick-fill); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-thick-filter); backdrop-filter: var(--glass-thick-filter);
+  box-shadow: var(--glass-thick-edge), var(--glass-thick-shadow);
+}
+
+/* Fallbacks: solid materials when blur is missing, or when the person asks for less transparency or more contrast. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-mobile-ui-v2][data-theme] { --glass-fill: light-dark(#f4f3f7, #232229); --glass-thick-fill: light-dark(#fbfafd, #232229); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-mobile-ui-v2][data-theme], .mobile-ui .glass-tinted, .mobile-ui .glass-clear {
+    --glass-filter: none; --glass-thick-filter: none; --glass-sheen: none;
+    --glass-fill: light-dark(#f4f3f7, #26252c); --glass-thick-fill: light-dark(#fbfafd, #232229);
+  }
+}
+@media (prefers-reduced-transparency: reduce) { .mobile-ui .glass-tinted::after { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) {
+  :root[data-mobile-ui-v2][data-theme], .mobile-ui .glass-tinted, .mobile-ui .glass-clear {
+    --glass-fill: light-dark(#fff, #1c1b21); --glass-thick-fill: light-dark(#fff, #1c1b21);
+    --glass-edge: linear-gradient(light-dark(#5b5567, #b9b4c6), light-dark(#5b5567, #b9b4c6));
+    --glass-thick-edge: inset 0 0 0 1px light-dark(#5b5567, #b9b4c6);
+  }
+}
+:root[data-mobile-ui-v2][data-high-contrast][data-theme], :root[data-high-contrast] .mobile-ui :is(.glass-tinted, .glass-clear) {
+  --glass-fill: light-dark(#fff, #1c1b21); --glass-thick-fill: light-dark(#fff, #1c1b21);
+  --glass-edge: linear-gradient(light-dark(#5b5567, #b9b4c6), light-dark(#5b5567, #b9b4c6));
+  --glass-thick-edge: inset 0 0 0 1px light-dark(#5b5567, #b9b4c6);
+}
+
+/* Ambient light: strongest behind the composer, gone by the middle of the screen. */
+.mobile-ui .ambient { position: absolute; z-index: 0; inset: 0; pointer-events: none; opacity: 0; transform: translate3d(0, calc(var(--keyboard, 0px) * -.9), 0); transition: opacity .5s ease, transform .28s cubic-bezier(.3, .7, .2, 1); }
+.mobile-ui .ambient[data-scene="welcome"] { opacity: 1; }
+.mobile-ui .ambient[data-scene="conversation"] { opacity: .2; }
+.mobile-ui .ambient i {
+  position: absolute; border-radius: 50%;
+  /* Eased stops: a plain two-stop gradient shows a visible rim on an OLED screen. */
+  background: radial-gradient(closest-side, var(--c),
+    color-mix(in srgb, var(--c) 82%, transparent) 18%, color-mix(in srgb, var(--c) 58%, transparent) 36%,
+    color-mix(in srgb, var(--c) 34%, transparent) 54%, color-mix(in srgb, var(--c) 15%, transparent) 72%,
+    color-mix(in srgb, var(--c) 4%, transparent) 88%, transparent);
+}
+.mobile-ui .ambient i:nth-child(1) { --c: var(--glow-a); inset: 60% -10% -34% -62%; opacity: calc(.62 * var(--glow-strength, 1)); }
+.mobile-ui .ambient i:nth-child(2) { --c: var(--glow-b); inset: 47% -78% -22% 14%; opacity: calc(.6 * var(--glow-strength, 1)); }
+.mobile-ui .ambient i:nth-child(3) { --c: var(--glow-c); inset: 74% -34% -30% -26%; opacity: calc(.5 * var(--glow-strength, 1)); }
+.mobile-ui .ambient[data-scene="welcome"] i:nth-child(1) { animation: ambient-drift 38s ease-in-out infinite alternate; }
+.mobile-ui .ambient[data-scene="welcome"] i:nth-child(2) { animation: ambient-drift 46s ease-in-out infinite alternate-reverse; }
+@keyframes ambient-drift { from { transform: translate3d(-3%, 2%, 0); } to { transform: translate3d(9%, -3%, 0); } }
+@media (prefers-contrast: more) { .mobile-ui .ambient { display: none; } }
+:root[data-high-contrast] .mobile-ui .ambient { display: none; }

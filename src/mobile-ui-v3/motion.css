@@ -1,0 +1,79 @@
+/*
+ * Motion system for the installed app. Menus, the sidebar and pressed controls use transitions, so a new touch can turn
+ * them around part-way. The spring settles once with no visible bounce; the plain curve is for browsers without linear().
+ */
+:root[data-mobile-ui-v2] {
+  --ease-out: cubic-bezier(.22, .8, .3, 1);
+  --spring: cubic-bezier(.2, .9, .25, 1);
+  --press: .11s;
+  --quick: .19s;
+  --menu-in: .28s;
+  --menu-out: .16s;
+  --sheet: .4s;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root[data-mobile-ui-v2] {
+    --spring: linear(0, .028 3%, .1 6.5%, .24 11.5%, .47 19%, .63 25.5%, .755 32%, .85 39%, .92 46.5%, .965 54%, .991 62%, 1.003 71%, 1.004 82%, 1);
+  }
+}
+
+/* A menu grows out of the control that opened it and returns there. */
+:root[data-mobile-ui-v2] .mobile-ui :is(.floating-menu, .attachment-options, .message-menu-panel) {
+  animation: none; transition: scale var(--menu-in) var(--spring), opacity .13s ease-out;
+}
+@starting-style {
+  :root[data-mobile-ui-v2] .mobile-ui :is(.floating-menu, .attachment-options, .message-menu-panel) { scale: .42; opacity: 0; }
+}
+:root[data-mobile-ui-v2] .mobile-ui :is(.floating-menu, .attachment-options, .message-menu-panel)[data-closing] {
+  scale: .56; opacity: 0; pointer-events: none; transition: scale var(--menu-out) cubic-bezier(.4, 0, .9, .6), opacity var(--menu-out) ease-in;
+}
+
+/* A control that changes meaning swaps its symbol instead of jumping. */
+.mobile-ui :is(.send-button, .voice-button, .message-tools button:not(.is-labelled), .code-block figcaption button) > svg,
+.mobile-ui .app-toolbar .round-control > :is(svg, .menu-glyph) { animation: symbol-in var(--quick) var(--ease-out); }
+@keyframes symbol-in { from { opacity: 0; scale: .55; } }
+
+/* Settings pages slide the way they are nested. */
+.mobile-ui .settings-sections { animation: page-forward .34s var(--spring); }
+.mobile-ui .settings-index[data-returning] { animation: page-back .34s var(--spring); }
+.mobile-ui .app-title { animation: title-in .24s ease-out; }
+@keyframes page-forward { from { opacity: 0; transform: translate3d(44px, 0, 0); } }
+@keyframes page-back { from { opacity: 0; transform: translate3d(-32px, 0, 0); } }
+@keyframes title-in { from { opacity: 0; } }
+
+/* Only the waiting reply moves in. Finished messages never do, so nothing jumps when a reply completes. */
+/* The browser layout fades every new message in, which made a finished reply blink as it replaced its streamed copy. */
+.mobile-ui .message, .mobile-ui .settings-section:not([hidden]) { animation: none; }
+.mobile-ui .message:has(> .is-thinking) { animation: message-in .26s var(--ease-out); }
+@keyframes message-in { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+
+/* Light passes through the logo once, then it rests. BrandMark replays it on touch. */
+.mobile-ui .mark-light { stop-color: var(--mark-from); }
+.mobile-ui .mark-middle { stop-color: color-mix(in srgb, var(--mark-from) 42%, var(--mark-to)); }
+.mobile-ui .mark-deep { stop-color: var(--mark-to); }
+.mobile-ui .is-lively { -webkit-tap-highlight-color: transparent; transition: scale .3s var(--spring); }
+.mobile-ui .is-lively:active { scale: .93; }
+.mobile-ui .is-lively .mark-light { animation: mark-light 2.6s .25s ease-in-out 1; }
+.mobile-ui .is-lively .mark-middle { animation: mark-middle 2.6s .45s ease-in-out 1; }
+.mobile-ui .is-lively .mark-deep { animation: mark-deep 2.6s .7s ease-in-out 1; }
+@keyframes mark-light { 45% { stop-color: color-mix(in srgb, var(--mark-from) 60%, light-dark(var(--glow-c), #fff)); } }
+@keyframes mark-middle { 45% { stop-color: color-mix(in srgb, var(--mark-from) 88%, light-dark(var(--glow-c), #fff)); } }
+@keyframes mark-deep { 45% { stop-color: color-mix(in srgb, var(--glow-c) 55%, var(--mark-from)); } }
+
+/* Reduced motion: everything appears in place, at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-mobile-ui-v2] .mobile-ui *,
+  :root[data-mobile-ui-v2] .mobile-ui *::before,
+  :root[data-mobile-ui-v2] .mobile-ui *::after,
+  :root[data-mobile-ui-v2] dialog,
+  :root[data-mobile-ui-v2] dialog *,
+  :root[data-mobile-ui-v2] dialog::backdrop,
+  :root[data-mobile-ui-v2] .chat-context-menu { animation: none !important; transition: none !important; }
+}
+:root[data-mobile-ui-v2][data-reduce-motion] .mobile-ui *,
+:root[data-mobile-ui-v2][data-reduce-motion] .mobile-ui *::before,
+:root[data-mobile-ui-v2][data-reduce-motion] .mobile-ui *::after,
+:root[data-mobile-ui-v2][data-reduce-motion] dialog,
+:root[data-mobile-ui-v2][data-reduce-motion] dialog *,
+:root[data-mobile-ui-v2][data-reduce-motion] dialog::backdrop,
+:root[data-mobile-ui-v2][data-reduce-motion] .chat-context-menu { animation: none !important; transition: none !important; }

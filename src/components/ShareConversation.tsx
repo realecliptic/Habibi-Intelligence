@@ -1,10 +1,14 @@
-import { Globe, Link2, LockKeyhole, RotateCw, Share2, UserRound, X } from 'lucide-react';
+import { Globe, Link2, LockKeyhole, RotateCw, Share2, UserRound, X } from '../icons';
 import { useEffect, useRef, useState } from 'react';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { Avatar } from './Avatar';
 import { workspaceRequest } from '../useWorkspace';
 import type { ShareMode, SharingState } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
 
-function ShareAvatar({ picture }: { picture?: string | null }) {
+function ShareAvatar({ name, picture }: { name?: string | null; picture?: string | null }) {
+  const mobile = useIsMobileUI();
+  if (mobile) return <Avatar name={name} picture={picture} className="share-avatar" />;
   return picture ? <img className="share-avatar" src={picture} alt="" referrerPolicy="no-referrer" />
     : <span className="share-avatar" aria-hidden="true"><UserRound size={16} /></span>;
 }
@@ -93,7 +97,7 @@ export function ShareConversation({ id, onClose, onShared }: { id: string; onClo
         <p className="share-roles-help">{t('Viewers can read. Editors can send messages and use your AI allowance.')}</p>
         <section className="share-section">
           <h3>{t('People with access')}</h3>
-          <div className="share-person"><ShareAvatar picture={settings.owner.picture} /><strong>{settings.owner.name}</strong><small>{t('Owner')}</small></div>
+          <div className="share-person"><ShareAvatar name={settings.owner.name} picture={settings.owner.picture} /><strong>{settings.owner.name}</strong><small>{t('Owner')}</small></div>
           {settings.collaborators.map((entry) => <CollaboratorRow key={entry.email} entry={entry} busy={busy}
             change={(value) => change('PUT', { email: entry.email, ...value })}
             remove={() => change('DELETE', { email: entry.email })} />)}
@@ -145,7 +149,7 @@ function CollaboratorRow({ entry, busy, change, remove }: {
   const [limit, setLimit] = useState(entry.requestLimit?.toString() ?? '');
   return <article className="share-collaborator">
     <div className="share-person">
-      <ShareAvatar picture={entry.picture} />
+      <ShareAvatar name={entry.name ?? entry.email} picture={entry.picture} />
       <span><strong>{entry.name || entry.email}</strong>{entry.name && <small>{entry.email}</small>}</span>
       <select aria-label={`${t('Permission')} · ${entry.email}`} value={entry.role} disabled={busy || entry.status !== 'approved'} onChange={(event) => {
           void change({ role: event.target.value as typeof entry.role, requestLimit: entry.requestLimit });

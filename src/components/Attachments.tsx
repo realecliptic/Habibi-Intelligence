@@ -1,10 +1,11 @@
-import { Camera, FilePlus, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from 'lucide-react';
+import { Camera, FilePlus, FileText, Globe, ImagePlus, Sparkles, Paperclip, Plus, X } from '../icons';
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ATTACHMENT_TEXT_BUDGET, DOCUMENT_ACCEPT, IMAGE_ACCEPT, MAX_ATTACHMENTS, attachmentTextCost, type ChatAttachment,
 } from '../attachment-contract';
 import { MESSAGE_LIMIT } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
+import { usePresence } from '../mobile-ui-v3/motion';
 import { useToolbarPopover } from './useToolbarPopover';
 import { FILE_FORMATS, type FileFormat } from '../generated-file-contract';
 
@@ -81,15 +82,18 @@ export function useAttachmentDraft(input: string, scope: string) {
 export type AttachmentDraft = ReturnType<typeof useAttachmentDraft>;
 
 export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage, onWebSearch, onFileFormat }: {
-  kind?: 'files' | 'tools'; draft?: AttachmentDraft; disabled: boolean;
+  kind?: 'files' | 'tools' | 'all'; draft?: AttachmentDraft; disabled: boolean;
   onCreateImage?: () => void; onWebSearch?: () => void; onFileFormat?: (format: FileFormat) => void;
 }) {
-  const tools = kind === 'tools';
-  const label = tools ? 'Tools' : 'Attach';
+  const all = kind === 'all';
+  const tools = kind !== 'files';
+  const files = kind !== 'tools';
+  const label = all ? 'Add files and tools' : tools ? 'Tools' : 'Attach';
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover();
+  const { mounted, closing } = usePresence(open && all);
   const blocked = disabled || draft?.loading;
-  if (tools ? !(onCreateImage || onWebSearch || onFileFormat) : !draft) return null;
+  if (!(tools && (onCreateImage || onWebSearch || onFileFormat)) && !(files && draft)) return null;
   function change(event: ChangeEvent<HTMLInputElement>, kind: 'image' | 'document') {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
@@ -99,11 +103,12 @@ export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage,
     }
   }
   return <div className="attachment-control" ref={root} onBlur={onBlur}>
-    <button ref={trigger} type="button" className={`attach-button${tools ? ' tools-button' : ''}`} disabled={blocked} aria-label={t(label)}
+    <button ref={trigger} type="button" className={`attach-button${kind === 'tools' ? ' tools-button' : ''}`} disabled={blocked} aria-label={t(label)}
       aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={toggle}>
-      {tools ? <Sparkles size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}<span>{t(label)}</span>
+      {kind === 'tools' ? <Sparkles size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}<span>{t(label)}</span>
     </button>
-    {open && <div id={panelId} className="attachment-options">
+    {open && all && <button type="button" className="popup-dismiss" tabIndex={-1} aria-label={t('Close')} onClick={close} />}
+    {(all ? mounted : open) && <div id={panelId} className={`attachment-options${all ? ' glass-surface' : ''}`} data-closing={closing || undefined} inert={closing}>
       {tools && onCreateImage && <button type="button" className="attachment-option" disabled={blocked}
         onClick={() => { close(); onCreateImage(); }}><Sparkles size={16} aria-hidden="true" />{t('Create image')}</button>}
       {tools && onWebSearch && <button type="button" className="attachment-option" disabled={blocked}
@@ -115,7 +120,7 @@ export function AttachmentMenu({ kind = 'files', draft, disabled, onCreateImage,
             onClick={() => { close(); onFileFormat(format); }}>.{format}</button>)}
         </div>
       </details>}
-      {!tools && draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
+      {files && draft && <><label className="attachment-option"><Camera size={16} aria-hidden="true" />{t('Take photo')}
         <input type="file" accept="image/*" capture="environment" disabled={blocked} onChange={(event) => change(event, 'image')} />
       </label>
       <label className="attachment-option"><ImagePlus size={16} aria-hidden="true" />{t('Choose images')}

@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from '../icons';
 import type { RefObject, ReactNode } from 'react';
 import { suggestions } from '../design';
 

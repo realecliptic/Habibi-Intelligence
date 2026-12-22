@@ -1,4 +1,4 @@
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import { FILE_MIME, type GeneratedFile } from '../generated-file-contract';
 import { accountHeaders } from '../useWorkspace';

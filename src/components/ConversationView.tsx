@@ -3,11 +3,15 @@ import { ImageReply } from './ImageReply';
 import { FileReply } from './FileReply';
 import { MessageAttachment } from './Attachments';
 import { useCopy } from '../workspace-language';
-import { ArrowDown, Copy, GitBranch, Image as Picture, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from 'lucide-react';
+import { ArrowDown, Check, Copy, GitBranch, Image as Picture, Info, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2, Volume2 } from '../icons';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '../design';
 import { MESSAGE_LIMIT, type ConversationSearchHit, type ReplyFeedback } from '../workspace-contract';
 import { useReadAloud } from './useReadAloud';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { Avatar } from './Avatar';
+import { BrandMark } from './BrandMark';
+import { MessageMenu, type MessageAction } from './MessageMenu';
 
 const loadReplyMarkdown = () => import('./ReplyMarkdown');
 const ReplyMarkdown = lazy(loadReplyMarkdown);
@@ -52,11 +56,16 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
+  const mobile = useIsMobileUI();
+  const viewRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const matchRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
+  const lastScroll = useRef({ top: 0, height: 0 });
+  const [copiedIndex, setCopiedIndex] = useState<number>();
   const [showLatest, setShowLatest] = useState(false);
   const [editor, setEditor] = useState<{ id: string; text: string }>();
 
@@ -79,11 +88,23 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   }, []);
 
   useLayoutEffect(() => {
+    const view = viewRef.current;
+    const dock = dockRef.current;
+    if (!mobile || !view || !dock) return;
+    // Messages scroll behind the floating composer, so the list needs to clear its current height.
+    const measure = () => view.style.setProperty('--dock-height', `${dock.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [mobile]);
+
+  useLayoutEffect(() => {
     const scroll = scrollRef.current;
     const match = searchHit?.messageId ? matchRef.current : titleRef.current;
     if (!searchHit || !scroll || !match) return;
     followLatest.current = false;
-    scroll.scrollTop += match.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 28;
+    scroll.scrollTop += match.getBoundingClientRect().top - scroll.getBoundingClientRect().top - (mobile ? 130 : 28);
     const focus = requestAnimationFrame(() => match.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(focus);
   }, [searchHit]);
@@ -91,7 +112,13 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   function updateScroll() {
     const scroll = scrollRef.current;
     if (!scroll) return;
-    followLatest.current = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 48;
+    const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 48;
+    // New text or a closing keyboard can move the end away before this event arrives.
+    // On mobile, only a real move up the page stops following the reply.
+    const last = lastScroll.current;
+    const movedUp = last.top - scroll.scrollTop > Math.max(0, scroll.clientHeight - last.height) + 1;
+    lastScroll.current = { top: scroll.scrollTop, height: scroll.clientHeight };
+    followLatest.current = atEnd || (mobile && followLatest.current && !movedUp);
     setShowLatest(!followLatest.current);
   }
 
@@ -99,6 +126,26 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
     const promptId = message.generatedImage?.promptId;
     const source = promptId ? messages.find((candidate) => candidate.id === promptId) : messages[index - 1];
     return source?.imagePrompt ? source.text : undefined;
+  }
+
+  function actionsFor(message: Message, index: number): MessageAction[] {
+    const { id, role, text } = message;
+    const editable = canEditMessage?.(message) ?? true;
+    const actions: MessageAction[] = [];
+    if (role === 'user' && text) actions.push({ label: t('Copy'), icon: Copy, run: () => copyMessage(text) });
+    if (role === 'user' && id && onEdit && editable) actions.push({ label: t('Edit message'), icon: Pencil, disabled: busy, run: () => {
+      // The editor is taller than the message. Without this, following the latest reply would scroll it under the header.
+      followLatest.current = false;
+      setEditor({ id, text });
+    } });
+    if (role === 'assistant' && onRegenerate && index === messages.length - 1) {
+      actions.push({ label: t('Regenerate reply'), icon: RotateCcw, run: () => { speech.stop(); onRegenerate(); } });
+    }
+    if (id && onBranch) actions.push({ label: t('Branch from here'), icon: GitBranch, disabled: busy, run: () => void onBranch(id) });
+    if (role === 'user' && id && onEdit && onDeleteMessage && editable) {
+      actions.push({ label: t('Delete message'), icon: Trash2, disabled: busy, danger: true, run: () => onDeleteMessage(id) });
+    }
+    return actions;
   }
 
   function jumpToLatest() {
@@ -109,7 +156,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   }
 
   return (
-    <section className="conversation-view" aria-label={t('Conversation')}>
+    <section className="conversation-view" aria-label={t('Conversation')} ref={viewRef}>
       <div className="conversation-scroll" ref={scrollRef} tabIndex={0} onScroll={updateScroll}>
         <div className="conversation-content" ref={contentRef}>
           {conversation && (
@@ -130,10 +177,11 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                 ref={searchHit?.messageId && searchHit.messageId === message.id ? matchRef : undefined}
                 data-search-match={searchHit?.messageId && searchHit.messageId === message.id ? true : undefined}
                 tabIndex={searchHit?.messageId && searchHit.messageId === message.id ? -1 : undefined}>
-                {message.role === 'assistant' && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
+                {message.role === 'assistant' && !mobile && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
                 <div className="message-body">
                   <div className="message-label">
-                    {message.author?.picture && <img className="shared-message-avatar" src={message.author.picture} alt="" referrerPolicy="no-referrer" />}
+                    {message.author && mobile ? <Avatar name={message.author.name} picture={message.author.picture} className="shared-message-avatar" />
+                      : message.author?.picture && <img className="shared-message-avatar" src={message.author.picture} alt="" referrerPolicy="no-referrer" />}
                     {message.author ? <>{message.author.name}<span className="shared-message-role">{t(message.author.role === 'owner' ? 'Owner' : 'Editor')}</span></>
                       : message.role === 'user' ? t('You') : 'Habibi Intelligence'}
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
@@ -162,13 +210,13 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                     path={imageScope && message.id ? `/generated-file/${imageScope.owner}/${imageScope.id}/${message.id}/${file.id}` : undefined} />)}
                   {message.attachments?.map((file, index) => <MessageAttachment key={file.name + index} file={file} />)}
                   {message.finishReason === 'length' && <div className="reply-limit">
-                    <span>{t('The model reached the reply limit.')}</span>
+                    {mobile && <Info size={17} aria-hidden="true" />}<span>{t('The model reached the reply limit.')}</span>
                     {onContinue && index === messages.length - 1 &&
                       <button type="button" className="workspace-action" onClick={onContinue}>{t('Continue reply')}</button>}
                   </div>}
                   {message.role === 'assistant' && !message.generatedImage ? (
                     <div className="message-tools">
-                      <button onClick={() => copyMessage(message.text)} title={t(copied ? 'Copied' : 'Copy')}><Copy size={14} aria-hidden="true" /><span className="tool-label">{t(copied ? 'Copied' : 'Copy')}</span></button>
+                      <button onClick={() => { setCopiedIndex(index); copyMessage(message.text); }} title={t(copied ? 'Copied' : 'Copy')}>{mobile && copied && copiedIndex === index ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}<span className="tool-label">{t(copied ? 'Copied' : 'Copy')}</span></button>
                       {speech.supported && <button type="button" className="read-aloud-button" aria-pressed={speech.reading === (message.id ?? index)}
                         title={t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}
                         onClick={(event) => {
@@ -179,30 +227,34 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                           : <Volume2 size={15} aria-hidden="true" />}
                         <span className="tool-label">{t(speech.reading === (message.id ?? index) ? 'Stop reading' : 'Read aloud')}</span>
                       </button>}
-                      {onRegenerate && index === messages.length - 1 &&
+                      {!mobile && onRegenerate && index === messages.length - 1 &&
                         <button type="button" title={t('Regenerate reply')} onClick={() => { speech.stop(); onRegenerate(); }}><RotateCcw size={14} aria-hidden="true" /><span className="tool-label">{t('Regenerate reply')}</span></button>}
-                      {onBranch && message.id && <button type="button" disabled={busy} title={t('Branch from here')} onClick={() => void onBranch(message.id!)}><GitBranch size={14} aria-hidden="true" /><span className="tool-label">{t('Branch from here')}</span></button>}
+                      {!mobile && onBranch && message.id && <button type="button" disabled={busy} title={t('Branch from here')} onClick={() => void onBranch(message.id!)}><GitBranch size={14} aria-hidden="true" /><span className="tool-label">{t('Branch from here')}</span></button>}
                       {onFeedback && message.id && <div className="reply-feedback" role="group" aria-label={t('Response feedback')}>
                         <button type="button" disabled={busy} aria-label={t('Helpful reply')} title={t('Helpful reply')} aria-pressed={message.feedback === 'up'}
-                          onClick={() => void onFeedback(message.id!, message.feedback === 'up' ? null : 'up')}><ThumbsUp size={15} /></button>
+                          onClick={() => void onFeedback(message.id!, message.feedback === 'up' ? null : 'up')}><ThumbsUp size={15} weight={message.feedback === 'up' ? 'fill' : undefined} /></button>
                         <button type="button" disabled={busy} aria-label={t('Unhelpful reply')} title={t('Unhelpful reply')} aria-pressed={message.feedback === 'down'}
-                          onClick={() => void onFeedback(message.id!, message.feedback === 'down' ? null : 'down')}><ThumbsDown size={15} /></button>
+                          onClick={() => void onFeedback(message.id!, message.feedback === 'down' ? null : 'down')}><ThumbsDown size={15} weight={message.feedback === 'down' ? 'fill' : undefined} /></button>
                       </div>}
+                      {mobile && <MessageMenu timestamp={message.timestamp} actions={actionsFor(message, index)} />}
                     </div>
-                  ) : message.role === 'user' && message.id && (!editor || editor.id !== message.id) && ((onEdit && (canEditMessage?.(message) ?? true)) || onBranch) ? <div className="message-tools user-message-tools">
+                  ) : mobile ? null : message.role === 'user' && message.id && (!editor || editor.id !== message.id) && ((onEdit && (canEditMessage?.(message) ?? true)) || onBranch) ? <div className="message-tools user-message-tools">
                     {onEdit && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy} onClick={() => setEditor({ id: message.id!, text: message.text })}><Pencil size={14} />{t('Edit message')}</button>}
                     {onDeleteMessage && (canEditMessage?.(message) ?? true) && <button type="button" disabled={busy}
                       onClick={() => onDeleteMessage(message.id!)}><Trash2 size={14} />{t('Delete message')}</button>}
                     {onBranch && <button type="button" disabled={busy} onClick={() => void onBranch(message.id!)}><GitBranch size={14} />{t('Branch from here')}</button>}
                   </div> : null}
                 </div>
+                {mobile && message.role === 'user' && editor?.id !== message.id && <MessageMenu timestamp={message.timestamp} actions={actionsFor(message, index)} />}
               </article>
               );
             })}
             {(partialReply !== null || imagePending) && (
               <article className="message message-assistant">
-                <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>
-                <div className="message-body">
+                {/* The mark gives way to the text, so a finished reply does not shift up when it disappears. */}
+                {mobile ? !partialReply && <BrandMark size={28} className="is-thinking" />
+                  : <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
+                <div className={partialReply ? 'message-body is-streaming' : 'message-body'}>
                   <div className="message-label">Habibi Intelligence</div>
                   {imagePending ? <div className="image-generating" role="status"><Picture size={21} aria-hidden="true" />{t('Creating your image…')}</div>
                     : partialReply ? <Suspense fallback={<p>{partialReply}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
@@ -219,8 +271,9 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
           </div>
         </div>
       </div>
-      <div className="conversation-composer-wrap">
-        {showLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}><ArrowDown size={15} /> {t('Jump to latest')}</button>}
+      <div className="conversation-composer-wrap" ref={dockRef}>
+        {showLatest && <button type="button" className={mobile ? 'jump-to-latest glass glass-interactive' : 'jump-to-latest'} aria-label={mobile ? t('Jump to latest') : undefined}
+          onClick={jumpToLatest}><ArrowDown size={mobile ? 19 : 15} />{!mobile && <> {t('Jump to latest')}</>}</button>}
         {composer}
       {speech.preparing && <p className="speech-status" role="status">{t('Preparing audio…')}</p>}
       {speech.failed && <p className="speech-status" role="alert">{t(speech.failed === 'translation'

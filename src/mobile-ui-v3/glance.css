@@ -1,0 +1,106 @@
+/* The class and weather sheet: quiet cards on a solid sheet, with the reading first and its label second. */
+:root[data-mobile-ui-v2] .glance-sheet { --card: light-dark(#fff, rgb(255 255 255 / 7%)); background: light-dark(rgb(240 239 246 / 94%), rgb(20 19 25 / 92%)); }
+.glance-sheet .sheet-header { padding: 24px 16px 14px 22px; }
+.glance-sheet h2 { flex-direction: column; align-items: flex-start; }
+.glance-sheet h2 time { font-size: var(--type-large); font-weight: 600; line-height: 1.1; letter-spacing: -.032em; font-variant-numeric: tabular-nums; }
+.glance-sheet h2 small { color: var(--muted); font-size: var(--type-subhead); font-weight: 400; letter-spacing: -.01em; }
+.sheet.glance-sheet .sheet-content { padding: 4px 16px calc(var(--safe-bottom) + 14px); }
+.glance-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.glance-section + .glance-section { margin-top: 26px; }
+.glance-sheet h3 { margin: 0 6px; font-size: var(--type-title); font-weight: 600; letter-spacing: -.022em; }
+.glance-card { min-width: 0; padding: 16px 18px; border-radius: 24px; background: var(--card); }
+.glance-card h4 { margin: 0; color: var(--muted); font-size: var(--type-footnote); font-weight: 500; letter-spacing: -.003em; }
+.glance-card :is(p, dl, ol, ul) { margin: 0; padding: 0; list-style: none; }
+.glance-note { margin: 0 6px; color: var(--muted); font-size: var(--type-subhead); line-height: 1.4; }
+.glance-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; min-height: 76px; font-size: var(--type-callout); line-height: 1.35; }
+.glance-empty > svg { flex: none; color: var(--accent); }
+.glance-empty p { flex: 1; min-width: 60%; }
+.glance-empty p strong { display: block; font-weight: 600; }
+.glance-empty small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--type-subhead); }
+
+/* Lessons. The accent bar marks the lesson that matters now, the way a calendar event does. */
+.lesson-now, .lesson-next { position: relative; padding-left: 32px; }
+.lesson-now::before, .lesson-next::before { content: ''; position: absolute; inset: 18px auto 18px 16px; width: 4px; border-radius: 2px; background: var(--accent); }
+.lesson-now { background: linear-gradient(120deg, color-mix(in srgb, var(--accent-fill) light-dark(13%, 34%), var(--card)), var(--card)); }
+.lesson-now + .lesson-next::before { background: var(--line-strong); }
+.lesson-when { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: var(--type-subhead); font-variant-numeric: tabular-nums; }
+.lesson-when strong { color: var(--accent); font-weight: 600; }
+.lesson-now + .lesson-next .lesson-when strong { color: var(--muted); }
+.lesson-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-top: 5px; }
+.lesson-heading h4 { min-width: 0; color: var(--text); font-size: 27px; font-weight: 650; line-height: 1.13; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.lesson-now + .lesson-next .lesson-heading h4 { font-size: 22px; }
+.lesson-teacher { margin-top: 3px !important; color: var(--text-2); font-size: var(--type-callout); letter-spacing: -.012em; }
+.room-badge { display: grid; flex: none; justify-items: end; max-width: 45%; text-align: end; line-height: 1.15; }
+.room-badge small { color: var(--muted); font-size: var(--type-caption); }
+.room-badge strong { font-size: 22px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.lesson-times { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin-top: 15px !important; }
+.lesson-times dt { color: var(--muted); font-size: var(--type-caption); }
+.lesson-times dd { margin: 1px 0 0; font-size: var(--type-body); font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lesson-progress { height: 5px; margin-top: 15px; overflow: hidden; border-radius: 3px; background: light-dark(rgb(28 18 48 / 11%), rgb(255 255 255 / 15%)); }
+.lesson-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 0; }
+.lesson-left { margin-top: 7px !important; color: var(--text-2); font-size: var(--type-footnote); }
+.lesson-later { padding-bottom: 6px; }
+.lesson-later li { display: flex; align-items: center; gap: 14px; min-height: 58px; }
+.lesson-later li + li { border-top: 1px solid var(--line-soft); }
+.lesson-slot { display: grid; flex: 0 0 48px; font-size: var(--type-callout); font-variant-numeric: tabular-nums; }
+.lesson-slot small, .lesson-entry small { color: var(--muted); font-size: var(--type-footnote); }
+.lesson-entry { display: grid; flex: 1; min-width: 0; font-size: var(--type-callout); letter-spacing: -.016em; overflow-wrap: anywhere; }
+.lesson-entry strong { font-weight: 600; }
+.lesson-place { flex: none; max-width: 35%; color: var(--text-2); font-size: var(--type-callout); text-align: end; overflow-wrap: anywhere; }
+
+/* Weather. The sky card takes its colour from the accent so it belongs to the app. */
+.weather-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 18px 20px 18px;
+  background: radial-gradient(120% 130% at 100% 0, color-mix(in srgb, var(--glow-c) light-dark(24%, 46%), transparent), transparent 72%), linear-gradient(150deg, color-mix(in srgb, var(--glow-b) light-dark(10%, 30%), transparent), transparent), var(--card);
+}
+.weather-place { grid-column: 1 / -1; line-height: 1.25; }
+.weather-place strong { display: block; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
+.weather-place small { color: var(--muted); font-size: var(--type-footnote); }
+.weather-hero-icon { grid-area: 2 / 2; color: light-dark(var(--accent), #fff); }
+.weather-now { grid-area: 2 / 1; display: flex; align-items: flex-start; margin: 4px 0 2px -4px !important; font-size: 78px; font-weight: 250; line-height: 1.04; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.weather-now small { margin: 11px 0 0 5px; color: var(--muted); font-size: 23px; font-weight: 400; letter-spacing: 0; line-height: 1; }
+.weather-summary { display: grid; }
+.weather-summary strong { font-size: 20px; font-weight: 600; letter-spacing: -.022em; }
+.weather-summary span { color: var(--text-2); font-size: var(--type-callout); letter-spacing: -.012em; }
+.weather-extremes { display: grid; align-self: end; justify-items: end; color: var(--text-2); font-size: var(--type-subhead); font-variant-numeric: tabular-nums; }
+.glance-card h4:has(> svg) { display: flex; align-items: center; gap: 6px; }
+.weather-days { padding-bottom: 8px; }
+.weather-days ul { margin-top: 6px !important; }
+.weather-days li { display: grid; grid-template-columns: minmax(50px, 1fr) 72px 34px minmax(56px, 1.7fr) 34px; align-items: center; gap: 8px; min-height: 50px; font-size: var(--type-body); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.weather-days li + li { border-top: 1px solid var(--line-soft); }
+.day-name { font-weight: 500; }
+.day-sky { display: flex; align-items: center; gap: 7px; }
+.day-sky svg { flex: none; color: light-dark(var(--accent), #ece9f5); }
+.day-sky small { color: light-dark(#1f69a8, #8cc8f7); font-size: var(--type-footnote); font-weight: 500; letter-spacing: 0; }
+.day-low { color: var(--muted); text-align: end; }
+.day-high { font-weight: 600; text-align: end; }
+.day-range { position: relative; height: 5px; border-radius: 3px; background: light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 12%)); }
+.day-range i { position: absolute; inset-block: 0; min-width: 5px; border-radius: inherit; background: linear-gradient(90deg, var(--glow-c), var(--mark-from)); }
+.metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.metric { position: relative; display: flex; flex-direction: column; min-height: 126px; padding: 14px 16px; }
+.metric.is-wide { grid-column: 1 / -1; min-height: 0; }
+.metric-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin-top: 7px !important; }
+.metric-value strong { font-size: 30px; font-weight: 500; line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.metric-value span { color: var(--text-2); font-size: var(--type-subhead); font-weight: 500; letter-spacing: -.01em; }
+.metric-note { margin-top: auto !important; padding-top: 8px; color: var(--muted); font-size: var(--type-footnote); line-height: 1.3; }
+.metric-compass { position: absolute; top: 12px; right: 13px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--press-fill); color: var(--accent); }
+.metric-scale { position: relative; height: 5px; margin-top: 9px; border-radius: 3px; background: linear-gradient(90deg, #4fb58a, #d8bd52 32%, #df8f49 60%, #cf5b6c 84%, #9a5fc0); }
+.metric-scale.is-air { background: linear-gradient(90deg, #4fb58a 18%, #a8bd58 34%, #d8bd52 52%, #df8f49 72%, #cf5b6c); }
+.metric-scale i { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 2px solid light-dark(#fff, #26242c); border-radius: 50%; background: light-dark(#17141e, #fff); }
+.daylight { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.daylight p { display: grid; }
+.daylight p:last-child { justify-items: end; }
+.daylight small { color: var(--muted); font-size: var(--type-caption); }
+.daylight strong { font-size: 20px; font-weight: 550; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.daylight-track { position: relative; flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, light-dark(#c98a55, #9d6a45), light-dark(#efc864, #e5c068) 50%, light-dark(#c98a55, #9d6a45)); }
+.daylight-track i { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #ffd978; box-shadow: 0 0 0 3px light-dark(#fff, #26242c); }
+.particles { display: flex; gap: 34px; margin-top: 7px !important; }
+.particles dt { color: var(--muted); font-size: var(--type-footnote); }
+.particles dd { margin: 0; font-size: 19px; font-weight: 550; letter-spacing: -.02em; }
+.particles dd small { color: var(--muted); font-size: var(--type-footnote); font-weight: 400; letter-spacing: 0; }
+.glance-sources { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 4px 6px 0; color: var(--muted); font-size: var(--type-caption); }
+.glance-sources a { display: inline-block; padding: 8px 0; color: inherit; }
+.glance-sources time { padding: 8px 0; }
+@media (min-width: 600px) { .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .metric.is-wide { grid-column: span 2; } }
+@media (prefers-contrast: more) { .glance-card { box-shadow: inset 0 0 0 1px var(--line); } }
+:root[data-high-contrast] .glance-card { box-shadow: inset 0 0 0 1px var(--line); }

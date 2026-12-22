@@ -1,51 +1,90 @@
-/* Standalone mobile pages outside the React workspace. */
+/* Installed-app styling for the pages outside the React workspace: sign-in, access, help and offline.
+   It mirrors the tokens in src/mobile-ui-v3. The file name is kept because the service worker, the Worker's
+   public file list and register.js all refer to it. */
 html[data-mobile-ui-v2]:has(body[data-mobile-v2-page]) {
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color-scheme: light dark;
-  --pwa-bg: light-dark(#f8f8fa, #101013);
-  --pwa-panel: light-dark(#fff, #1c1c21);
-  --pwa-text: light-dark(#1b1b21, #f3f2f7);
-  --pwa-secondary: light-dark(#53535f, #bcbac8);
-  --pwa-border: light-dark(#dcdce4, #363641);
-  --pwa-accent: light-dark(#7030ad, #d4adff);
+  --pwa-bg: light-dark(#fff, #000);
+  --pwa-panel: light-dark(#f3f2f7, #17161b);
+  --pwa-text: light-dark(#17141e, #f4f3f7);
+  --pwa-secondary: light-dark(#615d6d, #a5a2b0);
+  --pwa-border: light-dark(rgb(28 18 48 / 13%), rgb(255 255 255 / 14%));
+  --pwa-accent: light-dark(#6b2ba8, #d4adff);
+  --pwa-glass: light-dark(rgb(255 255 255 / 66%), rgb(82 82 108 / 36%));
+  --pwa-edge: inset 0 0 0 1px light-dark(rgb(28 18 48 / 9%), rgb(255 255 255 / 15%)), inset 0 1px 1px light-dark(#fff, rgb(255 255 255 / 20%));
   background: var(--pwa-bg);
   color: var(--pwa-text);
+  -webkit-tap-highlight-color: transparent;
 }
 [data-mobile-ui-v2] body[data-mobile-v2-page] {
-  min-height: 100dvh;
-  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
-    max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  background: var(--pwa-bg);
+  min-height: 100vh;
+  padding: calc(env(safe-area-inset-top) + 20px) max(20px, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 20px) max(20px, env(safe-area-inset-left));
+  background: none;
   color: var(--pwa-text);
+  letter-spacing: -.011em;
 }
-[data-mobile-ui-v2] body[data-mobile-v2-page] h1 { color: var(--pwa-text); font-size: clamp(1.85rem, 8vw, 2.55rem); letter-spacing: -.045em; line-height: 1.12; }
+[data-mobile-ui-v2] body[data-mobile-v2-page] h1 { color: var(--pwa-text); font-size: clamp(1.75rem, 7.3vw, 2.1rem); font-weight: 450; letter-spacing: -.026em; line-height: 1.17; }
 [data-mobile-ui-v2] body[data-mobile-v2-page] a { color: var(--pwa-accent); }
-[data-mobile-ui-v2] body[data-mobile-v2-page] :is(input, textarea) { min-height: 44px; font-size: 16px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page] a:not(.button) { text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+[data-mobile-ui-v2] body[data-mobile-v2-page] :is(input, textarea) { min-height: 52px; font-size: 17px; }
+
+/* The same light as the welcome screen, drawn once and left still. */
+[data-mobile-ui-v2] body:is([data-mobile-v2-page="auth"], [data-mobile-v2-page="access"], [data-mobile-v2-page="offline"])::before {
+  content: ''; position: fixed; z-index: -1; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(90% 40% at 4% 104%, light-dark(rgb(108 43 217 / 20%), rgb(108 43 217 / 58%)), light-dark(rgb(108 43 217 / 6%), rgb(108 43 217 / 18%)) 52%, transparent),
+    radial-gradient(90% 52% at 104% 92%, light-dark(rgb(74 108 240 / 18%), rgb(63 55 201 / 54%)), light-dark(rgb(74 108 240 / 5%), rgb(63 55 201 / 16%)) 52%, transparent);
+}
+
+/* Sign-in and access */
 [data-mobile-ui-v2] body:is([data-mobile-v2-page="auth"], [data-mobile-v2-page="access"]) main {
-  display: block; min-height: auto; width: min(100%, 410px);
+  display: block; min-height: auto; width: min(100%, 400px); overflow: visible;
   padding: 0; margin: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] { display: grid; align-content: center; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] { display: grid; align-content: center; text-align: center; }
 [data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .artwork,
 [data-mobile-ui-v2] body[data-mobile-v2-page="access"] .mark { display: none; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access { display: block; padding: 6px; background: transparent; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand { color: var(--pwa-text); margin-bottom: 23px; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand img { box-shadow: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access { display: block; padding: 0; background: transparent; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand { flex-direction: column; gap: 14px; margin-bottom: 26px; color: var(--pwa-secondary); font-size: 15px; font-weight: 450; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .brand img { width: 60px; height: 60px; border-radius: 15px; box-shadow: 0 10px 30px rgb(108 43 217 / 26%); }
 [data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access :is(.intro, label, #google-status, .auth-divider) { color: var(--pwa-secondary); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-form input { background: var(--pwa-panel); border-color: var(--pwa-border); color: var(--pwa-text); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-submit { background: #7034bc; border-color: transparent; min-height: 46px; border-radius: 13px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .access .intro { margin: 0 auto 28px; max-width: 30ch; font-size: 16px; line-height: 1.45; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-form { text-align: start; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-form label { margin: 0 20px 8px; font-size: 14px; font-weight: 500; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-form input {
+  padding: 0 20px; border: 0; border-radius: 26px; background: var(--pwa-glass); color: var(--pwa-text); box-shadow: var(--pwa-edge);
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+}
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-submit { min-height: 52px; border: 0; border-radius: 26px; background: #7034bc; font-size: 17px; font-weight: 550; letter-spacing: -.02em; transition: scale .3s cubic-bezier(.2, .9, .25, 1); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-submit:active { scale: .97; }
 [data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .auth-divider::before,
 [data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .auth-divider::after { background: var(--pwa-border); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .google-button-frame { box-shadow: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .google-button-frame { margin-inline: auto; border: 0; background: none; box-shadow: none; }
 [data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .guest-error { color: light-dark(#a12948, #f8a7bc); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .legal-links { justify-content: center; gap: 4px 18px; margin-top: 26px; font-size: 13px; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] :is(.legal-links, .login-help) a { display: inline-flex; align-items: center; min-height: 36px; color: var(--pwa-secondary); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="auth"] .login-help { margin: 2px 0 0; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="access"] :is(header, footer) { border: 0; }
 [data-mobile-ui-v2] body[data-mobile-v2-page="access"] :is(.eyebrow, .description) { color: var(--pwa-secondary); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="access"] a.button { color: #fff; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="help"] { --text: var(--pwa-text); --secondary: var(--pwa-secondary); --line: var(--pwa-border); --code: var(--pwa-panel); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="help"] main { border: 0; background: transparent; padding: 0; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="access"] a.button { min-height: 50px; padding: 8px 24px; border-radius: 25px; background: #7034bc; color: #fff; }
+
+/* Help: grouped lists, like settings */
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] { --background: var(--pwa-bg); --surface: var(--pwa-panel); --text: var(--pwa-text); --secondary: var(--pwa-secondary); --line: var(--pwa-border); --code: var(--pwa-panel); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] main { padding: 0; border: 0; border-radius: 0; background: transparent; }
 [data-mobile-ui-v2] body[data-mobile-v2-page="help"] [data-mobile-v2-only]:not([hidden]) {
-  display: inline-flex; align-items: center; min-height: 44px; font-weight: 650;
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--pwa-panel); box-shadow: var(--pwa-edge); color: var(--pwa-text); font-weight: 500; text-decoration: none;
 }
-[data-mobile-ui-v2] body[data-mobile-v2-page="help"] .help-topics a { border: 0; border-radius: 12px; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main { width: min(100%, 500px); padding: 17px 0 0; }
-[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main > p { color: var(--pwa-secondary); }
-[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] :is(input, button) { border-color: var(--pwa-border); background: var(--pwa-panel); color: var(--pwa-text); }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] .help-topics a { min-height: 50px; padding: 8px 18px; border: 0; border-radius: 18px; color: var(--pwa-text); font-size: 16px; font-weight: 450; text-decoration: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] :is(p, li) { font-size: 16px; line-height: 1.5; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="help"] h2 { font-weight: 600; letter-spacing: -.022em; }
+
+/* Offline */
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main { width: min(100%, 500px); padding: 17px 0 0; border: 0; background: none; box-shadow: none; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] main > p { color: var(--pwa-secondary); font-size: 16px; line-height: 1.45; }
+[data-mobile-ui-v2] body[data-mobile-v2-page="offline"] :is(input, button) { min-height: 50px; padding-inline: 20px; border: 0; border-radius: 25px; background: var(--pwa-glass); box-shadow: var(--pwa-edge); color: var(--pwa-text); }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-mobile-ui-v2]:has(body[data-mobile-v2-page]) { --pwa-glass: var(--pwa-panel); --pwa-border: var(--pwa-secondary); }
+  [data-mobile-ui-v2] body[data-mobile-v2-page]::before { display: none; }
+}

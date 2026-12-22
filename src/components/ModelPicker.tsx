@@ -1,5 +1,5 @@
 import { useCopy } from '../workspace-language';
-import { Check, ChevronDown, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Sparkles } from '../icons';
 import { useEffect, useId, useRef } from 'react';
 import { models, type Model, type ModelInfo } from '../design';
 import { KEY_PROVIDERS, type KeyProvider } from '../workspace-contract';
@@ -27,12 +27,6 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, pe
     const selected = menu.current.querySelector<HTMLButtonElement>('button[aria-checked="true"]:not(:disabled)');
     (selected ?? menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
   }, [open]);
-
-  const online = models.filter(({ name }) => available.includes(name));
-  const groups = [
-    { label: t('Available'), items: online },
-    { label: t(online.length ? 'Not available here' : 'Models'), items: models.filter(({ name }) => !available.includes(name)) },
-  ];
 
   return (
     <div className="model-wrap">
@@ -62,24 +56,40 @@ export function ModelPicker({ currentModel, selectedModel, available, paused, pe
               (current + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
             rows[next]?.focus();
           }}>
-          {groups.filter(({ items }) => items.length).map(({ items, label }) => (
-            <div role="group" aria-label={label} className="model-group" key={label}>
-              <div className="model-group-heading" aria-hidden="true">{label}</div>
-              {items.map((model) => (
-                <button role="menuitemradio" aria-checked={selectedModel === model.name} className="model-option" key={model.name}
-                  tabIndex={-1} onClick={() => { onSelect(model.name); trigger.current?.focus(); }} disabled={model.name === 'Claude' && !personalIntegrations}>
-                  <ProviderMark model={model} />
-                  <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
-                  <ProviderAvailability model={model} online={available.includes(model.name)} paused={paused.includes(model.name)} personalIntegrations={personalIntegrations} />
-                  <span className="model-option-indicator" aria-hidden="true">{selectedModel === model.name && <Check size={14} />}</span>
-                </button>
-              ))}
-            </div>
-          ))}
+          <ModelOptions selectedModel={selectedModel} available={available} paused={paused} personalIntegrations={personalIntegrations}
+            onSelect={(model) => { onSelect(model); trigger.current?.focus(); }} />
         </div>
       </>}
     </div>
   );
+}
+
+/** The grouped provider list, shared by the toolbar menu and the installed app's combined menu. */
+export function ModelOptions({ selectedModel, available, paused, personalIntegrations, onSelect }: Pick<ModelPickerProps,
+  'selectedModel' | 'available' | 'paused' | 'personalIntegrations' | 'onSelect'>) {
+  const t = useCopy();
+  const online = models.filter(({ name }) => available.includes(name));
+  const groups = [
+    { label: t('Available'), items: online },
+    { label: t(online.length ? 'Not available here' : 'Models'), items: models.filter(({ name }) => !available.includes(name)) },
+  ];
+
+  return <>
+    {groups.filter(({ items }) => items.length).map(({ items, label }) => (
+      <div role="group" aria-label={label} className="model-group" key={label}>
+        <div className="model-group-heading" aria-hidden="true">{label}</div>
+        {items.map((model) => (
+          <button role="menuitemradio" aria-checked={selectedModel === model.name} className="model-option" key={model.name}
+            tabIndex={-1} onClick={() => onSelect(model.name)} disabled={model.name === 'Claude' && !personalIntegrations}>
+            <ProviderMark model={model} />
+            <span className="model-option-name"><strong>{model.label ?? model.name}</strong><small>{model.vendor}</small></span>
+            <ProviderAvailability model={model} online={available.includes(model.name)} paused={paused.includes(model.name)} personalIntegrations={personalIntegrations} />
+            <span className="model-option-indicator" aria-hidden="true">{selectedModel === model.name && <Check size={14} />}</span>
+          </button>
+        ))}
+      </div>
+    ))}
+  </>;
 }
 
 export function ProviderAvailability({ model, online, paused, personalIntegrations }: {

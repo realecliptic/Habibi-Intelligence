@@ -1,8 +1,9 @@
-import { Archive, ArchiveRestore, FileText, Folder, LogOut, Pencil, Pin, PinOff, Share2, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, FileText, Folder, LogOut, Pencil, Pin, PinOff, Share2, Trash2, X } from '../icons';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChatFolder, ConversationOrganization, ConversationSummary, IncomingShare } from '../workspace-contract';
 import { useCopy } from '../workspace-language';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
 import { ChatSummary } from './ChatSummary';
 
 export type ConversationMenuTarget = {
@@ -26,6 +27,7 @@ interface Props {
 
 export function ConversationActions({ target, busy, folders, onClose, rename, remove, organize, summary, onShare, onLeave }: Props) {
   const t = useCopy();
+  const mobile = useIsMobileUI();
   const { chat, point, trigger } = target;
   const owned = 'role' in chat ? undefined : chat;
   const [view, setView] = useState<'menu' | 'folder' | 'rename' | 'delete' | 'summary' | 'leave'>('menu');
@@ -101,7 +103,7 @@ export function ConversationActions({ target, busy, folders, onClose, rename, re
     <div className="chat-context-menu" ref={menu} role="menu" aria-label={t('Chat actions')} onKeyDown={menuKeys}>
       {onLeave && <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('leave')}><LogOut size={16} />{t('Leave shared chat')}</button>}
       {onShare && <button role="menuitem" tabIndex={-1} type="button" onClick={onShare}><Share2 size={16} />{t('Share')}</button>}
-      {summary && <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('summary')}><FileText size={16} />{t('Summarize')}</button>}
+      {summary && <button role="menuitem" tabIndex={-1} type="button" onClick={() => setView('summary')}><FileText size={16} />{t(mobile ? 'Summarise' : 'Summarize')}</button>}
       {owned && organize && <>
         {!owned.archived && <button role="menuitem" tabIndex={-1} type="button" disabled={busy} onClick={() => void complete(() => organize({ pinned: !owned.pinned }))}>
           {owned.pinned ? <PinOff size={16} /> : <Pin size={16} />}{t(owned.pinned ? 'Unpin' : 'Pin')}</button>}

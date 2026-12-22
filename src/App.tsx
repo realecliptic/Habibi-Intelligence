@@ -2,7 +2,7 @@ import { imageIntent, validFluxPrompt, FLUX_PROMPT_LIMIT } from './flux-contract
 import { WEB_SEARCH_PREFIX, webSearchIntent } from './web-search-contract';
 import { fileInstruction, fileRequest } from './generated-file-contract';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { CircleHelp, Clock3, Menu, Moon, Sun } from 'lucide-react';
+import { IconSet, CircleHelp, Clock3, Menu, Moon, Sun } from './icons';
 import {
   Composer,
   ConversationView,
@@ -15,6 +15,7 @@ import {
 } from './components';
 import { models, type Message, type Model, type ResponseMode, type View } from './design';
 
+import { settingsNavigation } from './components/SettingsView';
 import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions, type ConversationMenuTarget } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
@@ -31,7 +32,8 @@ import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-languag
 import { useDeviceExperience } from './device-experience';
 import { NotificationOnboarding } from './components/DevicePermissions';
 import { notificationTarget } from './notification-contract';
-import { useMobileUIV2 } from './mobile-ui-v2/useMobileUIV2';
+import { useMobileUI } from './mobile-ui-v3/useMobileUI';
+import { MobileUI } from './mobile-ui-v3/context';
 
 const MOBILE_NAV_QUERY = '(max-width: 800px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse)';
 
@@ -42,7 +44,8 @@ function formatTime(date: Date) {
 }
 
 export default function App() {
-  const mobileV2 = useMobileUIV2();
+  const { mobile, pending: mobilePending } = useMobileUI();
+  const [glanceSlot, setGlanceSlot] = useState<HTMLElement | null>(null);
   const guest = /^\/guest\/?$/u.test(window.location.pathname);
   const [appearance, setAppearance] = useState(() => guest ? getGuestAppearance() : defaultAppearance);
   const language = useLanguagePack(appearance.language);
@@ -193,31 +196,31 @@ export default function App() {
 
   useEffect(() => {
     if (!mobileOpen) return;
-    const mobile = window.matchMedia(MOBILE_NAV_QUERY);
+    const narrow = window.matchMedia(MOBILE_NAV_QUERY);
     const closeOnDesktop = (event: MediaQueryListEvent) => {
-      if (!mobileV2 && !event.matches) setMobileOpen(false);
+      if (!mobile && !event.matches) setMobileOpen(false);
     };
-    mobile.addEventListener('change', closeOnDesktop);
+    narrow.addEventListener('change', closeOnDesktop);
     mobileCloseRef.current?.focus();
     return () => {
-      mobile.removeEventListener('change', closeOnDesktop);
+      narrow.removeEventListener('change', closeOnDesktop);
       mobileMenuRef.current?.focus();
     };
-  }, [mobileOpen, mobileV2]);
+  }, [mobileOpen, mobile]);
 
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.lang = LANGUAGE_DETAILS[appearance.language].locale;
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content',
-      mobileV2 ? (dark ? '#101013' : '#f8f8fa') : (dark ? '#15101d' : '#f8f5fc'));
+      mobile ? (dark ? '#000000' : '#ffffff') : (dark ? '#15101d' : '#f8f5fc'));
     root.dataset.accent = appearance.accentColor;
     root.dataset.chatText = appearance.chatTextSize;
     root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
     root.toggleAttribute('data-high-contrast', appearance.highContrast);
     root.lang = appearance.language;
     if (guest) saveGuestAppearance(appearance);
-  }, [appearance, dark, guest, mobileV2]);
+  }, [appearance, dark, guest, mobile]);
 
   useEffect(() => {
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -487,10 +490,22 @@ export default function App() {
     <main className="session-expired"><h1>Your session has ended</h1>
       <p>Sign in to open your workspace again.</p><a className="workspace-action" href="/login">Sign in</a></main>
   );
+  const modeAvailability = {
+    reasoningAvailable: displayedModel === 'Gemma' && canGenerate && !guest,
+    compareAvailable: workspace.mode === 'ready' && Boolean(workspace.account?.webSearch || responseMode === 'compare'),
+  };
+  const scene = view === 'settings' ? 'settings' : !sharedTarget && !temporary && !active && guestMessages.length === 0 ? 'welcome' : 'conversation';
+  // The everyday notice shrinks to one line. Anything that needs attention keeps its full wording.
+  const shownStatus = mobile && canGenerate && !temporary && workspace.mode === 'ready'
+    ? <mobile.Disclosure model={currentModel}>{status}</mobile.Disclosure> : status;
+  const openSettings = () => {
+    setSettingsSection(mobile ? 'overview' : 'appearance');
+    setView('settings');
+    setMobileOpen(false);
+  };
   const modePicker = (!sharedTarget && <ResponseModePicker
       mode={responseMode}
-      reasoningAvailable={displayedModel === 'Gemma' && canGenerate && !guest}
-      compareAvailable={workspace.mode === 'ready' && Boolean(workspace.account?.webSearch || responseMode === 'compare')}
+      {...modeAvailability}
       open={modeOpen}
       onToggle={() => { setModeOpen((value) => !value); setModelOpen(false); }}
       onClose={() => setModeOpen(false)}
@@ -519,7 +534,7 @@ export default function App() {
       />
     ));
   const workspaceView = (
-    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${mobileV2 ? 'mobile-ui-v2' : ''}`}>
+    <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${mobile ? 'mobile-ui' : ''}`}>
       <Sidebar
         view={view}
         activeId={temporary ? undefined : active?.id}
@@ -535,8 +550,8 @@ export default function App() {
         }}
         collapsed={collapsed}
         onNewConversation={clearChat}
-        onOpenSettings={() => { setSettingsSection(mobileV2 ? 'overview' : 'appearance'); setView('settings'); setMobileOpen(false); }}
-        mobileV2={Boolean(mobileV2)}
+        onOpenSettings={openSettings}
+        glanceSlot={mobile ? setGlanceSlot : undefined}
         guest={guest}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
         onCloseMobile={() => setMobileOpen(false)}
@@ -552,14 +567,23 @@ export default function App() {
           setView('chat'); setMobileOpen(false); setModelOpen(false); setModeOpen(false);
         }}
       />
-      {mobileOpen && <button className="scrim" aria-label={t('Close navigation')} onClick={() => setMobileOpen(false)} />}
+      {(mobileOpen || mobile) && <button className="scrim" aria-label={t('Close navigation')} inert={!mobileOpen} onClick={() => setMobileOpen(false)} />}
 
       <main className="main-panel" inert={mobileOpen}>
-        {mobileV2 ? <mobileV2.Header menuRef={mobileMenuRef} menuOpen={mobileOpen}
-          openMenu={() => { setCollapsed(false); setMobileOpen(true); setModeOpen(false); setModelOpen(false); }}
-          newChat={clearChat} busy={workspace.busy || guestGenerating} model={modelPicker} mode={modePicker}
-          widgets={view === 'chat' ? widgets : null}
-          title={view === 'settings' ? t('Settings') : sharedTarget ? t('Shared conversation') : undefined} /> : <header className="topbar">
+        {mobile ? <>
+          <div className="ambient" data-scene={temporary && !active && scene === 'conversation' ? 'welcome' : scene} aria-hidden="true"><i /><i /><i /></div>
+          <mobile.Header menuRef={mobileMenuRef} menuOpen={mobileOpen}
+            openMenu={() => { setCollapsed(false); setMobileOpen(true); }}
+            newChat={clearChat} busy={workspace.busy || guestGenerating}
+            title={view === 'settings' ? t(settingsNavigation.find(({ id }) => id === settingsSection)?.label ?? 'Settings') : sharedTarget ? t('Shared conversation') : undefined}
+            onBack={view === 'settings' && settingsSection !== 'overview' ? () => setSettingsSection('overview') : undefined}
+            onClose={view === 'settings' ? () => setView('chat') : undefined}
+            picker={{ model: currentModel, available, paused, personalIntegrations: workspace.account?.personalIntegrations, onModel: chooseModel,
+              mode: responseMode, ...modeAvailability, onMode: chooseResponseMode }}
+            account={{ profile: workspace.account?.profile, guest, openSettings }} />
+          <mobile.Glance key={owner} now={now} lessons={Boolean(owner)} weatherPreferences={weatherPreferences} pill={scene === 'welcome'} slot={glanceSlot}
+            onOpen={() => setMobileOpen(false)} />
+        </> : <header className="topbar">
           <div className="topbar-left">
             <button ref={mobileMenuRef} className="icon-button mobile-menu" aria-label={t('Open navigation')} aria-expanded={mobileOpen} onClick={() => { setCollapsed(false); setMobileOpen(true); }}>
               <Menu size={19} />
@@ -593,15 +617,20 @@ export default function App() {
           <SettingsView appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
             account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device}
-            mobileNavigation={mobileV2?.SettingsNavigation} />
+            mobileNavigation={mobile?.SettingsNavigation} />
         ) : sharedTarget ? (
           <SharedChat key={sharedTarget.owner + '/' + sharedTarget.id} target={sharedTarget} onLeave={() => {
             setIncomingShares((current) => current.filter((chat) => chat.id !== sharedTarget.id || chat.owner !== sharedTarget.owner));
             clearChat();
           }} />
         ) : !temporary && !active && guestMessages.length === 0 ? (
-          mobileV2 ? <mobileV2.Welcome composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status}
-            now={now} name={workspace.account?.profile.displayName !== workspace.account?.profile.email ? workspace.account?.profile.displayName : undefined} />
+          mobile ? <mobile.Welcome composer={composer} workspaceStatus={shownStatus} now={now} images={imageEnabled}
+            name={workspace.account?.profile.displayName !== workspace.account?.profile.email ? workspace.account?.profile.displayName : undefined}
+            onSuggestion={({ prompt, image }) => {
+              setImageMode(image ? 'image' : 'auto');
+              updateDraft(t(prompt));
+              inputRef.current?.focus();
+            }} />
             : <WelcomeView composer={composer} setInput={updateDraft} inputRef={inputRef} workspaceStatus={status} />
         ) : (
           <ConversationView
@@ -611,7 +640,7 @@ export default function App() {
             messages={displayedMessages}
             saved={Boolean(active) && !temporary}
             temporary={temporary} archived={Boolean(active?.archived)} busy={workspace.busy || guestGenerating}
-            workspaceStatus={status}
+            workspaceStatus={shownStatus}
             onEdit={active && chatTools ? (id, text) => workspace.editMessage(id, text, responseMode) : undefined}
             onBranch={active && chatTools && !temporary ? async (id) => {
               if (!await workspace.branch(id)) return false;
@@ -685,7 +714,7 @@ export default function App() {
         busy={workspace.busy} onClose={() => setFoldersOpen(false)} onOpen={(id) => {
           setHistoryScope(id);
           setFoldersOpen(false);
-          if (mobileV2 || window.matchMedia(MOBILE_NAV_QUERY).matches) setMobileOpen(true);
+          if (mobile || window.matchMedia(MOBILE_NAV_QUERY).matches) setMobileOpen(true);
         }} onSave={(folder, create) => workspace.changeFolder(create ? 'POST' : 'PATCH', folder.id, folder)}
         onRemove={async (id) => {
           if (!await workspace.changeFolder('DELETE', id)) return false;
@@ -694,5 +723,7 @@ export default function App() {
         }} />}
     </div>
   );
-  return <WorkspaceLanguage value={language}>{workspaceView}</WorkspaceLanguage>;
+  // Hold a blank screen in the theme colour while the installed app's own layout loads, so the browser layout never flashes first.
+  if (mobilePending) return null;
+  return <WorkspaceLanguage value={language}><MobileUI value={Boolean(mobile)}><IconSet value={mobile?.Glyph ?? null}>{workspaceView}</IconSet></MobileUI></WorkspaceLanguage>;
 }

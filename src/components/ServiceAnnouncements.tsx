@@ -1,4 +1,4 @@
-import { Megaphone } from 'lucide-react';
+import { Megaphone } from '../icons';
 import { useEffect, useState } from 'react';
 import { NOTIFICATIONS_PATH } from '../notification-contract';
 import { workspaceRequest } from '../useWorkspace';

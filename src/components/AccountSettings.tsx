@@ -1,10 +1,17 @@
-import { ChevronDown, Download, LogOut, RefreshCw, ShieldCheck, Upload, UserRound } from 'lucide-react';
+import { ChevronDown, Download, LogOut, RefreshCw, ShieldCheck, Upload, UserRound } from '../icons';
 import { useEffect, useRef, useState } from 'react';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { Avatar } from './Avatar';
 import { IMPORT_LIMIT } from '../google-contract';
 import { accountHeaders, clearWorkspaceTab, notifySessionChange, workspaceRequest, WorkspaceRequestError } from '../useWorkspace';
 import { API_PATH, type AccountSession, type GoogleProfile, type WorkspaceAccount } from '../workspace-contract';
 
 export function ProfileAvatar({ profile }: { profile: GoogleProfile }) {
+  const mobile = useIsMobileUI();
+  return mobile ? <Avatar name={profile.displayName} picture={profile.picture} className="profile-avatar" /> : <BrowserAvatar profile={profile} />;
+}
+
+function BrowserAvatar({ profile }: { profile: GoogleProfile }) {
   const [failed, setFailed] = useState(false);
   return profile.picture && !failed
     ? <img className="profile-avatar" src={profile.picture} alt="" width={36} height={36} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
@@ -17,7 +24,7 @@ function leave(next: string) {
   window.location.replace(next);
 }
 
-async function signOut(next: string) {
+export async function signOut(next: string) {
   try {
     await workspaceRequest('/account/logout', 'POST', {});
   } catch (error) {

@@ -1,4 +1,4 @@
-import { Images } from 'lucide-react';
+import { Images } from '../icons';
 import { useState } from 'react';
 import { WORKERS_NEURON_BUDGET, type ImageSettings, type ImageAnalytics } from '../flux-contract';
 import { workspaceRequest } from '../useWorkspace';

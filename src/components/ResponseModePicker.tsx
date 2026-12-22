@@ -1,4 +1,4 @@
-import { Brain, Check, ChevronDown, Info, MessageSquareText, Scale, Smile } from 'lucide-react';
+import { Brain, Check, ChevronDown, Info, MessageSquareText, Scale, Smile } from '../icons';
 import { useEffect, useId, useRef } from 'react';
 import type { ResponseMode } from '../design';
 import { useCopy } from '../workspace-language';
@@ -20,13 +20,42 @@ const modes = [
   { value: 'compare', label: 'Compare', description: 'Compare products side by side using web sources', Icon: Scale },
 ] as const;
 
+export function availableModes(mode: ResponseMode, reasoningAvailable: boolean, compareAvailable: boolean) {
+  const available = modes.filter(({ value }) => (value !== 'reasoning' || reasoningAvailable) && (value !== 'compare' || compareAvailable));
+  return { available, selected: available.find((item) => item.value === mode) ?? modes[0] };
+}
+
+/** The response mode list, shared by the toolbar menu and the installed app's combined menu. */
+export function ModeOptions({ modes, selected, onSelect }: {
+  modes: ReturnType<typeof availableModes>['available']; selected: ResponseMode; onSelect: (mode: ResponseMode) => void;
+}) {
+  const t = useCopy();
+  return modes.map((item) => {
+    const checked = selected === item.value;
+    return (
+      <button
+        key={item.value}
+        role="menuitemradio"
+        aria-checked={checked}
+        tabIndex={-1}
+        className="mode-option"
+        data-mode={item.value}
+        onClick={() => onSelect(item.value)}
+      >
+        <span className="mode-option-icon" aria-hidden="true"><item.Icon size={17} strokeWidth={1.8} /></span>
+        <span className="mode-option-copy"><strong>{t(item.label)}</strong><small>{t(item.description)}</small></span>
+        <span className="mode-option-radio" aria-hidden="true">{checked && <Check size={12} strokeWidth={3} />}</span>
+      </button>
+    );
+  });
+}
+
 export function ResponseModePicker({ mode, reasoningAvailable, compareAvailable, open, onToggle, onClose, onSelect }: ResponseModePickerProps) {
   const t = useCopy();
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const available = modes.filter(({ value }) => (value !== 'reasoning' || reasoningAvailable) && (value !== 'compare' || compareAvailable));
-  const selected = available.find((item) => item.value === mode) ?? modes[0];
+  const { available, selected } = availableModes(mode, reasoningAvailable, compareAvailable);
 
   useEffect(() => {
     if (!open || !menu.current) return;
@@ -70,24 +99,7 @@ export function ResponseModePicker({ mode, reasoningAvailable, compareAvailable,
           }}>
           <div className="mode-menu-head" aria-hidden="true">{t('Response mode')}</div>
           <div className="mode-options">
-            {available.map((item) => {
-              const checked = selected.value === item.value;
-              return (
-                <button
-                  key={item.value}
-                  role="menuitemradio"
-                  aria-checked={checked}
-                  tabIndex={-1}
-                  className="mode-option"
-                  data-mode={item.value}
-                  onClick={() => { onSelect(item.value); trigger.current?.focus(); }}
-                >
-                  <span className="mode-option-icon" aria-hidden="true"><item.Icon size={17} strokeWidth={1.8} /></span>
-                  <span className="mode-option-copy"><strong>{t(item.label)}</strong><small>{t(item.description)}</small></span>
-                  <span className="mode-option-radio" aria-hidden="true">{checked && <Check size={12} strokeWidth={3} />}</span>
-                </button>
-              );
-            })}
+            <ModeOptions modes={available} selected={selected.value} onSelect={(value) => { onSelect(value); trigger.current?.focus(); }} />
           </div>
           <div className="menu-foot"><Info size={13} aria-hidden="true" /><span>{t('Applies to your next message')}</span></div>
         </div>

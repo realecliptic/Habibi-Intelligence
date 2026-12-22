@@ -1,4 +1,4 @@
-import { Download, Maximize, Pencil, RotateCcw, X } from 'lucide-react';
+import { Download, Maximize, Pencil, RotateCcw, X } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import { API_PATH } from '../workspace-contract';
 import { FLUX_MODEL, type GeneratedImage } from '../flux-contract';

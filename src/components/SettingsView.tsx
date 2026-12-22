@@ -1,7 +1,7 @@
 import {
   Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, KeyRound, Languages, LayoutDashboard,
   ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
-} from 'lucide-react';
+} from '../icons';
 import { useRef, type ComponentType } from 'react';
 import { models } from '../design';
 import { LEGAL_LINKS } from '../legal-links';
@@ -24,7 +24,7 @@ import { DevicePermissions } from './DevicePermissions';
 import type { DeviceExperience } from '../device-experience';
 import { ServiceAnnouncements } from './ServiceAnnouncements';
 
-const settingsNavigation = [
+export const settingsNavigation = [
   { id: 'appearance', label: 'Appearance', icon: Sun },
   { id: 'instructions', label: 'Custom instructions', icon: ListChecks },
   { id: 'memory', label: 'Memory', icon: Brain },

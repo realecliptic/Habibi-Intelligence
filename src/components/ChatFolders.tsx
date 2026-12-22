@@ -1,4 +1,4 @@
-import { BookOpen, Briefcase, Code, Folder, Heart, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { BookOpen, Briefcase, Code, Folder, Heart, Pencil, Plus, Star, Trash2, X } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import { FOLDER_COLORS, FOLDER_ICONS, type ChatFolder, type ConversationSummary } from '../workspace-contract';
 import { useCopy } from '../workspace-language';

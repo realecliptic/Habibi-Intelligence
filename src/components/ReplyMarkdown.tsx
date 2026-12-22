@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -6,6 +6,8 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import type { Nodes, Root } from 'mdast';
 import { safeSourceUrl } from '../web-search-contract';
+import { Check, Copy } from '../icons';
+import { useIsMobileUI } from '../mobile-ui-v3/context';
 import { useCopy } from '../workspace-language';
 import 'katex/dist/katex.min.css';
 
@@ -34,6 +36,22 @@ const languageLabels: Record<string, string> = {
   cpp: 'C++', csharp: 'C#', cs: 'C#',
 };
 
+/** Phones have no easy way to select a whole block, so the installed app offers a copy button. */
+function CopyCode() {
+  const t = useCopy();
+  const mobile = useIsMobileUI();
+  const button = useRef<HTMLButtonElement>(null);
+  const [copied, setCopied] = useState(false);
+  if (!mobile) return null;
+  return <button type="button" ref={button} aria-label={t(copied ? 'Copied' : 'Copy code')} onClick={() => {
+    const code = button.current?.closest('.code-block')?.querySelector('pre')?.textContent ?? '';
+    void navigator.clipboard.writeText(code).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => undefined);
+  }}>{copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}</button>;
+}
+
 const components: Components = {
   table({ node, ...props }) {
     const t = useCopy();
@@ -53,7 +71,7 @@ const components: Components = {
       ?.slice('language-'.length);
     return (
       <figure className="code-block">
-        <figcaption>{language ? languageLabels[language] ?? language : 'Code'}</figcaption>
+        <figcaption>{language ? languageLabels[language] ?? language : 'Code'}<CopyCode /></figcaption>
         <pre>{children}</pre>
       </figure>
     );

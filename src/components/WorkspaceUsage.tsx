@@ -1,5 +1,5 @@
 import { FLUX_NAME } from '../flux-contract';
-import { Activity, Check, Images } from 'lucide-react';
+import { Activity, Check, Images } from '../icons';
 import { useEffect, useState } from 'react';
 import { fetchUsage, workspaceRequest, type WorkspaceMode } from '../useWorkspace';
 import type { ModelUsage, SaveProvider, UsageRow } from '../workspace-contract';

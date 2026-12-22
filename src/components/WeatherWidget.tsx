@@ -1,12 +1,12 @@
 import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun,
   Droplets, Moon, Sun, Sunrise, Sunset, Wind, X,
-} from 'lucide-react';
+} from '../icons';
 import { useEffect, useState } from 'react';
 import { useToolbarPopover } from './useToolbarPopover';
 import { GRANTHAM, WEATHER_PATH, WEATHER_REFRESH_MS, type WeatherPreferences, type WeatherReport } from '../weather-contract';
 
-function conditions(code: number | null, isDay = true) {
+export function conditions(code: number | null, isDay = true) {
   switch (code) {
     case 0: return isDay ? { label: 'Sunny', Icon: Sun } : { label: 'Clear', Icon: Moon };
     case 1: return isDay ? { label: 'Mostly sunny', Icon: CloudSun } : { label: 'Mostly clear', Icon: CloudMoon };
@@ -25,24 +25,24 @@ function conditions(code: number | null, isDay = true) {
   }
 }
 
-const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
-const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
-const uvBands = [
+export const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' });
+export const decimal = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+export const uvBands = [
   { limit: 2, label: 'Low', tone: 'good' }, { limit: 5, label: 'Moderate', tone: 'caution' },
   { limit: 7, label: 'High', tone: 'poor' }, { limit: 10, label: 'Very high', tone: 'poor' },
   { limit: Infinity, label: 'Extreme', tone: 'poor' },
 ];
-const airBands = [
+export const airBands = [
   { limit: 20, label: 'Good', tone: 'good' }, { limit: 40, label: 'Fair', tone: 'good' },
   { limit: 60, label: 'Moderate', tone: 'caution' }, { limit: 80, label: 'Poor', tone: 'poor' },
   { limit: 100, label: 'Very poor', tone: 'poor' }, { limit: Infinity, label: 'Extremely poor', tone: 'poor' },
 ];
 
-function measure(value: number | null, unit: string) {
+export function measure(value: number | null, unit: string) {
   return value === null ? '—' : `${Math.round(value)}${unit}`;
 }
 
-function direction(value: number | null) {
+export function direction(value: number | null) {
   const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   return value === null ? '' : ` ${points[Math.round((((value % 360) + 360) % 360) / 45) % 8]}`;
 }
@@ -77,13 +77,11 @@ function AirAndUv({ uv, uvMax, air }: { uv: number | null; uvMax: number | null;
   </div>;
 }
 
-export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPreferences; onOpen: () => void }) {
-  const { location, unit } = preferences;
+export function useWeather({ location, unit }: WeatherPreferences) {
   const { latitude, longitude } = location;
-  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
   const [report, setReport] = useState<WeatherReport>();
   const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,7 +113,7 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [latitude, longitude, retry]);
+  }, [latitude, longitude, attempt]);
 
   const current = report?.current;
   const today = report?.days.find(({ date }) => date === current?.time.slice(0, 10));
@@ -134,6 +132,58 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
     { label: 'Sunset', value: today?.sunset?.slice(11) ?? '—', Icon: Sunset },
   ];
 
+  return { report, failed, current, today, label, Icon, temperature, temperatureInUnit, details,
+    retry: () => { setFailed(false); setAttempt((value) => value + 1); } };
+}
+
+export function WeatherDetails({ report, failed, current, today, label, Icon, temperature, temperatureInUnit, details, retry }: ReturnType<typeof useWeather>) {
+  return <>
+  {report && current && details ? <>
+    <div className="weather-current">
+      <Icon className="weather-current-icon" size={38} strokeWidth={1.5} aria-hidden="true" />
+      <span className="weather-temperature">{temperature}</span>
+      <div><strong>{label}</strong><p>Feels like {temperatureInUnit(current.feelsLike)}</p></div>
+    </div>
+    <dl className="weather-details">
+      {details.map(({ label: name, value, Icon: MetricIcon }) => <div key={name}>
+        <dt><MetricIcon size={14} aria-hidden="true" />{name}</dt><dd>{value}</dd>
+      </div>)}
+    </dl>
+    <AirAndUv uv={current.uvIndex ?? null} uvMax={today?.uvMax ?? null} air={report.airQuality ?? null} />
+    {report.days.length > 0 && <div className="weather-forecast">
+      <h3>Forecast</h3>
+      <ul>{report.days.map((day) => {
+        const { label: summary, Icon: DayIcon } = conditions(day.code);
+        return <li key={day.date} title={summary}>
+          <span>{day === today ? 'Today' : weekday.format(new Date(day.date))}</span>
+          <DayIcon size={18} role="img" aria-label={summary} />
+          <span className="weather-range" aria-label={`High ${temperatureInUnit(day.high)}, low ${temperatureInUnit(day.low)}`}>
+            <strong>{temperatureInUnit(day.high, false)}</strong> {temperatureInUnit(day.low, false)}
+          </span>
+          <small aria-label={`${measure(day.precipitationChance, '%')} chance of precipitation`}><Droplets size={12} aria-hidden="true" />{measure(day.precipitationChance, '%')}</small>
+        </li>;
+      })}</ul>
+    </div>}
+  </> : <p className="weather-status" role="status">{failed ? 'Weather is temporarily unavailable.' : 'Loading weather…'}</p>}
+  {failed && <div className="weather-status" role="status">
+    {current && <span>Showing the last available report.</span>}
+    <button type="button" className="workspace-action" onClick={retry}>Retry</button>
+  </div>}
+  <footer className="weather-footer">
+    <span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+      {report?.airQuality && <> · <a href="https://atmosphere.copernicus.eu/air-quality" target="_blank" rel="noreferrer">Copernicus CAMS</a></>}
+    </span>
+    {current && <time dateTime={current.time}>As of {current.time.slice(11)} local time</time>}
+  </footer>
+  </>;
+}
+
+export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPreferences; onOpen: () => void }) {
+  const { location } = preferences;
+  const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
+  const weather = useWeather(preferences);
+  const { current, temperature, label, Icon } = weather;
+
   return <div className="weather-wrap" ref={root} onBlur={onBlur}>
     <button className="live-clock weather-trigger" type="button" ref={trigger} aria-expanded={open}
       aria-controls={open ? panelId : undefined} aria-label={current ? `${location.name} weather, ${temperature}, ${label}` : `${location.name} weather`}
@@ -145,43 +195,7 @@ export function WeatherWidget({ preferences, onOpen }: { preferences: WeatherPre
         <div><h2 id={`${panelId}-heading`}>{location.name}</h2>{location.detail && <p>{location.detail}</p>}</div>
         <button type="button" className="weather-close" aria-label="Close weather" onClick={close}><X size={17} aria-hidden="true" /></button>
       </header>
-      {current && details ? <>
-        <div className="weather-current">
-          <Icon className="weather-current-icon" size={38} strokeWidth={1.5} aria-hidden="true" />
-          <span className="weather-temperature">{temperature}</span>
-          <div><strong>{label}</strong><p>Feels like {temperatureInUnit(current.feelsLike)}</p></div>
-        </div>
-        <dl className="weather-details">
-          {details.map(({ label: name, value, Icon: MetricIcon }) => <div key={name}>
-            <dt><MetricIcon size={14} aria-hidden="true" />{name}</dt><dd>{value}</dd>
-          </div>)}
-        </dl>
-        <AirAndUv uv={current.uvIndex ?? null} uvMax={today?.uvMax ?? null} air={report.airQuality ?? null} />
-        {report.days.length > 0 && <div className="weather-forecast">
-          <h3>Forecast</h3>
-          <ul>{report.days.map((day) => {
-            const { label: summary, Icon: DayIcon } = conditions(day.code);
-            return <li key={day.date} title={summary}>
-              <span>{day === today ? 'Today' : weekday.format(new Date(day.date))}</span>
-              <DayIcon size={18} role="img" aria-label={summary} />
-              <span className="weather-range" aria-label={`High ${temperatureInUnit(day.high)}, low ${temperatureInUnit(day.low)}`}>
-                <strong>{temperatureInUnit(day.high, false)}</strong> {temperatureInUnit(day.low, false)}
-              </span>
-              <small aria-label={`${measure(day.precipitationChance, '%')} chance of precipitation`}><Droplets size={12} aria-hidden="true" />{measure(day.precipitationChance, '%')}</small>
-            </li>;
-          })}</ul>
-        </div>}
-      </> : <p className="weather-status" role="status">{failed ? 'Weather is temporarily unavailable.' : 'Loading weather…'}</p>}
-      {failed && <div className="weather-status" role="status">
-        {current && <span>Showing the last available report.</span>}
-        <button type="button" className="workspace-action" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>Retry</button>
-      </div>}
-      <footer className="weather-footer">
-        <span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
-          {report?.airQuality && <> · <a href="https://atmosphere.copernicus.eu/air-quality" target="_blank" rel="noreferrer">Copernicus CAMS</a></>}
-        </span>
-        {current && <time dateTime={current.time}>As of {current.time.slice(11)} local time</time>}
-      </footer>
+      <WeatherDetails {...weather} />
     </section>}
   </div>;
 }
