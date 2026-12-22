@@ -6,7 +6,7 @@ import { useCopy, WorkspaceLanguage } from '../workspace-language';
 import { estimatedProgress, isSlow, secondsLeft, stageLabel, type ImageRun } from './progress';
 import { returnRenderer, takeRenderer } from './renderer';
 
-const FINISH_MS = 280;
+const FINISH_MS = 220;
 const RING = 2 * Math.PI * 8;
 const between = (from: number, to: number, value: number) => {
   const part = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -58,7 +58,7 @@ export function ImageStage({ run, finishing = false }: { run: ImageRun; finishin
       const slow = !end && isSlow(elapsed, run.estimateMs);
       const next = stageLabel(progress, slow);
       setLabel(next);
-      const whole = Math.floor(progress + 1e-6);
+      const whole = end ? Math.round(progress) : Math.floor(progress);
       const shown = (whole === 100 ? '' : '≈') + percentage.format(whole / 100);
       if (shown !== text.current.percent) {
         text.current.percent = shown;
