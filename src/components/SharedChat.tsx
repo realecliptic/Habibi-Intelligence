@@ -1,6 +1,8 @@
 import { FLUX_PROMPT_LIMIT, imageIntent, validFluxPrompt } from '../flux-contract';
 import { fileInstruction, fileRequest } from '../generated-file-contract';
 import { Share2 } from '../icons';
+import type { ImageProblem } from '../image-generation/ImageIssue';
+import { endImageRun, findImageRun, startImageRun, type ImageRun } from '../image-generation/progress';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountHeaders, WorkspaceRequestError, workspaceImageRequest, workspaceRequest } from '../useWorkspace';
 import { GenerationError, streamGeneration } from '../generation-stream';
@@ -23,7 +25,8 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
   const imageEnabled = chat?.imageGeneration === true;
   const requestedFile = fileRequest(input);
   const imageSelected = imageEnabled && (imageMode === 'image' || (imageMode === 'auto' && !requestedFile && imageIntent(input) === 'generate'));
-  const [imagePending, setImagePending] = useState(false);
+  const [imageRun, setImageRun] = useState<ImageRun>();
+  const [imageProblem, setImageProblem] = useState<ImageProblem>();
   const draftFiles = useAttachmentDraft(input, chat?.role === 'viewer' || denied ? 'locked' : path);
   const { files, remaining, clear } = draftFiles;
   const [working, setWorking] = useState(false);
@@ -96,11 +99,29 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
+  const settledPrompt = chat && !chat.generating && !imageRun ? [...chat.messages].reverse().find(({ role }) => role === 'user')?.id : undefined;
+  // Someone else's attempt has ended, so a later attempt for the same message starts from zero.
+  useEffect(() => { if (settledPrompt) endImageRun(settledPrompt); }, [settledPrompt]);
+
   async function generate(promptId: string, controller: AbortController, image = false) {
     if (image) {
-      setImagePending(true);
-      try { await workspaceImageRequest(path + '/generate-image', { promptId, attemptId: crypto.randomUUID() }, controller.signal); }
-      finally { setImagePending(false); }
+      const { run: started, end } = startImageRun(promptId);
+      const request = { promptId, attemptId: crypto.randomUUID() };
+      attempt.current = request;
+      let arrived = false;
+      setImageRun(started);
+      setImageProblem(undefined);
+      try {
+        await workspaceImageRequest(path + '/generate-image', request, controller.signal);
+        arrived = true;
+      } catch (failure) {
+        const code = failure instanceof WorkspaceRequestError ? failure.code : '';
+        if (controller.signal.aborted || !code || ['conversation_not_found', 'sign_in_required', 'share_view_only'].includes(code)) throw failure;
+        setImageProblem({ promptId, code, message: (failure as WorkspaceRequestError).message });
+      } finally {
+        end(arrived);
+        attempt.current = null;
+      }
       return;
     }
     setPartial('');
@@ -122,6 +143,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     if (!controller || !request) return;
     try {
       await workspaceRequest(path + '/stop', 'POST', request, AbortSignal.timeout(5000));
+      if (imageRun) setImageProblem({ promptId: request.promptId, code: 'stopped', message: 'Image creation stopped.' });
       controller.abort();
     } catch (failure) { report(failure); }
   }
@@ -139,6 +161,8 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
     } finally {
       if (!controller.signal.aborted) await load(controller.signal);
       operation.current = null;
+      // Kept until the saved image has loaded with the conversation, so the canvas can hand over to it.
+      setImageRun(undefined);
       setWorking(false);
     }
   }
@@ -184,6 +208,8 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
 
   const readOnly = chat.role === 'viewer';
   const tail = chat.messages.at(-1);
+  const waitingRun = tail?.role !== 'user' || !tail.imagePrompt || !tail.id ? undefined
+    : imageRun ?? (chat.generating ? findImageRun(tail.id, tail.timestamp) : undefined);
   const locked = working || chat.generating || offline;
   const composer = readOnly ? null : <div className="shared-composer">
     <Composer input={input} setInput={setInput} loading={locked} readOnly={locked} maxLength={imageSelected ? FLUX_PROMPT_LIMIT : Math.max(0, remaining)}
@@ -198,14 +224,14 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
       onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
         void submit();
-      } }} onStop={partial !== null ? () => void stop() : undefined} />
+      } }} onStop={partial !== null || imageRun ? () => void stop() : undefined} />
   </div>;
 
   return <ConversationView conversation={chat.title} saved messages={chat.messages.map((message) => ({
     ...message, timestamp: new Date(message.timestamp).toLocaleString(),
   }))} busy={locked} composer={composer}
     partialReply={partial ?? (chat.generating ? '' : null)} copied={false}
-    imagePending={imagePending || (chat.generating && Boolean(tail?.imagePrompt))}
+    imageRun={waitingRun} imageProblem={imageProblem}
     filePending={tail?.role === 'user' && !tail.imagePrompt && Boolean(fileRequest(tail.text))}
     imageScope={target}
     onImageRegenerate={!readOnly && imageEnabled ? (prompt) => { void submit(undefined, prompt); } : undefined}

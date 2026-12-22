@@ -2,18 +2,18 @@ import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
 import {
   FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_RELAY_PATH, fluxImageSize, fluxNeuronEstimate, validFluxPrompt,
 } from '../src/flux-contract.ts';
-import { claim, commitReply, release } from './generation.mjs';
+import { claim, commitReply, release, trackGeneration } from './generation.mjs';
 import { finalizeUsage, periods, reserveUsage } from './usage.mjs';
 import { transaction, WorkspaceError } from './storage.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
 
 export function fluxAdapter(key) {
-  return async (prompt) => {
+  return async (prompt, stopped) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const body = JSON.stringify({ prompt });
     const response = await fetch('https://intelligence.habibiland.org' + FLUX_RELAY_PATH, {
-      method: 'POST', body, signal: AbortSignal.timeout(55_000), redirect: 'error',
+      method: 'POST', body, signal: AbortSignal.any([AbortSignal.timeout(55_000), ...(stopped ? [stopped] : [])]), redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
         'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux2:' + body) },
     });
@@ -107,11 +107,13 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
     if (job.message) return job.message;
   }
   let reservation;
+  const work = job && trackGeneration(owner, conversation, promptId, attemptId);
   try {
     if (job) checkStorage(db, owner, conversation, 1);
     reservation = reserveUsage(db, subject, FLUX_USAGE_PROVIDER, undefined, owner, collaboration, { id: attemptId, guest });
     verify();
-    const bytes = Buffer.from(await adapter(description));
+    const bytes = Buffer.from(await adapter(description, work?.signal));
+    if (work?.signal.aborted) fail(409, 'generation_stopped');
     const size = fluxImageSize(bytes);
     if (!size) fail(502, 'image_invalid');
     verify();
@@ -137,11 +139,14 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
       if (job) release(db, owner, conversation, job.reply);
       if (reservation) finalizeUsage(db, reservation, 'error');
     });
+    if (work?.signal.aborted) fail(409, 'generation_stopped');
     if (['workers_ai_allowance', 'image_limit'].includes(error.message)) notify?.('usage', 'usage-' + new Date().toISOString().slice(0, 10));
     else if (reservation && (!(error instanceof WorkspaceError) || error.status >= 500)) notify?.('failure', reservation);
     if (error instanceof WorkspaceError) throw error;
     if (error?.name === 'TimeoutError') fail(504, 'image_timed_out');
     fail(503, 'image_unavailable');
+  } finally {
+    work?.done();
   }
 }
 

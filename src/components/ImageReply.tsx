@@ -1,12 +1,24 @@
 import { Download, Maximize, Pencil, RotateCcw, X } from '../icons';
+import '../image-generation/image-generation.css';
 import { useEffect, useRef, useState } from 'react';
 import { API_PATH } from '../workspace-contract';
-import { FLUX_MODEL, type GeneratedImage } from '../flux-contract';
+import { FLUX_MODEL, FLUX_OUTPUT_SIZE, type GeneratedImage } from '../flux-contract';
+import { ImageStage } from '../image-generation/ImageStage';
+import type { ImageRun } from '../image-generation/progress';
+import { motionReduced } from '../mobile-ui-v3/context';
 import { accountHeaders } from '../useWorkspace';
 import { useCopy } from '../workspace-language';
 
-export function ImageReply({ image, file, busy, regenerate, revise }: {
-  image: GeneratedImage;
+const REVEAL_MS = 820;
+
+/**
+ * A generated image and its controls. With no image yet, it holds the same space and shows the canvas. A run given with
+ * the image is the one that has just produced it, so the canvas stays until the image is decoded and then dissolves.
+ */
+export function ImageReply({ image, run, onRevealed, file, busy, regenerate, revise }: {
+  image?: GeneratedImage;
+  run?: ImageRun;
+  onRevealed?: () => void;
   file?: string;
   busy?: boolean;
   regenerate?: () => void;
@@ -17,8 +29,13 @@ export function ImageReply({ image, file, busy, regenerate, revise }: {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const picture = useRef<HTMLImageElement>(null);
+  // The run belongs to this message from the start. Later renders of the conversation must not restart the reveal.
+  const [stage, setStage] = useState<'waiting' | 'revealing' | 'done'>(run ? 'waiting' : 'done');
+  const [origin] = useState(run);
+  const data = image?.data;
   useEffect(() => {
-    if (!file || image.data) return;
+    if (!file || data) return;
     const controller = new AbortController();
     let object = '';
     setUrl('');
@@ -32,16 +49,44 @@ export function ImageReply({ image, file, busy, regenerate, revise }: {
       }
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => { controller.abort(); if (object) URL.revokeObjectURL(object); };
-  }, [file, image.data, attempt]);
-  const src = image.data ? 'data:image/jpeg;base64,' + image.data : url;
-  return <figure className="generated-image">
-    {src ? <img src={src} width={image.width} height={image.height} alt={t('Generated image')} />
+  }, [file, data, attempt]);
+  const src = data ? 'data:image/jpeg;base64,' + data : url;
+
+  useEffect(() => {
+    const element = picture.current;
+    if (stage !== 'waiting' || !src || !element) return;
+    let current = true;
+    void element.decode().then(() => {
+      // Nobody is watching a hidden page, and reduced motion goes straight to the image.
+      if (current) setStage(document.hidden || motionReduced() ? 'done' : 'revealing');
+    }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [stage, src]);
+
+  useEffect(() => {
+    if (stage !== 'revealing') return;
+    const timer = window.setTimeout(() => setStage('done'), REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [stage]);
+
+  const revealed = useRef(onRevealed);
+  revealed.current = onRevealed;
+  const finished = Boolean(image && origin && (stage === 'done' || failed));
+  useEffect(() => { if (finished) revealed.current?.(); }, [finished]);
+
+  const { width, height } = image ?? { width: FLUX_OUTPUT_SIZE, height: FLUX_OUTPUT_SIZE };
+  const staged = origin && stage !== 'done' && !failed;
+  return <figure className="generated-image" data-stage={staged ? stage : undefined} data-handover={image && origin ? true : undefined}>
+    {src && !failed || staged ? <div className="image-frame" style={{ aspectRatio: `${width} / ${height}` }}>
+      {src && <img ref={picture} src={src} width={width} height={height} alt={t('Generated image')} />}
+      {staged && <ImageStage run={origin} finishing={stage === 'revealing'} />}
+    </div>
       : <p role="status">{t(failed ? 'This image could not be loaded.' : 'Loading image…')}
-        {failed && <button type="button" className="workspace-action" onClick={() => setAttempt(attempt + 1)}>{t('Retry')}</button>}</p>}
-    <figcaption>{t(image.model === FLUX_MODEL ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell')}</figcaption>
+        {failed && <button type="button" className="workspace-action" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>{t('Retry')}</button>}</p>}
+    <figcaption>{t(!image || image.model === FLUX_MODEL ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell')}</figcaption>
     <div className="message-tools image-tools">
-      {src && <>
-        <a href={src} download="habibi-flux-image.jpg"><Download size={15} />{t('Download')}</a>
+      {(src || staged) && <>
+        <a href={src || undefined} download="habibi-flux-image.jpg"><Download size={15} />{t('Download')}</a>
         <button type="button" onClick={() => dialog.current?.showModal()}><Maximize size={15} />{t('Expand')}</button>
       </>}
       {regenerate && <button type="button" disabled={busy} onClick={regenerate}><RotateCcw size={15} />{t('Regenerate')}</button>}
