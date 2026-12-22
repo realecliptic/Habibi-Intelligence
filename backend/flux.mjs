@@ -8,6 +8,15 @@ import { transaction, WorkspaceError } from './storage.mjs';
 
 const fail = (status, code) => { throw new WorkspaceError(status, code); };
 
+/** What the relay may answer with. The first code of each status is used when the answer names no other. */
+const relayFailures = {
+  422: ['image_prompt_blocked', 'image_safety_blocked', 'image_model_refused'],
+  429: ['image_provider_limit', 'workers_ai_allowance', 'image_busy'],
+  502: ['image_invalid'],
+  503: ['image_unavailable', 'image_safety_unavailable', 'image_model_unavailable'],
+  504: ['image_timed_out'],
+};
+
 export function fluxAdapter(key) {
   return async (prompt, stopped) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -17,17 +26,14 @@ export function fluxAdapter(key) {
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
         'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux2:' + body) },
     });
-    if (response.status === 422) {
+    if (!response.ok) {
       const { error } = await response.json().catch(() => ({}));
-      fail(422, error === 'image_safety_blocked' ? error : 'image_prompt_blocked');
+      const code = relayFailures[response.status]?.find((known) => known === error) ?? relayFailures[response.status]?.[0] ?? 'image_unavailable';
+      const provider = Number(response.headers.get('X-HI-Provider-Code')) || undefined;
+      console.warn(JSON.stringify({ event: 'image_failed', code, provider, status: response.status }));
+      fail(relayFailures[response.status] ? response.status : 503, code);
     }
-    if (response.status === 429) fail(429, 'image_provider_limit');
-    if (response.status === 502) fail(502, 'image_invalid');
-    if (response.status === 503) {
-      const { error } = await response.json().catch(() => ({}));
-      if (error === 'image_safety_unavailable') fail(503, error);
-    }
-    if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg' || !response.body) fail(503, 'image_unavailable');
+    if (response.headers.get('Content-Type') !== 'image/jpeg' || !response.body) fail(503, 'image_unavailable');
     const chunks = [];
     let length = 0;
     for await (const chunk of response.body) {

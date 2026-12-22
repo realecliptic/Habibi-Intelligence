@@ -32,6 +32,31 @@ async function safetyVerdict(ai: FluxBinding, messages: object[]) {
   }
 }
 
+/** Cloudflare's own number for a Workers AI failure, for example 3030. Its text can repeat the prompt, so only the number is kept. */
+export function providerErrorCode(error: unknown) {
+  const { code, internalCode, message } = (error ?? {}) as { code?: unknown; internalCode?: unknown; message?: unknown };
+  for (const value of [internalCode, code]) if (Number.isInteger(value) && Number(value) >= 1000 && Number(value) <= 9999) return Number(value);
+  const found = typeof message === 'string' && /^(?:[A-Za-z]+: ?)*(\d{4})(?=:)/u.exec(message)?.[1];
+  return found ? Number(found) : undefined;
+}
+
+/** https://developers.cloudflare.com/workers-ai/platform/errors/ lists these, apart from 3030, which is a refusal by the image model. */
+const providerFailures: Record<number, [number, string]> = {
+  3030: [422, 'image_model_refused'],
+  3036: [429, 'workers_ai_allowance'],
+  3040: [429, 'image_busy'],
+  3007: [504, 'image_timed_out'],
+  3008: [504, 'image_timed_out'],
+  3023: [503, 'image_model_unavailable'],
+  3041: [503, 'image_model_unavailable'],
+  3042: [503, 'image_model_unavailable'],
+  5007: [503, 'image_model_unavailable'],
+  5016: [503, 'image_model_unavailable'],
+  5018: [503, 'image_model_unavailable'],
+  5028: [503, 'image_model_unavailable'],
+  5035: [503, 'image_model_unavailable'],
+};
+
 export async function relayFlux(request: Request, key: string | undefined, ai: FluxBinding | undefined, freeVerified: boolean, legacy = false) {
   if (request.method !== 'POST' || !key || !/^[a-f0-9]{64}$/u.test(key)) return workspaceError(404, 'route_not_found');
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return workspaceError(415, 'json_required');
@@ -41,9 +66,9 @@ export async function relayFlux(request: Request, key: string | undefined, ai: F
   let used = 0;
   let phase = 'request';
   const started = Date.now();
-  const failure = (status: number, code: string) => {
-    console.warn(JSON.stringify({ event: 'flux_relay_failed', phase, code, elapsedMs: Date.now() - started }));
-    return workspaceError(status, code);
+  const failure = (status: number, code: string, provider?: number) => {
+    console.warn(JSON.stringify({ event: 'flux_relay_failed', phase, code, provider, elapsedMs: Date.now() - started }));
+    return workspaceError(status, code, provider ? { 'X-HI-Provider-Code': String(provider) } : undefined);
   };
   try {
     for (;;) {
@@ -92,9 +117,13 @@ export async function relayFlux(request: Request, key: string | undefined, ai: F
     return new Response(jpeg, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   } catch (error) {
     const info = error as { status?: number; message?: string };
+    const provider = providerErrorCode(error);
+    const known = provider && providerFailures[provider];
+    // A refusal only describes the picture when the image model itself answered.
+    if (known && (phase === 'render' || known[1] !== 'image_model_refused')) return failure(known[0], known[1], provider);
     if ([402, 429].includes(info?.status ?? 0) || /quota|rate.limit|neurons|allocation/iu.test(info?.message ?? '')) {
-      return failure(429, 'image_provider_limit');
+      return failure(429, 'image_provider_limit', provider);
     }
-    return failure(503, phase.endsWith('_screening') ? 'image_safety_unavailable' : 'image_unavailable');
+    return failure(503, phase.endsWith('_screening') ? 'image_safety_unavailable' : 'image_unavailable', provider);
   } finally { reader.releaseLock(); }
 }
