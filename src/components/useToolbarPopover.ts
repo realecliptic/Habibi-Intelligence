@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
+import { useBackButton } from '../mobile-ui-v3/useBackButton';
 
 export function useToolbarPopover(onOpen?: () => void) {
   const panelId = useId();
@@ -10,6 +11,8 @@ export function useToolbarPopover(onOpen?: () => void) {
     setOpen(false);
     trigger.current?.focus();
   }
+
+  useBackButton(open ? 'menu' : undefined, close);
 
   useEffect(() => {
     if (!open) return;

@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, FileText, Folder, LogOut, Pencil, Pin, PinOff,
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { ChatFolder, ConversationOrganization, ConversationSummary, IncomingShare } from '../workspace-contract';
+import { useBackButton } from '../mobile-ui-v3/useBackButton';
 import { useCopy } from '../workspace-language';
 import { useIsMobileUI } from '../mobile-ui-v3/context';
 import { ChatSummary } from './ChatSummary';
@@ -72,6 +73,8 @@ export function ConversationActions({ target, busy, folders, onClose, rename, re
       window.removeEventListener('scroll', positionChanged, true);
     };
   }, [view, onClose, trigger]);
+
+  useBackButton(view === 'menu' ? 'menu' : undefined, () => onClose());
 
   function menuKeys(event: KeyboardEvent) {
     if (event.key === 'Escape') {

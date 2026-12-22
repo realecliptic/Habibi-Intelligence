@@ -1,4 +1,4 @@
-# Habibi Intelligence for iOS, version 3
+# Habibi Intelligence for iOS and Android, version 3
 
 The installed app's interface. It replaces Mobile UI V2 and changes presentation only: no API, schema, provider, dependency or running cost changed.
 
@@ -20,12 +20,25 @@ The attribute and `/pwa/mobile-ui-v2.css` keep their old names on purpose. The s
 | `src/mobile-ui-v3/useViewport.ts` | Publishes the keyboard height as `--keyboard` |
 | `src/mobile-ui-v3/useSwipeDismiss.ts` | Swipe to close the sidebar and sheets |
 | `src/mobile-ui-v3/useSwipeBack.ts` | Swipe right to go up one level |
+| `src/mobile-ui-v3/useBackButton.ts` | Android's Back button and gesture |
 | `src/mobile-ui-v3/motion.css`, `motion.ts` | Motion tokens, menu and sheet transitions, press light, reduced motion |
 | `src/mobile-ui-v3/GlanceCards.tsx`, `glance.css` | Class and weather sheet |
 | `src/icons.tsx`, `src/mobile-ui-v3/Glyph.tsx`, `phosphor.ts` | Icon names used by the app, and the installed app's icon set |
 | `src/components/Avatar.tsx` | Google picture, then initials, then a silhouette for guests |
 | `src/mobile-ui-v3/suggestions.ts` | Picks a suggestion from the device clock. No request is made |
 | `public/pwa/mobile-ui-v2.css` | Sign-in, access, help and offline pages |
+
+## Android
+
+The installed Android app uses the same layout, colours, icons and motion. Letters are drawn in Android's own font, because Apple's licence does not allow San Francisco outside its devices. What differs is how it meets the system:
+
+- **Back** goes up one level, like the swipe: menu or dialog, archived chats or folder, sidebar, settings page, settings list. In a chat or on the welcome screen it leaves the app. It uses `CloseWatcher`, so nothing is added to the page history. In a browser without it, Back leaves the app.
+- **Keyboard:** `navigator.virtualKeyboard.overlaysContent` stops Chrome resizing or moving the page, and the composer rises by the reported height. Without that API, the iPhone code runs.
+- **Bars:** `theme-color` colours the status bar. `register.js` sets it before the first paint and the workspace follows the theme. The manifest colours are for the launch screen, which cannot follow the light theme.
+- **Icons:** `maskable-512.png` fills the whole square, because Android cuts its own shape. `badge-96.png` is the white symbol for notifications in the status bar.
+- `.main-panel` uses `overflow: clip`. With `hidden`, Chrome scrolls it to show a focused field and pushes the header off the screen.
+
+Simulated in Chromium at 360 × 740, 412 × 892, 800 × 1280 and landscape. The Back button is tested with the same close request that Escape sends. Still needs a physical Android phone: the real keyboard, Back gesture, status and navigation bars, installing, launch screen, notifications, TalkBack and scrolling smoothness.
 
 ## Version 3.1
 

@@ -84,6 +84,7 @@ export function ConversationSearch({ recent, onClose, onOpen }: ConversationSear
   return (
     <dialog ref={dialog} className="conversation-search" aria-labelledby="search-title"
       onCancel={(event) => { event.preventDefault(); if (!opening) onClose(); }}
+      onClose={onClose}
       onKeyDownCapture={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();

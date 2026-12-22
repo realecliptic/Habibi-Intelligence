@@ -1,5 +1,45 @@
 import { useEffect } from 'react';
 
+/** Chrome's virtual keyboard API. Not in TypeScript's DOM library yet, and not in Safari. */
+type VirtualKeyboard = EventTarget & { overlaysContent: boolean; readonly boundingRect: DOMRect };
+
+/**
+ * On Android the keyboard can lie over the page without resizing or moving anything, so the composer simply rises by its
+ * height. The browser then leaves fields under the keyboard, so other fields are scrolled into view here.
+ */
+function followKeyboard(keyboard: VirtualKeyboard) {
+  const root = document.documentElement;
+  let settle = 0;
+  const sync = () => {
+    const height = Math.round(keyboard.boundingRect.height);
+    root.style.setProperty('--keyboard', `${height}px`);
+    root.style.setProperty('--keyboard-fixed', `${height}px`);
+    root.toggleAttribute('data-keyboard', height > 0);
+    reveal();
+  };
+  const reveal = () => {
+    clearTimeout(settle);
+    // Wait for the panel to finish shrinking.
+    settle = window.setTimeout(() => {
+      const field = document.activeElement;
+      if (keyboard.boundingRect.height && field?.matches('input, textarea, select') && !field.closest('.composer')) field.scrollIntoView({ block: 'nearest' });
+    }, 320);
+  };
+  keyboard.overlaysContent = true;
+  sync();
+  keyboard.addEventListener('geometrychange', sync);
+  document.addEventListener('focusin', reveal);
+  return () => {
+    clearTimeout(settle);
+    keyboard.overlaysContent = false;
+    keyboard.removeEventListener('geometrychange', sync);
+    document.removeEventListener('focusin', reveal);
+    root.style.removeProperty('--keyboard');
+    root.style.removeProperty('--keyboard-fixed');
+    root.removeAttribute('data-keyboard');
+  };
+}
+
 /**
  * Publishes the on-screen keyboard as CSS custom properties.
  *
@@ -18,6 +58,8 @@ import { useEffect } from 'react';
  */
 export function useViewport() {
   useEffect(() => {
+    const { virtualKeyboard } = navigator as Navigator & { virtualKeyboard?: VirtualKeyboard };
+    if (virtualKeyboard) return followKeyboard(virtualKeyboard);
     const root = document.documentElement;
     const viewport = window.visualViewport;
     let frame = 0;

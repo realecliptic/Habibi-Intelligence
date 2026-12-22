@@ -16,6 +16,11 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       (standalone.matches || (appleMobile && navigator.standalone === true));
     screen.toggleAttribute('data-mobile-ui-v2', mobile);
     const page = document.body?.dataset.mobileV2Page;
+    // Android paints its status bar in this colour. The workspace, which has no body yet, starts dark and then sets its own.
+    if (mobile && (page || !document.body)) {
+      const light = page && window.matchMedia('(prefers-color-scheme: light)').matches;
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = light ? '#ffffff' : '#000000';
+    }
     const appLink = document.querySelector('[data-mobile-v2-only]');
     if (appLink) appLink.hidden = !mobile;
     if (mobile && page && !document.getElementById('mobile-ui-v2-page-css')) {

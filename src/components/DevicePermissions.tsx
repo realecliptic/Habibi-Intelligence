@@ -26,7 +26,7 @@ export function NotificationOnboarding({ device }: { device: DeviceExperience })
   }, [dialog, device.onboarding]);
   if (!device.onboarding) return null;
   return <dialog className="context-dialog device-onboarding" ref={setDialog}
-    onCancel={device.dismiss} aria-labelledby="device-onboarding-title">
+    onClose={device.dismiss} aria-labelledby="device-onboarding-title">
     <Bell size={25} aria-hidden="true" />
     <h2 id="device-onboarding-title">Stay connected with Habibi Intelligence</h2>
     <p>Receive notifications when your AI responses, generated images and files are ready, even when you’re not using the app.</p>

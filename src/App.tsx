@@ -34,6 +34,7 @@ import { copyFor, useLanguagePack, WorkspaceLanguage } from './workspace-languag
 import { useDeviceExperience } from './device-experience';
 import { NotificationOnboarding } from './components/DevicePermissions';
 import { notificationTarget } from './notification-contract';
+import { useBackButton } from './mobile-ui-v3/useBackButton';
 import { useMobileUI } from './mobile-ui-v3/useMobileUI';
 import { MobileUI } from './mobile-ui-v3/context';
 
@@ -220,13 +221,13 @@ export default function App() {
     root.lang = appearance.language;
     root.dir = RTL_LANGUAGES.has(appearance.language) ? 'rtl' : 'ltr';
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content',
-      mobile ? (dark ? '#000000' : '#ffffff') : (dark ? '#15101d' : '#f8f5fc'));
+      mobile || mobilePending ? (dark ? '#000000' : '#ffffff') : (dark ? '#15101d' : '#f8f5fc'));
     root.dataset.accent = appearance.accentColor;
     root.dataset.chatText = appearance.chatTextSize;
     root.toggleAttribute('data-reduce-motion', appearance.reduceMotion);
     root.toggleAttribute('data-high-contrast', appearance.highContrast);
     if (guest) saveGuestAppearance(appearance);
-  }, [appearance, dark, guest, mobile]);
+  }, [appearance, dark, guest, mobile, mobilePending]);
 
   useEffect(() => {
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -240,6 +241,14 @@ export default function App() {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const settingsPage = view === 'settings' && settingsSection !== 'overview';
+  useBackButton(!mobile ? undefined : mobileOpen ? `sidebar ${historyScope}` : view === 'settings' ? `settings ${settingsSection}` : undefined, () => {
+    if (mobileOpen && historyScope !== 'all') setHistoryScope('all');
+    else if (mobileOpen) setMobileOpen(false);
+    else if (settingsPage) setSettingsSection('overview');
+    else setView('chat');
+  });
 
   const newConversationShortcut = useEffectEvent(() => { clearChat(); });
 
@@ -594,7 +603,7 @@ export default function App() {
             openMenu={() => { setCollapsed(false); setMobileOpen(true); }}
             newChat={clearChat} busy={workspace.busy || guestGenerating}
             title={view === 'settings' ? t(settingsNavigation.find(({ id }) => id === settingsSection)?.label ?? 'Settings') : sharedTarget ? t('Shared conversation') : undefined}
-            onBack={view === 'settings' && settingsSection !== 'overview' ? () => setSettingsSection('overview') : undefined}
+            onBack={settingsPage ? () => setSettingsSection('overview') : undefined}
             onClose={view === 'settings' ? () => setView('chat') : undefined}
             picker={{ model: currentModel, available, paused, personalIntegrations: workspace.account?.personalIntegrations, onModel: chooseModel,
               mode: responseMode, ...modeAvailability, onMode: chooseResponseMode }}
