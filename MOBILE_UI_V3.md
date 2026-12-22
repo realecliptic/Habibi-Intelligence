@@ -19,6 +19,7 @@ The attribute and `/pwa/mobile-ui-v2.css` keep their old names on purpose. The s
 | `src/mobile-ui-v3/presentation.tsx` | Header, model and mode menu, profile menu, class and weather pill, welcome screen, notice sheet, settings index |
 | `src/mobile-ui-v3/useViewport.ts` | Publishes the keyboard height as `--keyboard` |
 | `src/mobile-ui-v3/useSwipeDismiss.ts` | Swipe to close the sidebar and sheets |
+| `src/mobile-ui-v3/useSwipeBack.ts` | Swipe right to go up one level |
 | `src/mobile-ui-v3/motion.css`, `motion.ts` | Motion tokens, menu and sheet transitions, press light, reduced motion |
 | `src/mobile-ui-v3/GlanceCards.tsx`, `glance.css` | Class and weather sheet |
 | `src/icons.tsx`, `src/mobile-ui-v3/Glyph.tsx`, `phosphor.ts` | Icon names used by the app, and the installed app's icon set |
@@ -48,6 +49,7 @@ Components import icons from `src/icons.tsx`, never from `lucide-react`. Desktop
 
 - Use the `--type-*` tokens instead of new font sizes.
 - Use `--press`, `--quick`, `--menu-in`, `--menu-out`, `--sheet` and `--spring`. Menus stay mounted through `usePresence` until their exit ends, and reversing one midway is safe.
+- Swiping right goes up one level in the app's structure, never back through the pages visited: settings page, settings list, chat, sidebar. Keep the header's back button and the swipe on the same handler.
 - Nothing renders continuously except the streaming indicators. Reduced motion removes all of it.
 
 ### Profile picture

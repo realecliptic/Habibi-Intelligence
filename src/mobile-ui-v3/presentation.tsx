@@ -21,6 +21,7 @@ import { LessonCards, WeatherCards } from './GlanceCards';
 import { usePresence, usePressLight } from './motion';
 import { suggestionsFor, type Suggestion } from './suggestions';
 import { menuKeys, Sheet } from './Surfaces';
+import { useSwipeBack } from './useSwipeBack';
 import { useViewport } from './useViewport';
 import './glass.css';
 import './motion.css';
@@ -65,7 +66,9 @@ export function Header({ menuRef, menuOpen, openMenu, newChat, busy, title, onBa
   const t = useCopy();
   useViewport();
   usePressLight();
-  return <header className="app-header">
+  const header = useRef<HTMLElement>(null);
+  useSwipeBack(header, onBack ?? onClose, openMenu);
+  return <header className="app-header" ref={header}>
     <div className="app-toolbar">
       {onBack ? <button type="button" className="glass glass-interactive round-control" aria-label={t('All settings')} onClick={onBack}>
         <ChevronLeft size={21} className="back-glyph" aria-hidden="true" /></button>
