@@ -6,9 +6,12 @@ import { useEffect } from 'react';
  * The shell always fills the whole screen, so the background never resizes. When the
  * keyboard opens, iOS shrinks the visual viewport and may pan it. A Home Screen app can
  * also lose one status bar of layout height, which lets the page itself scroll by that
- * much without moving `offsetTop`. The shell follows both. `--viewport-offset` keeps it
- * under the visible area and `--keyboard` lifts the composer. The `-fixed` versions are
- * for fixed layers, which are measured from the layout viewport instead of the page.
+ * much without moving `offsetTop`. `pageTop` is the sum of both, so the shell follows that.
+ * Do not add `scrollY` to `offsetTop`: in WebKit `scrollY` already includes the pan.
+ *
+ * `--viewport-offset` keeps the shell under the visible area and `--keyboard` lifts the
+ * composer. The `-fixed` versions are for fixed layers, which are measured from the layout
+ * viewport instead of the page.
  *
  * Never scroll the page while the keyboard is open. iOS reports the result late, so the
  * shell chases old positions and visibly jumps.
@@ -28,7 +31,7 @@ export function useViewport() {
         const covered = Math.max(0, shell - viewport.height);
         // A Home Screen app can launch one status bar short, so small differences are not a keyboard.
         const keyboard = covered > 110 && Boolean(field);
-        root.style.setProperty('--viewport-offset', `${Math.round(window.scrollY + (keyboard ? viewport.offsetTop : 0))}px`);
+        root.style.setProperty('--viewport-offset', `${Math.round(viewport.pageTop)}px`);
         root.style.setProperty('--viewport-offset-fixed', `${keyboard ? Math.round(viewport.offsetTop) : 0}px`);
         root.style.setProperty('--keyboard-fixed', `${keyboard ? Math.max(0, Math.round(root.clientHeight - viewport.offsetTop - viewport.height)) : 0}px`);
         root.style.setProperty('--keyboard', `${keyboard ? Math.round(covered) : 0}px`);
