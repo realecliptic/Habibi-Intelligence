@@ -9,6 +9,7 @@ import {
 import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply } from './generation-stream';
 import { fileRequest } from './generated-file-contract';
 import { endImageRun, findImageRun, startImageRun, type ImageRun } from './image-generation/progress';
+import { IMAGE_ERRORS } from './image-generation/error-codes';
 import type { ImageProblem } from './image-generation/ImageIssue';
 import { recentGemmaContext } from './gemma-relay-contract';
 
@@ -23,29 +24,11 @@ const ACTIVE_KEY = 'hi-active-chat-v1';
 export type WorkspaceMode = 'loading' | 'guest' | 'ready' | 'expired' | 'unavailable';
 
 const messages: Record<string, string> = {
-  workers_ai_allowance: 'Today’s Workers AI allowance has been used. Try again after midnight UTC.',
-  image_duplicate: 'This image request was already submitted. Refresh the chat to check its result.',
-  image_prompt_invalid: 'Describe the image in 1 to 2,048 characters.',
-  image_prompt_blocked: 'That prompt did not pass image safety checks. Try a different subject.',
-  image_safety_blocked: 'The image did not pass its safety check. Try describing a different image.',
-  image_model_refused: 'Cloudflare’s safety filter refused this image. Logos and brand names can cause this. Try describing it without them.',
-  image_busy: 'Cloudflare’s image service is busy right now. Try again in a few minutes.',
-  image_model_unavailable: 'The image model isn’t available to this workspace. An administrator needs to check it.',
-  image_safety_unavailable: 'The image safety check could not finish. Try again in a moment.',
-  image_timed_out: 'Image generation timed out. Try again in a moment.',
-  image_rate_limited: 'Too many image requests in a short time. Wait a minute before retrying.',
-  image_connection_lost: 'The connection to image generation was interrupted. Check the chat before retrying.',
-  image_edit_unsupported: 'Create image makes new images from text. Editing images is unavailable in this workspace.',
+  ...Object.fromEntries(Object.entries(IMAGE_ERRORS).map(([code, { message }]) => [code, message])),
   file_prompt_invalid: 'Describe the files you want to create. A request can create up to five files.',
   file_invalid: 'The model did not produce a complete file. Try a shorter or more specific request.',
   file_too_large: 'This file request exceeded the generation limit. Split it into smaller requests and try again.',
   file_storage_limit: 'This workspace or conversation has reached its file storage limit.',
-  image_unavailable: 'Image generation is temporarily unavailable.',
-  image_disabled: 'Image generation is turned off for this workspace.',
-  image_limit: 'The daily image limit has been reached. Try again after midnight UTC.',
-  image_provider_limit: 'Cloudflare’s image generation allowance or rate limit has been reached.',
-  image_invalid: 'The provider did not return a usable image.',
-  image_storage_limit: 'There is not enough image storage in this chat. Start a new chat or delete an old one.',
   access_denied: 'This account does not have access.',
   account_capacity: 'Every workspace place is taken. Suspended accounts count too.',
   account_not_found: 'This account is unavailable.',
@@ -60,7 +43,6 @@ const messages: Record<string, string> = {
   conversation_not_found: 'That conversation is no longer available.',
   rate_limited: 'Too many requests. Try again in a minute.',
   conversation_limit: 'You have reached the conversation limit. Delete a conversation to make room.',
-  message_limit: 'This conversation is full. Start a new conversation to continue.',
   provider_unavailable: 'The model couldn’t reply. Try again in a moment.',
   provider_paused: 'This provider is paused. Your messages are saved.',
   provider_rate_limited: 'The provider reached a usage or billing limit.',

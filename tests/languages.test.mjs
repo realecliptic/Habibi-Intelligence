@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
+import { IMAGE_ERRORS } from '../src/image-generation/error-codes.ts';
 import { LANGUAGE_DETAILS, RTL_LANGUAGES, WORKSPACE_LANGUAGES } from '../src/workspace-contract.ts';
 
 const locales = new URL('../src/locales/', import.meta.url);
@@ -41,5 +42,12 @@ test('interface text used with t() is covered by the packs', async () => {
   for (const file of files) {
     const source = await readFile(new URL(`../src/${file}`, import.meta.url), 'utf8');
     for (const [, text] of source.matchAll(/\bt\('([^'\\]+)'\)/gu)) assert.ok(text in packs.pl, `${file}: ${text}`);
+  }
+});
+
+test('every image error explains itself in every language', () => {
+  for (const [code, { message }] of Object.entries(IMAGE_ERRORS)) {
+    // Refused before anything is sent, as a notice above the message box, so it never reaches the card.
+    if (code !== 'image_edit_unsupported') assert.ok(message in packs.pl, code);
   }
 });

@@ -27,7 +27,7 @@ To try it without a model, start the fixture with `HI_FIXTURE_FLUX=1 node tests/
 
 ## When an image fails
 
-The card explains what happened and shows a reference. Cloudflare's own [error number](https://developers.cloudflare.com/workers-ai/platform/errors/) is written to the Worker and Pi logs as `provider`, without the prompt or Cloudflare's text. On the Pi, look for `image_failed`.
+The card explains what happened and what to do, in the person's language, and shows a reference. The texts are in `src/image-generation/error-codes.ts`. Cloudflare's own [error number](https://developers.cloudflare.com/workers-ai/platform/errors/) is written to the Worker and Pi logs as `provider`, without the prompt or Cloudflare's text. On the Pi, look for `image_failed`.
 
 | Reference | Code | Meaning |
 | --- | --- | --- |
@@ -41,6 +41,7 @@ The card explains what happened and shows a reference. Cloudflare's own [error n
 | IMG-203 | `image_provider_limit` | Another Cloudflare limit |
 | IMG-204 | `image_rate_limited` | Too many requests in a minute |
 | IMG-205, IMG-206 | `image_storage_limit`, `message_limit` | The chat is full |
+| IMG-207 | `collaborator_limit` | An editor used all the requests the chat's owner allows |
 | IMG-300 | anything else | Not specific to images |
 | IMG-301 | `image_unavailable` | An unknown failure. Read the logs |
 | IMG-302 | `image_busy` | Cloudflare is out of capacity (3040) |
@@ -50,6 +51,8 @@ The card explains what happened and shows a reference. Cloudflare's own [error n
 | IMG-306 | `image_invalid` | The answer was not a usable image |
 | IMG-307 | `image_disabled` | Image generation is off in Administration |
 | IMG-401 | `image_connection_lost` | The connection dropped |
-| IMG-402 | `image_duplicate` | The request was already sent |
+| IMG-402 | `image_duplicate`, `generation_in_progress` | The request was already sent |
+| IMG-403 | `prompt_not_current`, `conversation_changed` | The chat changed in the meantime |
+| IMG-404 | `sign_in_required` | The session ended |
 
 Error 3030 reads "Your output has been flagged". Cloudflare does not document what causes it. On 22 December 2026 the same scene was refused twice with an Apple logo and accepted without it.
