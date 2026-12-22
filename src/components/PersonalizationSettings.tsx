@@ -88,6 +88,14 @@ export function AccessibilityOptions({ value, onChange }: Controls) {
 export function WhatsNew() {
   const t = useCopy();
   return <ul className="settings-updates">
+    <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('A redesigned phone app')}</h3>
+      <p>{t('The installed app has a new look, with glass controls, true black and white themes, and simpler menus.')}</p></li>
+    <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('Swipe to go back')}</h3>
+      <p>{t('In the installed app, swipe right to go up one level. In a chat, the same swipe opens the sidebar.')}</p></li>
+    <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('Smoother typing on iPhone')}</h3>
+      <p>{t('The message field stays right above the keyboard, and the screen no longer jumps when it opens or closes.')}</p></li>
+    <li><small className="update-date">{t('Release 1.5 · December 2026')}</small><h3>{t('No limits with your own API key')}</h3>
+      <p>{t('ChatGPT, Claude and Gemini no longer have workspace limits, because they run on your own key.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('Five new languages')}</h3>
       <p>{t('Use the workspace in German, French, Spanish, Italian or Portuguese. Dates and read aloud follow your language too.')}</p></li>
     <li><small className="update-date">{t('December 2026')}</small><h3>{t('Light mode everywhere')}</h3>
