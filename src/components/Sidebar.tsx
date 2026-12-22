@@ -3,8 +3,9 @@ import {
   Archive, Ellipsis, Folder, MessageSquare, PanelLeftClose, PanelLeftOpen, Pin, Plus, Search, Settings2, Timer,
   Share2, ShieldCheck, SquarePen, X,
 } from '../icons';
-import type { RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import { useIsMobileUI } from '../mobile-ui-v3/context';
+import { useSwipeToParent } from '../mobile-ui-v3/useSwipeBack';
 import { useSwipeDismiss } from '../mobile-ui-v3/useSwipeDismiss';
 import { BrandMark } from './BrandMark';
 import { AccountMenu } from './AccountSettings';
@@ -53,6 +54,8 @@ export function Sidebar({
   const swipe = useSwipeDismiss<HTMLElement>('left', onCloseMobile, mobile);
   const archive = historyScope === 'archive';
   const selectedFolder = folders.find(({ id }) => id === historyScope);
+  const historyList = useRef<HTMLDivElement>(null);
+  useSwipeToParent(historyList, () => onHistoryScope('all'), mobile && (archive || Boolean(selectedFolder)));
   const history = saved.filter((chat) => archive ? chat.archived : !chat.archived && (!selectedFolder || chat.folderId === selectedFolder.id))
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   const pinned = archive ? [] : history.filter((chat) => chat.pinned);
@@ -121,7 +124,7 @@ export function Sidebar({
       </div>}
 
       {glanceSlot && <div className="glance-slot" ref={glanceSlot} />}
-      <div className="sidebar-history">
+      <div className="sidebar-history" ref={historyList}>
         {savedEnabled && (
           <>
             {pinned.length > 0 && <>
