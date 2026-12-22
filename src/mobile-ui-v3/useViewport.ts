@@ -6,9 +6,12 @@ import { useEffect } from 'react';
  * The shell always fills the whole screen, so the background never resizes. When the
  * keyboard opens, iOS shrinks the visual viewport and may pan it. A Home Screen app can
  * also lose one status bar of layout height, which lets the page itself scroll by that
- * much without moving `offsetTop`. `--viewport-offset` keeps the shell under the visible
- * area, `--keyboard` lifts the composer, and `--keyboard-fixed` does the same for fixed
- * layers, which are measured from the layout viewport instead of the shell.
+ * much without moving `offsetTop`. The shell follows both. `--viewport-offset` keeps it
+ * under the visible area and `--keyboard` lifts the composer. The `-fixed` versions are
+ * for fixed layers, which are measured from the layout viewport instead of the page.
+ *
+ * Never scroll the page while the keyboard is open. iOS reports the result late, so the
+ * shell chases old positions and visibly jumps.
  */
 export function useViewport() {
   useEffect(() => {
@@ -20,14 +23,13 @@ export function useViewport() {
       if (!viewport || viewport.scale !== 1) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        // Only panels scroll. Undo any scroll iOS gave the page to reveal a field.
-        if (window.scrollY) window.scrollTo(0, 0);
         const field = document.activeElement?.matches('input, textarea, select, [contenteditable]');
         const shell = document.querySelector<HTMLElement>('.app-shell')?.offsetHeight ?? root.clientHeight;
         const covered = Math.max(0, shell - viewport.height);
         // A Home Screen app can launch one status bar short, so small differences are not a keyboard.
         const keyboard = covered > 110 && Boolean(field);
         root.style.setProperty('--viewport-offset', `${Math.round(window.scrollY + (keyboard ? viewport.offsetTop : 0))}px`);
+        root.style.setProperty('--viewport-offset-fixed', `${keyboard ? Math.round(viewport.offsetTop) : 0}px`);
         root.style.setProperty('--keyboard-fixed', `${keyboard ? Math.max(0, Math.round(root.clientHeight - viewport.offsetTop - viewport.height)) : 0}px`);
         root.style.setProperty('--keyboard', `${keyboard ? Math.round(covered) : 0}px`);
         root.toggleAttribute('data-keyboard', keyboard);
@@ -38,6 +40,10 @@ export function useViewport() {
       sync();
       settle.forEach(clearTimeout);
       settle = [150, 450].map((delay) => window.setTimeout(sync, delay));
+      // Only panels scroll. Once the keyboard has gone, undo any scroll iOS gave the page.
+      settle.push(window.setTimeout(() => {
+        if (window.scrollY && !root.hasAttribute('data-keyboard')) window.scrollTo(0, 0);
+      }, 500));
     };
     sync();
     viewport?.addEventListener('resize', sync);
@@ -60,6 +66,7 @@ export function useViewport() {
       document.removeEventListener('focusin', syncFocus);
       document.removeEventListener('focusout', syncFocus);
       root.style.removeProperty('--viewport-offset');
+      root.style.removeProperty('--viewport-offset-fixed');
       root.style.removeProperty('--keyboard');
       root.style.removeProperty('--keyboard-fixed');
       root.removeAttribute('data-keyboard');

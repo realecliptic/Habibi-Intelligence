@@ -47,6 +47,8 @@
 
 /* 100vh, not 100dvh: an installed app can launch one status bar short, and only a full-height page makes iOS correct it. */
 :root[data-mobile-ui-v2], :root[data-mobile-ui-v2] body { height: 100vh; min-height: 0; overflow: hidden; background: var(--bg); overscroll-behavior: none; }
+/* Clips the shell as it follows the visible area, so moving it never makes the page longer and gives iOS more to scroll. */
+:root[data-mobile-ui-v2] body { position: relative; overflow: clip; }
 :root[data-mobile-ui-v2] .app-shell.mobile-ui {
   position: absolute; inset: var(--viewport-offset, 0px) 0 auto; display: block;
   height: 100vh; min-height: 0; padding: 0; background: var(--bg); color: var(--text);
