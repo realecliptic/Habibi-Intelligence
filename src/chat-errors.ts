@@ -6,6 +6,7 @@ export const CHAT_ERRORS: Record<string, ReplyError> = {
   invalid_attachment: { reference: 'CHAT-102', final: true, message: 'An attachment can’t be used. Check its type and size, then attach it again.' },
   file_prompt_invalid: { reference: 'CHAT-103', final: true, message: 'Describe the file you want to create.' },
   provider_invalid_request: { reference: 'CHAT-104', final: true, message: 'The AI service couldn’t process this message. Shorten or reword it, then try again.' },
+  provider_safety_blocked: { reference: 'CHAT-105', final: true, message: 'The AI service’s own safety filter stopped this reply. Try asking in a more general way.' },
   provider_quota_reached: { reference: 'CHAT-201', final: true, message: 'The AI usage limit has been reached. Daily limits reset at midnight UTC, monthly limits on the first of the month.' },
   provider_daily_allowance: { reference: 'CHAT-202', final: true, message: IMAGE_ERRORS.workers_ai_allowance.message },
   provider_rate_limited: { reference: 'CHAT-203', message: 'The AI service is limiting requests. Wait a minute, then try again. If you use your own API key, check its usage and billing.' },

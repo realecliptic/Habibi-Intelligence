@@ -25,9 +25,20 @@ form.addEventListener('submit', async (event) => {
         const row = document.createElement('article');
         const label = document.createElement('strong');
         label.textContent = message.role === 'user' ? 'You' : 'Habibi Intelligence';
-        const body = document.createElement('p');
-        body.textContent = message.text;
-        row.append(label, body);
+        row.append(label);
+        // Every second part of a reply sat between the markers and stays closed until it is opened.
+        const parts = message.role === 'user' ? [message.text] : message.text.split(/<!--\/?sensitive-->/u);
+        for (const [index, text] of parts.entries()) {
+          if (parts.length > 1 && !text.trim()) continue;
+          const body = document.createElement('p');
+          body.textContent = parts.length > 1 ? text.trim() : text;
+          if (index % 2 === 0) { row.append(body); continue; }
+          const cover = document.createElement('details');
+          const name = document.createElement('summary');
+          name.textContent = 'Sensitive content: this content may contain disturbing material. Show content';
+          cover.append(name, body);
+          row.append(cover);
+        }
         details.append(row);
       }
       copies.append(details);

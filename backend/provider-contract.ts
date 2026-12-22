@@ -13,6 +13,8 @@ export interface GenerateInput {
   maxOutputTokens: number;
   reasoning?: boolean;
   image?: KnowledgeImage;
+  /** The account's “Reduce sensitive content” setting, for providers with adjustable safety filters. */
+  reduceSensitive?: boolean;
 }
 
 export interface GenerateResult {
@@ -27,7 +29,7 @@ export interface ProviderAdapter {
   models(): Promise<readonly ModelOption[]>;
   generate(input: GenerateInput): Promise<GenerateResult>;
   stream?(input: GenerateInput): AsyncIterable<StreamEvent>;
-  classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request' | 'key_rejected';
+  classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request' | 'key_rejected' | 'safety_blocked';
 }
 
 // Adapters are registered only by the backend when their configuration is enabled.

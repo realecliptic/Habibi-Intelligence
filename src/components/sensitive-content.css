@@ -1,0 +1,42 @@
+/* Only placeholder lines sit under the glass. The covered text itself is not in the page until it is shown. */
+.sensitive-cover { position: relative; isolation: isolate; overflow: hidden; width: 640px; max-width: 100%; margin: 14px 0; border-radius: 14px; background: var(--surface-2); }
+.sensitive-lines { position: absolute; z-index: -1; inset: 0; display: grid; align-content: space-evenly; padding: 10px 22px; }
+.sensitive-lines i { height: 9px; border-radius: 5px; background: var(--accent); opacity: .5; }
+.sensitive-lines i:nth-child(2) { width: 86%; }
+.sensitive-lines i:nth-child(3) { width: 94%; background: var(--muted); }
+.sensitive-lines i:nth-child(4) { width: 72%; }
+.sensitive-lines i:nth-child(5) { width: 48%; background: var(--muted); }
+.sensitive-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; padding: 18px; border: 1px solid var(--line); border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+.sensitive-panel > div { flex: 1 1 190px; min-width: 0; }
+.sensitive-panel strong { display: block; color: var(--text); font-size: 15px; font-weight: 600; }
+.sensitive-panel p { margin: 2px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.45; }
+.sensitive-icon { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
+.sensitive-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--text); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; }
+.sensitive-action:hover { background: var(--surface-3); }
+.sensitive-action:focus-visible, .sensitive-shown:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sensitive-shown { margin: 14px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--line); outline: none; }
+
+.sensitive-setting:has(input:disabled) { cursor: default; }
+.sensitive-setting input:disabled { opacity: .6; cursor: default; }
+.sensitive-details { margin-top: 6px; color: var(--text-2); font-size: 13px; line-height: 1.55; }
+.sensitive-details summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding-inline: 2px; color: var(--text); font-weight: 550; list-style: none; cursor: pointer; }
+.sensitive-details summary::-webkit-details-marker { display: none; }
+.sensitive-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.sensitive-details summary svg { color: var(--muted); transition: transform .2s ease; }
+.sensitive-details[open] summary svg { transform: rotate(180deg); }
+.sensitive-details ul { margin: 2px 0 12px; padding-inline-start: 20px; }
+.sensitive-details li { margin-block: 5px; }
+.sensitive-details p { margin: 0 0 10px; }
+
+.mobile-ui .sensitive-cover { border-radius: 24px; }
+.mobile-ui .sensitive-panel { border: 0; padding: 18px; box-shadow: var(--glass-inner, none); }
+.mobile-ui .sensitive-panel strong { font-size: var(--type-callout); }
+.mobile-ui .sensitive-panel p, .mobile-ui .sensitive-action { font-size: var(--type-subhead); }
+.mobile-ui .sensitive-action { min-height: 44px; border: 0; border-radius: 22px; background: var(--press-fill); }
+.mobile-ui .sensitive-panel .sensitive-action { flex: 1 1 100%; }
+.mobile-ui .sensitive-details { font-size: var(--type-subhead); }
+:root[data-high-contrast] .sensitive-panel { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .sensitive-panel { background: color-mix(in srgb, var(--surface) 96%, transparent); } }
+@media (prefers-reduced-transparency: reduce) { .sensitive-panel { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }

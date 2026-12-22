@@ -134,7 +134,7 @@ export function finalizeUsage(db, reservation, status, usage) {
 
 export function providerError(adapter, error) {
   const kind = adapter.classifyError(error);
-  const status = kind === 'rate_limited' ? 429 : kind === 'invalid_request' ? 422 : kind === 'key_rejected' ? 409 : 503;
+  const status = kind === 'rate_limited' ? 429 : ['invalid_request', 'safety_blocked'].includes(kind) ? 422 : kind === 'key_rejected' ? 409 : 503;
   return new WorkspaceError(status, 'provider_' + kind);
 }
 

@@ -137,7 +137,7 @@ function preferences(value) {
       typeof setting === 'string' && setting.length <= CUSTOM_INSTRUCTIONS_LIMIT && setting.isWellFormed() &&
       !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(setting)
     ))) result.customInstructions = setting?.trim() || null;
-    else if ((key === 'reduceMotion' || key === 'highContrast') && typeof setting === 'boolean') result[key] = setting;
+    else if (['reduceMotion', 'highContrast', 'reduceSensitive'].includes(key) && typeof setting === 'boolean') result[key] = setting;
     else if (key === 'responseMode' && RESPONSE_MODES.includes(setting)) result.responseMode = setting;
     else if (key === 'provider') result.provider = provider(setting);
     else fail(400, 'invalid_preference');
@@ -179,6 +179,7 @@ async function route(db, { method, path, owner, admin, subject, body, flux, webS
       folders: listFolders(db, owner),
       conversationTools: true,
       customInstructionsSupported: true,
+      sensitiveContentSupported: true,
       memorySupported: true,
       summariesSupported: true,
       sharingSupported: true,

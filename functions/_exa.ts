@@ -32,15 +32,16 @@ export async function relayExa(request: Request, relayKey: string | undefined, a
     const data = JSON.parse(body);
     const query = data?.query;
     const compare = data?.compare === true;
+    const moderation = data?.moderation === true;
     if (typeof query !== 'string' || webSnippet(query, WEB_QUERY_LIMIT) !== query || query.length < 3 ||
-        Object.keys(data).length !== (compare ? 2 : 1)) return workspaceError(400, 'invalid_body');
+        Object.keys(data).length !== 1 + Number(compare) + Number(moderation)) return workspaceError(400, 'invalid_body');
     if (!apiKey) return workspaceError(503, 'web_search_unavailable');
 
     const numResults = compare ? COMPARE_SOURCE_LIMIT : WEB_RESULT_LIMIT;
     const result = await fetch('https://api.exa.ai/search', {
       method: 'POST', redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(compare ? COMPARE_SEARCH_TIMEOUT : WEB_SEARCH_TIMEOUT)]),
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
-      body: JSON.stringify({ query, type: 'auto', numResults,
+      body: JSON.stringify({ query, type: 'auto', numResults, ...(moderation && { moderation }),
         contents: compare ? { highlights: { maxCharacters: COMPARE_EXCERPT_LIMIT } } : { highlights: true } }),
     });
     if ([402, 429].includes(result.status)) return workspaceError(429, 'web_search_limit');

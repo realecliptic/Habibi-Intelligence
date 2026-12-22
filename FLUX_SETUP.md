@@ -36,6 +36,7 @@ The card explains what happened and what to do, in the person's language, and sh
 | IMG-103 | `image_safety_blocked` | Our check refused the finished image |
 | IMG-104 | `image_model_refused` | Cloudflare refused it (3030) |
 | IMG-105 | `image_edit_unsupported` | Editing an image was asked for |
+| IMG-106 | `image_sensitive` | The rules allow it, but it could disturb and "Reduce sensitive content" is on. See SENSITIVE_CONTENT.md |
 | IMG-201 | `image_limit` | The workspace's daily image limit is reached |
 | IMG-202 | `workers_ai_allowance` | The free daily Workers AI allowance is used (3036, or our own budget) |
 | IMG-203 | `image_provider_limit` | Another Cloudflare limit |

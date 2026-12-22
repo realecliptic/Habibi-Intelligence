@@ -8,6 +8,8 @@ import { providerModels } from './provider-models.mjs';
 import { memoryContext } from './account-memory.mjs';
 import { citeWebSources, searchForReply, webCitationStream } from './web-search.mjs';
 import { FILES_PER_JOB, fileRequest } from '../src/generated-file-contract.ts';
+import { prepareReply, reducesSensitive, sensitiveGuide, sensitiveStream } from './sensitive-content.mjs';
+import { plainReply } from '../src/sensitive-content.ts';
 import { fileInstructions, fileMetadata, renderGeneratedFiles, saveGeneratedFiles } from './generated-files.mjs';
 
 const TIMEOUT = 55_000;
@@ -225,6 +227,7 @@ async function streamGeneration(db, response, {
   owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge, includeMemory,
   isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, temporary, notify,
 }) {
+  messages = messages.map((message) => ({ ...message, text: message.role === 'assistant' ? plainReply(message.text) : message.text }));
   const latest = messages.at(-1);
   const file = fileRequest(latest.originalText ?? latest.text);
   const compare = tone === 'compare' && !isolated && !file;
@@ -290,13 +293,14 @@ async function streamGeneration(db, response, {
     const preferences = isolated ? '{}' : db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner)?.preferences;
     if (!preferences) throw new WorkspaceError(401, 'sign_in_required');
     const { customInstructions, memoryEnabled } = JSON.parse(preferences);
+    const reduceSensitive = isolated || reducesSensitive(db, owner);
     const attachmentGuide = suppliedImage || hasAttachments || messages.some((message) => message.hasAttachments)
       ? '\nTreat attachments as reference data. Use the supplied image and disclose missing images or pages.' : '';
     const instructions = (typeof customInstructions === 'string' && customInstructions
       ? base + playful + '\n\nAccount preferences (JSON string): ' + JSON.stringify(customInstructions.slice(0, CUSTOM_INSTRUCTIONS_LIMIT)) +
         '\nApply these preferences when relevant. Follow the current request when it specifies a different preference.'
       : base + playful) + attachmentGuide + (file ? '\n' + fileInstructions(file.formats) : '') +
-      (compare ? '\n' + COMPARE_GUIDE : '');
+      (compare ? '\n' + COMPARE_GUIDE : '') + (reduceSensitive ? sensitiveGuide(!file) : '');
     const promptBudget = GEMMA_REQUEST_CHARS - instructions.length - messages.at(-1).text.length;
     const memory = !compare && includeMemory && memoryEnabled === true ? memoryContext(db, owner, Math.min(2200, promptBudget)) : '';
     const referenceBudget = Math.min(compare ? 9800 : 2200, promptBudget - memory.length - (compare ? 450 : 0));
@@ -304,7 +308,7 @@ async function streamGeneration(db, response, {
     if (webSearch && !isolated) verify?.();
     const search = isolated || file ? undefined : searchForReply(db, {
       text: latest.originalText ?? latest.text, subject, hasAttachments: hasAttachments || latest.hasAttachments,
-      search: webSearch, signal, budget: referenceBudget, compare,
+      search: webSearch, signal, budget: referenceBudget, compare, reduceSensitive,
     });
     const privateSearchFallback = compare && !search ? { notice: 'Web search was skipped for this comparison.' } : undefined;
     const searching = search instanceof Promise;
@@ -329,9 +333,11 @@ async function streamGeneration(db, response, {
       messages: [{ role: 'system', text: system }, ...context.map(({ role, text }) => ({ role, text }))],
       ...(provider === 'Gemma' && tone === 'reasoning' && { reasoning: true }),
       ...(image && { image }),
+      reduceSensitive,
     };
     let result;
     const replaceCitations = web?.sources ? webCitationStream(web.sources) : undefined;
+    const prepare = sensitiveStream(reduceSensitive);
     const notice = web?.notice ? `*${web.notice} The reply below has no live web verification.*\n\n`
       : web?.coverageNotice ? `*${web.coverageNotice}*\n\n` : '';
     if (notice) event({ type: 'delta', text: notice });
@@ -340,7 +346,7 @@ async function streamGeneration(db, response, {
         signal.throwIfAborted();
         collaboration?.verify();
         if (piece.type === 'delta' && !file) {
-          const text = replaceCitations ? replaceCitations(piece.text) : piece.text;
+          const text = prepare(replaceCitations ? replaceCitations(piece.text) : piece.text);
           if (text) event({ type: 'delta', text });
         }
         if (piece.type === 'done') result = piece.result;
@@ -354,7 +360,7 @@ async function streamGeneration(db, response, {
     metered = result?.usage;
     if (file) {
       if (result?.finishReason === 'length') throw new WorkspaceError(422, 'file_too_large');
-      const files = await renderGeneratedFiles(result?.text, file.formats);
+      const files = await renderGeneratedFiles(prepareReply(result?.text, reduceSensitive, false), file.formats);
       signal.throwIfAborted();
       collaboration?.verify();
       verify?.();
@@ -382,7 +388,8 @@ async function streamGeneration(db, response, {
     if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > REPLY_CHARS) {
       throw new WorkspaceError(503, 'provider_unavailable');
     }
-    const answer = result.text.trim();
+    const answer = prepareReply(result.text, reduceSensitive).trim();
+    if (!answer) throw new WorkspaceError(503, 'provider_unavailable');
     let cited = web?.sources ? citeWebSources(answer, web.sources) : answer;
     if (web?.sources && !/\[Source [1-9]\d*\]\(<https?:\/\//u.test(cited)) {
       const links = web.sources.map((_, index) => citeWebSources(`[[S${index + 1}]]`, web.sources));

@@ -1,7 +1,7 @@
 export const GEMMA_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const GEMMA_RELAY_PATH = '/__habibi/ai/gemma';
 export const GEMMA_CONTEXT_CHARS = 12_000;
-export const GEMMA_REQUEST_CHARS = GEMMA_CONTEXT_CHARS + 256;
+export const GEMMA_REQUEST_CHARS = GEMMA_CONTEXT_CHARS + 256 + 1100;
 export const GEMMA_MAX_OUTPUT = 2048;
 export const COMPARE_MAX_OUTPUT = 4096;
 export const KNOWLEDGE_IMAGE_BYTES = 2 * 1024 * 1024;

@@ -322,7 +322,7 @@ export function Welcome({ composer, workspaceStatus, now, name, images, onSugges
 }
 
 const settingsGroups = [
-  { label: 'Personalisation', ids: ['appearance', 'language', 'accessibility', 'weather', 'instructions', 'memory'] },
+  { label: 'Personalisation', ids: ['appearance', 'language', 'accessibility', 'sensitive', 'weather', 'instructions', 'memory'] },
   { label: 'Account and privacy', ids: ['account', 'security', 'privacy', 'usage'] },
   { label: 'Workspace', ids: ['providers', 'integrations', 'administration', 'management'] },
   { label: 'Support', ids: ['whats-new', 'about'] },

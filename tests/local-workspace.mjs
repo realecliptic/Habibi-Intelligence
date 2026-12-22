@@ -79,6 +79,15 @@ if (process.env.HI_FIXTURE_GEMMA === '1') {
         yield { type: 'done', result: { text, finishReason: 'length' } };
         return;
       }
+      if (prompt === 'Sensitive check') {
+        // Follows the account's instruction, if there is one, and swears either way.
+        const covers = messages[0].text.includes('[[sensitive]]');
+        const chunks = ['The battle was long and the losses were heavy. ', ...(covers ? ['\n\n[[sens', 'itive]]\n'] : []), 'Many soldiers ', 'were wounded.',
+          ...(covers ? ['\n[[/sen', 'sitive]]\n\n'] : ['\n\n']), 'One wrote home: “What a fuc', 'king mess.”'];
+        for (const text of chunks) { yield { type: 'delta', text }; await wait(250); }
+        yield { type: 'done', result: { text: chunks.join('') } };
+        return;
+      }
       const text = 'This is a streamed Gemma fixture reply.';
       yield { type: 'delta', text: 'This is a streamed ' };
       await new Promise((resolve) => setTimeout(resolve, prompt === 'Background generation check' ? 4500 : 400));
@@ -115,10 +124,11 @@ const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), cl
     return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' },
       ...(compare ? [{ title: 'Specifications', url: 'https://example.org/specs', excerpt: 'Full model specifications.' }] : [])] };
   } : undefined,
-  flux: fixtureImage ? async (_prompt, stopped) => {
+  flux: fixtureImage ? async (prompt, stopped, reduceSensitive) => {
     const { ms, error, status } = imageSimulation;
     await wait(ms, undefined, { signal: stopped });
     if (error) throw new WorkspaceError(status, error);
+    if (reduceSensitive && prompt.includes('frightening') && !prompt.includes('calm')) throw new WorkspaceError(422, 'image_sensitive');
     return fixtureImage;
   } : undefined,
 });

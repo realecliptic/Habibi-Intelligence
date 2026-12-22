@@ -362,6 +362,8 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
     setReplyDraft({ text: '', replace, ...(imageRun && { image: imageRun.run }), file: Boolean(lastPrompt && !wantsImage && fileRequest(lastPrompt.text)) });
     try {
       const onDelta = (delta: string) => setReplyDraft((draft) => draft && ({ ...draft, text: draft.text + delta }));
+      // A setting changed a moment ago applies to this request.
+      await preferenceQueue.current;
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
       const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
         { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt }, controller.signal,
@@ -576,17 +578,22 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
     });
   }
 
-  function savePreference(changes: Partial<Preferences>) {
+  /** Resolves to whether the account has the change. */
+  function savePreference(changes: Partial<Preferences>): Promise<boolean> {
     const owner = account?.profile.id;
-    if (mode !== 'ready' || !owner) return;
-    preferenceQueue.current = preferenceQueue.current.then(async () => {
-      if (accountId !== owner) return;
+    if (mode !== 'ready' || !owner) return Promise.resolve(false);
+    const saved = preferenceQueue.current.then(async () => {
+      if (accountId !== owner) return false;
       try {
         await workspaceRequest('/preferences', 'PATCH', changes);
+        return true;
       } catch (error) {
         if (accountId === owner) handleError(error);
+        return false;
       }
     });
+    preferenceQueue.current = saved.then(() => undefined);
+    return saved;
   }
 
   return {
