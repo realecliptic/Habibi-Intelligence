@@ -43,7 +43,7 @@ export function ChatFolders({ folders, saved, busy, onClose, onOpen, onSave, onR
   }
 
   return <dialog className="chat-folder-dialog" ref={dialog} aria-labelledby="folder-dialog-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={onClose}>
     <div className="chat-folder-heading">
       <h2 id="folder-dialog-title">{t('Chat folders')}</h2>
       <button type="button" className="icon-button" aria-label={t('Close folders')} onClick={onClose} disabled={busy}><X size={18} /></button>

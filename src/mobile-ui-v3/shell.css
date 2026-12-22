@@ -59,7 +59,8 @@
 }
 .mobile-ui [hidden] { display: none !important; }
 .mobile-ui button { touch-action: manipulation; }
-.mobile-ui .main-panel { position: absolute; inset: 0; display: block; overflow: hidden; background: var(--bg); }
+/* clip, not hidden: Chrome scrolls a hidden panel to show a focused field, which would push the header off the screen. */
+.mobile-ui .main-panel { position: absolute; inset: 0; display: block; overflow: hidden; overflow: clip; background: var(--bg); }
 .mobile-ui .popup-dismiss { z-index: 0; }
 
 /* Header */

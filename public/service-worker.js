@@ -1,4 +1,4 @@
-const CACHE = 'hi-offline-v3';
+const CACHE = 'hi-offline-v4';
 const shell = ['/pwa/offline', '/pwa/offline.js', '/pwa/offline.css', '/pwa/vault.js', '/pwa/icon-192.png',
   '/pwa/register.js', '/pwa/mobile-ui-v2.css'];
 const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
@@ -37,7 +37,7 @@ self.addEventListener('push', (event) => event.waitUntil((async () => {
     || !targetPattern.test(message.path)) return;
   if (message.badge === true && typeof navigator.setAppBadge === 'function') await navigator.setAppBadge().catch(() => {});
   await self.registration.showNotification(message.title, {
-    body: message.body, tag: 'hi-' + message.id, icon: '/pwa/icon-192.png', data: { path: message.path },
+    body: message.body, tag: 'hi-' + message.id, icon: '/pwa/icon-192.png', badge: '/pwa/badge-96.png', data: { path: message.path },
   });
 })()));
 

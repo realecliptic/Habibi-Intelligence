@@ -40,6 +40,8 @@ export function Sheet({ title, onClose, children, className = '' }: { title: Rea
 
   return <dialog className={`sheet glass-surface ${className}`} ref={sheet} aria-labelledby="sheet-title"
     onCancel={(event) => { event.preventDefault(); dismiss(); }}
+    // Android closes a dialog itself, without asking first, when Back is pressed twice in a row.
+    onClose={() => { if (!closing.current) onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
     <div className="sheet-body">
       <header className="sheet-header" data-drag-handle>

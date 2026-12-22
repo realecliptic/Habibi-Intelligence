@@ -33,7 +33,7 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   '/providers/chatgpt.svg', '/providers/claude.svg', '/site/gemini.webp', '/site/lake.webp',
   ...['chat', 'today', 'welcome', 'desktop'].flatMap((name) => ['dark', 'light'].map((scheme) => `/site/app-${name}-${scheme}.webp`)),
   '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
-  '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png',
+  '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png', '/pwa/badge-96.png',
   '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js', '/pwa/mobile-ui-v2.css']);
 
 function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
