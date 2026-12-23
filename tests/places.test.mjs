@@ -366,7 +366,7 @@ test('Location Services from question to cards', { timeout: 120_000 }, async (t)
     const facts = await chat(member, 'How far is London from me, what’s the weather here and where am I?', [[['calculate_distance', { to: 'London' }], ['get_weather', {}], ['get_user_area', {}]], 'About 99 miles.']);
     assert.match(facts.outputs[0].straight_line, /^\d+ miles$/u);
     assert.equal(facts.outputs[1].current.temperature_2m, 7.4);
-    assert.equal(facts.outputs[2].area, 'South Kesteven');
+    assert.equal(facts.outputs[2].area, 'Grantham');
     const forecast = services.log.findLast(({ service }) => service === 'forecast').query;
     assert.equal(forecast.latitude, home.latitude.toFixed(2));
     const off = await chat(member, 'What’s the weather here?', [[['get_weather', {}]], 'Which town?'], { location: { ...on, weather: false } });
@@ -445,6 +445,14 @@ test('Location Services from question to cards', { timeout: 120_000 }, async (t)
     const { headers, query } = services.log.findLast(({ service }) => service === 'osm');
     assert.match(headers['user-agent'], /HabibiIntelligence/u);
     assert.ok(query.viewbox.split(',').every((value) => value.split('.')[1].length <= 3));
+  });
+
+  await t.test('names the town around a position, or the district in the countryside', async () => {
+    const near = async (nearby) => { services.state.nearby = nearby; try { return await createAreas(services.areas).nameOf(home); } finally { delete services.state.nearby; } };
+    assert.equal(await near([{ bua: 'Leeds (Leeds)', admin_district: 'Leeds', distance: 18 }]), 'Leeds');
+    assert.equal(await near([{ bua: 'City of Westminster', admin_district: 'Westminster', distance: 13 }, { bua: 'Islington', admin_district: 'Islington', distance: 1400 }]), 'City of Westminster');
+    assert.equal(await near([{ bua: null, admin_district: 'Highland', distance: 6000 }]), 'Highland');
+    assert.equal(await near([]), undefined);
   });
 
   await t.test('logs hold no position, place or question', () => {

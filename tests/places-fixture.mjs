@@ -72,8 +72,8 @@ export async function startPlaces() {
         { name: 'Remote Fell', admin1: 'Scotland', country: 'United Kingdom', country_code: 'GB', latitude: 58.2, longitude: -5.1, timezone: 'Europe/London' },
       ].filter((area) => area.name.toLowerCase() === name) });
     }
-    if (service === 'postcodes' && rest[0] === 'postcodes') return rest[1] === 'NG316AA' ? send(200, { result: { postcode: 'NG31 6AA', admin_district: 'South Kesteven', latitude: member.latitude, longitude: member.longitude } }) : send(404, {});
-    if (service === 'postcodes') return send(200, { result: [{ outcode: 'NG31', admin_district: ['South Kesteven'] }] });
+    if (service === 'postcodes' && rest[1]) return rest[1] === 'NG316AA' ? send(200, { result: { postcode: 'NG31 6AA', admin_district: 'South Kesteven', latitude: member.latitude, longitude: member.longitude } }) : send(404, {});
+    if (service === 'postcodes') return send(200, { result: state.nearby ?? [{ postcode: 'NG32 9ZZ', bua: null, admin_district: 'South Kesteven', distance: 900 }, { postcode: 'NG31 6AA', bua: 'Grantham', admin_district: 'South Kesteven', distance: 16 }] });
     if (service === 'forecast') return send(200, { current: { temperature_2m: 7.4, weather_code: 3 }, daily: { temperature_2m_max: [9, 8, 7, 9] } });
     return send(404, {});
   });
