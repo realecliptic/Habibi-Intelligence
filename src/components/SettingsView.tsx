@@ -1,5 +1,5 @@
 import {
-  Accessibility, Activity, Brain, CircleHelp, CloudSun, ExternalLink, EyeOff, KeyRound, Languages, LayoutDashboard,
+  Accessibility, Activity, Brain, CalendarDays, CircleHelp, CloudSun, ExternalLink, EyeOff, KeyRound, Languages, LayoutDashboard,
   ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
 } from '../icons';
 import { useRef, type ComponentType } from 'react';
@@ -19,6 +19,7 @@ import { useCopy } from '../workspace-language';
 import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } from './PersonalizationSettings';
 import { CustomInstructions } from './CustomInstructions';
 import { ProviderIntegrations } from './ProviderIntegrations';
+import { CalendarIntegration, CalendarSettings } from './CalendarSettings';
 import { SensitiveContentSetting } from './SensitiveContent';
 import { MemorySettings } from './MemorySettings';
 import { DevicePermissions } from './DevicePermissions';
@@ -41,6 +42,8 @@ export const settingsNavigation = [
   { id: 'management', label: 'Access', icon: UsersRound },
   { id: 'providers', label: 'Providers', icon: Plug },
   { id: 'integrations', label: 'Integrations', icon: KeyRound },
+  // Opened from Integrations, so the lists leave it out.
+  { id: 'calendar', label: 'Google Calendar', icon: CalendarDays },
   { id: 'whats-new', label: 'What’s new', icon: Megaphone },
   { id: 'about', label: 'About', icon: CircleHelp },
 ];
@@ -59,6 +62,8 @@ type SettingsViewProps = {
   onWeatherChange: (value: WeatherPreferences) => void;
   onReduceSensitiveChange: (value: boolean) => void;
   device: DeviceExperience;
+  /** How a visit to Google's consent screen ended. */
+  calendarResult?: string;
   mobileNavigation?: ComponentType<MobileSettingsNavigationProps>;
 };
 
@@ -70,16 +75,18 @@ export type MobileSettingsNavigationProps = {
 };
 
 export function SettingsView({ appearance, onReduceSensitiveChange, onAppearanceChange, workspaceMode, available, account, onImport, onProviderState,
-  activeSection, onSectionChange, weatherPreferences, onWeatherChange, device, mobileNavigation: MobileNavigation }: SettingsViewProps) {
+  activeSection, onSectionChange, weatherPreferences, onWeatherChange, device, calendarResult, mobileNavigation: MobileNavigation }: SettingsViewProps) {
   const t = useCopy();
   const scroll = useRef<HTMLElement>(null);
   const admin = account?.role === 'admin';
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
     (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
-    (id !== 'integrations' || account?.personalIntegrations) && (id !== 'memory' || account?.memorySupported) &&
+    (id !== 'integrations' || account?.personalIntegrations || account?.calendarSupported) && (id !== 'calendar' || account?.calendarSupported) && (id !== 'memory' || account?.memorySupported) &&
     (id !== 'sensitive' || workspaceMode === 'guest' || account?.sensitiveContentSupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
+  const listed = sections.filter(({ id }) => id !== 'calendar');
+  const place = selected === 'calendar' ? 'integrations' : selected;
   const overview = Boolean(MobileNavigation && activeSection === 'overview');
   function selectSection(section: string) {
     onSectionChange(section);
@@ -96,13 +103,13 @@ export function SettingsView({ appearance, onReduceSensitiveChange, onAppearance
 
       <div className="settings-layout">
         {MobileNavigation ? <MobileNavigation sections={sections} selected={selected} overview={overview} select={selectSection} /> : <>
-        <select className="settings-mobile-nav" aria-label={t('Settings sections')} value={selected}
+        <select className="settings-mobile-nav" aria-label={t('Settings sections')} value={place}
           onChange={(event) => selectSection(event.currentTarget.value)}>
-          {sections.map(({ id, label }) => <option key={id} value={id}>{t(label)}</option>)}
+          {listed.map(({ id, label }) => <option key={id} value={id}>{t(label)}</option>)}
         </select>
         <nav className="settings-nav" aria-label={t('Settings sections')}>
-          {sections.map(({ id, label, icon: Icon }) => (
-            <button type="button" className={selected === id ? 'current' : ''} aria-current={selected === id ? 'true' : undefined}
+          {listed.map(({ id, label, icon: Icon }) => (
+            <button type="button" className={place === id ? 'current' : ''} aria-current={place === id ? 'true' : undefined}
               aria-controls={id} key={id} onClick={() => selectSection(id)}>
               <Icon size={17} aria-hidden="true" />{t(label)}
             </button>
@@ -204,10 +211,16 @@ export function SettingsView({ appearance, onReduceSensitiveChange, onAppearance
             ))}
           </section>
 
-          {account?.personalIntegrations && <section className="settings-section" id="integrations" hidden={selected !== 'integrations'}>
+          {(account?.personalIntegrations || account?.calendarSupported) && <section className="settings-section" id="integrations" hidden={selected !== 'integrations'}>
             <div className="setting-title"><div><h2>{t('Integrations')}</h2>
-              <p>{t('Connect your own API keys to use these providers in chat.')}</p></div></div>
-            {selected === 'integrations' && <ProviderIntegrations key={account.profile.id} onProviderState={onProviderState} />}
+              {account.personalIntegrations && <p>{t('Connect your own API keys to use these providers in chat.')}</p>}</div></div>
+            {selected === 'integrations' && account.calendarSupported && <CalendarIntegration onOpen={() => selectSection('calendar')} />}
+            {selected === 'integrations' && account.personalIntegrations && <ProviderIntegrations key={account.profile.id} onProviderState={onProviderState} />}
+          </section>}
+
+          {account?.calendarSupported && <section className="settings-section" id="calendar" hidden={selected !== 'calendar'}>
+            {selected === 'calendar' && <CalendarSettings key={account.profile.id} result={calendarResult} available={available}
+              onBack={MobileNavigation ? undefined : () => selectSection('integrations')} />}
           </section>}
 
           <section className="settings-section" id="whats-new" hidden={selected !== 'whats-new'}>

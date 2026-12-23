@@ -8,7 +8,7 @@ export function proposalView(row) {
     id: row.id, kind: row.kind, status: waiting && row.expires < Date.now() ? 'expired' : row.status, revision: row.revision, expires: row.expires,
     scope: data.scope, recurring: data.recurring === true, before: data.before, after: data.after, calendarName: data.calendarName, hex: data.hex,
     conflicts: data.conflicts ?? [], notify: data.notify === true, guestCopy: data.guestCopy === true,
-    ...(row.status === 'choose' && { options: data.options }), ...(data.event && { event: data.event }), ...(data.error && { error: data.error }),
+    ...(data.eventId && { target: data.eventId }), ...(row.status === 'choose' && { options: data.options }), ...(data.event && { event: data.event }), ...(data.error && { error: data.error }),
   };
 }
 

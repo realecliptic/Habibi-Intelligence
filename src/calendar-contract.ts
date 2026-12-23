@@ -95,6 +95,8 @@ export interface CalendarProposal {
   notify: boolean;
   /** The event belongs to someone else, so a deletion only removes this member's copy. */
   guestCopy: boolean;
+  /** The event that would change. */
+  target?: string;
   options?: CalendarEvent[];
   /** Set once Google has confirmed the change. */
   event?: CalendarEvent;
@@ -135,5 +137,5 @@ export interface CalendarAgenda {
   timeZone: string;
   date: string;
   /** Today from now on, then the next seven days. */
-  events: CalendarEvent[];
+  events: (CalendarEvent & { overlaps: CalendarConflict[] })[];
 }

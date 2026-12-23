@@ -16,11 +16,11 @@ export class GenerationError extends Error {
 
 export async function streamReply(
   id: string, promptId: string, tone: string, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
-  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void, onSearch?: (active: boolean) => void,
+  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
 ): Promise<SavedMessage> {
   const action = replacement ? 'regenerate' : 'generate';
   try {
-    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta, onSearch);
+    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta, onSearch, onCalendar);
   } catch (error) {
     if (signal.aborted || !(error instanceof GenerationError) || !['generation_connection_lost', 'generation_in_progress', 'storage_unavailable'].includes(error.code)) throw error;
     onRecover?.();
@@ -63,13 +63,13 @@ export async function recoverGeneration(id: string, promptId: string, signal: Ab
 
 export function streamTemporaryReply(
   provider: SaveProvider, context: { messages: (Pick<SavedMessage, 'role' | 'text'> & { originalText?: string })[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
-  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, onSearch?: (active: boolean) => void,
+  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
 ) {
-  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, onSearch);
+  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, onSearch, onCalendar);
 }
 
 export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>,
-  onDelta: (text: string) => void, onSearch?: (active: boolean) => void,
+  onDelta: (text: string) => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
 ) {
   const idle = new AbortController();
   let timeout: ReturnType<typeof setTimeout>;
@@ -115,6 +115,8 @@ export async function streamGeneration(path: string, body: object, signal: Abort
         const event = JSON.parse(line) as GenerationEvent;
         if (event.type === 'search') onSearch?.(event.active);
         if (event.type === 'delta') delta += event.text;
+        // What was written before looking something up isn't part of the answer.
+        if (event.type === 'calendar') { delta = ''; onCalendar?.(); }
         if (event.type === 'error') throw new GenerationError(event.code);
         if (event.type === 'file_chunk') {
           encodedSize += event.data.length;

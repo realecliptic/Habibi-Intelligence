@@ -3,7 +3,7 @@ import { KEY_PROVIDERS } from '../../src/workspace-contract.ts';
 import { connectedProviders } from '../provider-credentials.mjs';
 import { WorkspaceError } from '../storage.mjs';
 import { calendarError, createConnections } from './connection.mjs';
-import { mergeDraft, validDraft } from './events.mjs';
+import { mergeDraft, occupies, validDraft } from './events.mjs';
 import { googleCalendarClient } from './google.mjs';
 import { createProposals } from './proposals.mjs';
 import { createReader } from './reading.mjs';
@@ -51,8 +51,12 @@ export function createCalendar(db, config, { usageKey, lessonSchedule }) {
     const date = localTime(now, timeZone).slice(0, 10);
     const entries = (await connections.calendars(owner)).filter((entry) => entry.enabled);
     const { events } = await reader.list(owner, entries, { start: toInstant(date, timeZone), end: toInstant(addDays(date, 8), timeZone) });
-    return { timeZone, date, events: events.filter((event) => !event.declined && Date.parse(event.endsAt) > now).slice(0, 40)
-      .map((event) => ({ ...event, description: '', attendees: [], guests: [] })) };
+    const coming = events.filter((event) => !event.declined && Date.parse(event.endsAt) > now).slice(0, 40);
+    const taken = [...coming.filter((event) => occupies(event) && !event.allDay),
+      ...(lessonsBetween(owner, date, addDays(date, 8)) ?? []).map((lesson) => ({ ...lesson, title: lesson.subject, lesson: true }))];
+    return { timeZone, date, events: coming.map((event) => ({ ...event, description: '', attendees: [], guests: [],
+      overlaps: event.allDay || !occupies(event) ? [] : taken.filter((other) => other !== event && Date.parse(other.startsAt) < Date.parse(event.endsAt) &&
+        Date.parse(other.endsAt) > Date.parse(event.startsAt)).slice(0, 3).map(({ title, startsAt, endsAt, lesson }) => ({ title, startsAt, endsAt, ...(lesson && { lesson }) })) })) };
   }
 
   /** A change the member starts from an event card. It goes through the same preview and approval as the AI's. */

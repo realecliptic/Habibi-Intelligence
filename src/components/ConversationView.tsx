@@ -3,6 +3,7 @@ import { ImageReply } from './ImageReply';
 import { ReplyIssue, type ReplyProblem } from './ReplyIssue';
 import type { ImageRun } from '../image-generation/progress';
 import { FileReply } from './FileReply';
+import { CalendarItems } from './CalendarCards';
 import { MessageAttachment } from './Attachments';
 import { plainReply } from '../sensitive-content';
 import { useCopy } from '../workspace-language';
@@ -34,6 +35,7 @@ type ConversationViewProps = {
   recovering?: boolean;
   filePending?: boolean;
   searching?: boolean;
+  checkingCalendar?: boolean;
   imageScope?: { owner: string; id: string };
   onImageRegenerate?: (prompt: string) => void;
   onImageRevise?: (prompt: string) => void;
@@ -57,7 +59,7 @@ type ConversationViewProps = {
 
 export function ConversationView({ conversation, searchHit, messages, composer, copied, copyMessage,
   saved, actions, workspaceStatus, partialReply, onRegenerate, onRetry, onContinue, temporary, archived, busy, onEdit,
-  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imageRun, replyProblem, imageScope, onImageRegenerate, onImageRevise, recovering, searching, filePending, pendingNote,
+  canEditMessage, preserveFollowingMessages, onDeleteMessage, onBranch, onFeedback, imageRun, replyProblem, imageScope, onImageRegenerate, onImageRevise, recovering, searching, checkingCalendar, filePending, pendingNote,
 }: ConversationViewProps) {
   const t = useCopy();
   const speech = useReadAloud();
@@ -220,6 +222,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   </form> : message.text && <p>{message.text}</p>}
                   {message.generatedFiles?.map((file) => <FileReply key={file.id} file={file}
                     path={imageScope && message.id ? `/generated-file/${imageScope.owner}/${imageScope.id}/${message.id}/${file.id}` : undefined} />)}
+                  {message.calendar && <CalendarItems items={message.calendar.items} message={message.id} conversation={temporary ? undefined : imageScope?.id} />}
                   {message.attachments?.map((file, index) => <MessageAttachment key={file.name + index} file={file} />)}
                   {message.finishReason === 'length' && <div className="reply-limit">
                     {mobile && <Info size={17} aria-hidden="true" />}<span>{t('The model reached the reply limit.')}</span>
@@ -270,7 +273,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                   <div className="message-label">Habibi Intelligence</div>
                   {imageRun ? <ImageReply key={imageRun.startedAt} run={imageRun} busy regenerate={onImageRegenerate && (() => undefined)} revise={onImageRevise && (() => undefined)} />
                     : partialReply ? <Suspense fallback={<p>{plainReply(partialReply, true)}</p>}><ReplyMarkdown text={partialReply} streaming /></Suspense>
-                    : !recovering && <PreparingResponse searching={searching} filePending={filePending} />}
+                    : !recovering && <PreparingResponse searching={searching} calendar={checkingCalendar} filePending={filePending} />}
                   {recovering && !imageRun && <p className="response-status" role="status">{t('Reconnecting to your reply…')}</p>}
                 </div>
               </article>
@@ -302,7 +305,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
   );
 }
 
-function PreparingResponse({ searching, filePending }: { searching?: boolean; filePending?: boolean }) {
+function PreparingResponse({ searching, calendar, filePending }: { searching?: boolean; calendar?: boolean; filePending?: boolean }) {
   const t = useCopy();
   const [step, setStep] = useState(0);
   useEffect(() => {
@@ -312,11 +315,11 @@ function PreparingResponse({ searching, filePending }: { searching?: boolean; fi
     const timer = window.setInterval(() => setStep((current) => (current + 1) % replyProgress.length), 3200);
     return () => window.clearInterval(timer);
   }, [filePending, searching]);
-  const status = filePending ? 'Creating your file…' : searching ? 'Searching the web…' : 'Preparing a response…';
+  const status = filePending ? 'Creating your file…' : searching ? 'Searching the web…' : calendar ? 'Checking your calendar…' : 'Preparing a response…';
   return (
     <div className="response-status" role="status">
       <span className="response-dots" aria-hidden="true"><i /><i /><i /></span>
-      {filePending || searching ? <span>{t(status)}</span> : <>
+      {filePending || searching || calendar ? <span>{t(status)}</span> : <>
         <span className="response-status-accessible">{t(status)}</span>
         <span aria-hidden="true">{t(replyProgress[step])}</span>
       </>}
