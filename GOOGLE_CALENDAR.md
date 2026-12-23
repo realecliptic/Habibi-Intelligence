@@ -2,7 +2,7 @@
 
 Members can connect their Google Calendar under **Settings → Integrations → Google Calendar**, then see, add, change and delete events in chat. Every change needs their approval on a card first. The design and the reasons behind it are in [the design document](docs/superpowers/specs/2026-12-23-google-calendar-design.md).
 
-**Status: not released. Nothing in Google Cloud has been set up yet.** Without the two settings below the integration stays hidden.
+**Status: released on 23 December 2026. It appears once the owner has finished the Google Cloud setup below.** Without the two settings below the integration stays hidden.
 
 ## Architecture
 
@@ -95,7 +95,7 @@ The privacy policy explains this under **Google Calendar**, including Google's L
 
 ## Release
 
-Not before the owner has reviewed it. Worker first (the Gemma relay has to accept tools), then the Pi. The database moves from schema 20 to 21.
+Worker first (the Gemma relay has to accept tools), then the Pi. The database moves from schema 20 to 21.
 
 1. Release the Worker as usual. With the old Pi nothing changes for members.
 2. Use the two Pi scripts from [Cross-Account Protection](CROSS_ACCOUNT_PROTECTION.md#release), with schema 20 as the old version, 21 as the new one and `rollback-v21.sql` as the way back. The rehearsal runs on a copy.
