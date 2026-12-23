@@ -22,7 +22,7 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
   const logs = [];
   for (const level of ['warn', 'info']) t.mock.method(console, level, (line) => logs.push(line));
   const finished = await readFile(new URL('./fixtures/flux-1024.jpg', import.meta.url));
-  const state = { logs, finished, subject: 'LOOKUP Bose S1 Pro+ speaker | bose s1 pro+ | Speaker', choice: '1, 0 | black box, three round knobs on the side.', verdict: 'ALLOW', photoSize: [504, 400], photoType: 'image/avif',
+  const state = { logs, finished, subject: 'LOOKUP Bose S1 Pro+ speaker | bose s1 pro+ | Speaker', choice: '1, 0 | black box, three round knobs on the side, and a central logo.', verdict: 'ALLOW', photoSize: [504, 400], photoType: 'image/avif',
     searchStatus: 200, results: [
       page('www.bose.com', { image: 'https://assets.bose.example/front.avif', extras: { imageLinks: ['https://assets.bose.example/logo.svg', 'https://assets.bose.example/side.avif'] } }),
       page('shop.example.org', { image: 'https://cdn.example.org/speaker.jpg?' + 'v'.repeat(600) }),
