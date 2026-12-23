@@ -37,7 +37,7 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
     }
     state.gemma.push(input);
     const guide = input.messages[0].content;
-    return { response: guide.startsWith('You prepare') ? state.subject : guide.startsWith('You choose') ? state.choice : state.verdict };
+    return { response: guide.startsWith('You prepare') ? state.subject : guide.startsWith('You choose') ? state.choices?.shift() ?? state.choice : state.verdict };
   } };
   const binding = { input: (stream) => ({ transform: (options) => ({ async output() {
     assert.ok(options.width < 512 && options.height < 512);
@@ -89,6 +89,19 @@ test('the best pages offer a second photo before weaker pages offer any', async 
   state.results = Array.from({ length: 7 }, (_, index) => page(`page${index}.example.org`, { image: `https://cdn.example.org/${index}a.jpg`, extras: { imageLinks: [`https://cdn.example.org/${index}b.jpg`] } }));
   await draw('Bose S1 Pro+');
   assert.deepEqual(state.downloads.map((url) => url.slice(-6, -4)), ['0a', '1a', '2a', '3a', '0b', '1b']);
+});
+
+test('more photos from the same search get a chance when none of the first fits', async (t) => {
+  const { state, draw } = await relay(t);
+  state.results = Array.from({ length: 7 }, (_, index) => page(`page${index}.example.org`, { image: `https://cdn.example.org/${index}a.jpg`, extras: { imageLinks: [`https://cdn.example.org/${index}b.jpg`] } }));
+  state.choices = ['NONE', '0 | black box'];
+  const drawn = await draw('Bose S1 Pro+');
+  assert.deepEqual(drawn.bytes, state.finished);
+  assert.deepEqual([state.searches.length, state.downloads.length], [1, 12]);
+  assert.deepEqual(drawn.report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
+  state.choices = ['NONE', 'NONE', '0'];
+  assert.equal((await draw('Bose S1 Pro+')).error, 'image_reference_missing');
+  assert.equal(state.downloads.length, 12);
 });
 
 test('ordinary descriptions are drawn as before and give the search back', async (t) => {
