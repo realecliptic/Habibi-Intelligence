@@ -73,6 +73,8 @@ Never put the secret in Git, a chat or the Worker.
 
 Suggested path: stay in **Testing** while you try it, then publish. Verification is optional below 100 people. It would remove the warning page. The verification of Google Sign-In does not cover this: it is a different project and these scopes are new.
 
+Google's connections page can show the sign-in and calendar projects as one entry (seen on 23 December 2026). They stay separate projects: **Disconnect** in Settings only ends calendar access, while removing the whole entry at Google also ends the sign-in and signs the member out. The app name at Google must match the name on the home page and in the privacy policy exactly.
+
 ### Applying for verification
 
 Only the owner submits this. Google says the review can take up to 10 days, and replies come by email.
