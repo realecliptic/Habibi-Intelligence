@@ -337,6 +337,30 @@ h1 { font-size: clamp(3rem, 1.75rem + 4.4vw, 6rem); font-weight: 640; line-heigh
 .day-slider input::-moz-range-thumb { width: 38px; height: 26px; border: 0; border-radius: 13px; background: #fff; box-shadow: 0 3px 12px rgb(0 0 0 / 34%); }
 .day .caption { margin-top: 20px; color: rgb(255 255 255 / 88%); }
 
+/* Google Calendar */
+.agenda { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: clamp(40px, 6vw, 88px); padding: clamp(100px, 13vw, 190px) 0 clamp(60px, 7vw, 100px); }
+.agenda-name { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; color: var(--soft); font-weight: 560; letter-spacing: -.015em; }
+.agenda h2 { font-size: clamp(2.35rem, 4.1vw, 4rem); }
+.agenda .lead { margin-top: 20px; }
+.agenda-copy dl { margin-top: 30px; }
+.agenda-copy dl > div { padding: 18px 0; border-top: 1px solid var(--line); }
+.agenda-copy dt { font-size: 1.18rem; font-weight: 590; letter-spacing: -.024em; }
+.agenda-copy dd { margin-top: 4px; color: var(--soft); }
+.agenda-demo { display: grid; gap: 20px; font-size: 17px; }
+.agenda-card { padding: 22px 24px; border-radius: 26px; background: light-dark(#fff, #1d1c23); box-shadow: 0 0 0 1px var(--line), 0 40px 80px -40px light-dark(rgb(48 24 96 / 34%), rgb(0 0 0 / 80%)); }
+.agenda-card small { color: var(--muted); font-size: 14.5px; }
+.agenda-card b { display: block; margin-top: 4px; font-size: 1.5rem; font-weight: 600; letter-spacing: -.034em; }
+.agenda-card dl { margin: 14px 0 16px; }
+.agenda-card dl > div { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.agenda-card dt, .agenda-card > p { color: var(--muted); }
+.agenda-card dd { font-variant-numeric: tabular-nums; }
+.agenda-card :is(del, span) { display: inline-block; }
+.agenda-card del { margin-right: 8px; color: var(--muted); }
+.agenda-card > p { font-size: 15.5px; }
+.agenda-card .agenda-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.agenda-actions i { padding: 10px 18px; border-radius: 22px; background: light-dark(rgb(28 18 48 / 6%), rgb(255 255 255 / 9%)); color: var(--text); font-style: normal; font-weight: 560; }
+.agenda-actions i:last-child { background: var(--accent-fill); color: #fff; }
+
 /* Make it yours */
 [data-accent="blue"] { --glow-a: #2f5fe0; --glow-b: #2a3fb0; --glow-c: #3f8ee8; --mark-from: #a9ceff; --mark-to: #4a86ee; --accent: light-dark(#2558c7, #9cc4ff); --accent-fill: #2b5fcf; }
 [data-accent="teal"] { --glow-a: #0c8a7c; --glow-b: #125a80; --glow-c: #1ba3a8; --mark-from: #92ecda; --mark-to: #16a08f; --accent: light-dark(#0b6b60, #7fe3d0); --accent-fill: #0d7468; }
@@ -509,7 +533,7 @@ h1 { font-size: clamp(3rem, 1.75rem + 4.4vw, 6rem); font-weight: 640; line-heigh
   .device-demo { --device: clamp(280px, 40vh, min(100vw - 2 * var(--gutter), 340px)); }
   .model-orbit > .orbits { width: 760px; }
   .orbit-logos i:nth-child(1) { left: 9%; } .orbit-logos i:nth-child(2) { left: 20%; top: 8%; } .orbit-logos i:nth-child(3) { right: 9%; } .orbit-logos i:nth-child(4) { right: 20%; }
-  .more, .privacy-grid, .start-paths, .faq, .yours-grid { grid-template-columns: minmax(0, 1fr); }
+  .more, .privacy-grid, .start-paths, .faq, .yours-grid, .agenda { grid-template-columns: minmax(0, 1fr); }
   .more { display: flex; flex-direction: column-reverse; align-items: stretch; }
   .more-image { margin-inline: calc(var(--gutter) * -1); }
   .more-image img { height: 118vw; max-height: 620px; border-radius: 0; }

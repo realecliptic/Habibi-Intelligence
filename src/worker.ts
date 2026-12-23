@@ -34,7 +34,7 @@ interface WorkerEnvironment extends RiscEnvironment, GuestEnvironment {
 const PUBLIC_HOST = 'intelligence.habibiland.org';
 const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '/habibi-intelligence-mark.svg',
   '/habibi-intelligence-mark.png', '/google-login.js', '/two-factor.js', '/google-login.css', '/google-access.css', '/site.css', '/home.css', '/home.js',
-  '/providers/chatgpt.svg', '/providers/claude.svg', '/site/gemini.webp', '/site/lake.webp',
+  '/providers/chatgpt.svg', '/providers/claude.svg', '/providers/google-calendar.svg', '/site/gemini.webp', '/site/lake.webp',
   ...['chat', 'today', 'welcome', 'desktop'].flatMap((name) => ['dark', 'light'].map((scheme) => `/site/app-${name}-${scheme}.webp`)),
   '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
   '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png', '/pwa/badge-96.png',
