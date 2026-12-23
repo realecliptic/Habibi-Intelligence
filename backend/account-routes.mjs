@@ -112,7 +112,7 @@ export function accountRoute(db, { method, path, body, identity, token, subjectF
 }
 
 
-export async function exportAccount(db, response, { identity, subject, token }) {
+export async function exportAccount(db, response, { identity, subject, token, calendar }) {
   const { owner, email, role } = identity;
   const { subject: googleSubject } = db.prepare('SELECT subject FROM google_accounts WHERE owner = ?').get(owner);
   const { preferences } = db.prepare('SELECT preferences FROM accounts WHERE id = ?').get(owner);
@@ -128,6 +128,7 @@ export async function exportAccount(db, response, { identity, subject, token }) 
     usage: getUsage(db, subject, owner),
     models: modelUsage(db, subject),
     sessions: activeSessions(db, identity),
+    googleCalendar: calendar?.summary(owner) ?? null,
     googleSecurityEvents: accountSecurityEvents(db, owner),
     usageLog: db.prepare(`
       SELECT provider, model, timestamp, status, CASE WHEN tokens_known = 1 THEN tokens END AS tokens

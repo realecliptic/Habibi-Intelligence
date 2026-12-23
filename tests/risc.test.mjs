@@ -385,7 +385,7 @@ test('schema 20 can be rolled back and applied again without touching accounts o
   assert.equal(raw.prepare("SELECT count(*) AS total FROM sqlite_master WHERE name LIKE '%risc%' OR name LIKE 'ended_%' OR name = 'google_protection'").get().total, 0);
   raw.close();
   db = openWorkspace(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 20);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 21);
   assert.equal(getConversation(db, owner, id).title, 'Before');
   db.close();
 });

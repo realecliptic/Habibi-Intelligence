@@ -7,7 +7,7 @@ export function integrationEncryptionKey(usageKey) {
   return Buffer.from(hkdfSync('sha256', Buffer.from(usageKey, 'hex'), Buffer.alloc(0), 'habibi-provider-keys-v1', 32));
 }
 
-function seal(secret, bytes, owner, provider) {
+export function seal(secret, bytes, owner, provider) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', bytes, nonce);
   cipher.setAAD(Buffer.from(owner + ':' + provider));
@@ -15,7 +15,7 @@ function seal(secret, bytes, owner, provider) {
   return Buffer.concat([nonce, cipher.getAuthTag(), data]).toString('base64url');
 }
 
-function unseal(encrypted, bytes, owner, provider) {
+export function unseal(encrypted, bytes, owner, provider) {
   const data = Buffer.from(encrypted, 'base64url');
   const cipher = createDecipheriv('aes-256-gcm', bytes, data.subarray(0, 12));
   cipher.setAAD(Buffer.from(owner + ':' + provider));

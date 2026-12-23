@@ -39,6 +39,10 @@ import {
   branchConversation, editConversationMessage, listFolders, organizeConversation, removeFolder, saveFolder, setReplyFeedback,
 } from './conversation-tools.mjs';
 import { adapters } from './provider-contract.ts';
+import { createCalendar } from './calendar/index.mjs';
+import { pruneCalendar } from './calendar/proposals.mjs';
+import { configuredCalendar } from './calendar/google.mjs';
+import { CALENDAR_PATH } from '../src/calendar-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { createExaSearch, updateWebSearchSettings, webSearchAnalytics } from './web-search.mjs';
 import { configuredNotifications, notificationRoute, queueNotification, startPushDelivery } from './notifications.mjs';
@@ -317,7 +321,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  verifySecurityEvent = securityEventVerifier(clientId), knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null }) {
+  verifySecurityEvent = securityEventVerifier(clientId), knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null, calendarAccess }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -325,6 +329,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
   const auth = { clientId, verify: verifyGoogle };
   const mfaKey = mfaEncryptionKey(usageKey);
   const providerKey = integrationEncryptionKey(usageKey);
+  const calendar = calendarAccess && createCalendar(db, calendarAccess, { usageKey, lessonSchedule });
   const expected = Buffer.from('Bearer ' + key);
   const server = createServer({ requestTimeout: 12_000, headersTimeout: 8000 }, async (request, response) => {
     try {
@@ -384,6 +389,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const { duplicate, results, effects } = applySecurityEvent(db, clientId, claims);
         for (const { kind, owner } of effects) {
           if (kind === 'sessions_ended') stopAccountGenerations(owner);
+          // Whoever took over the account must not keep a way into the calendar.
+          else if (kind === 'taken_over') await calendar?.disconnect(owner);
           else if (push) queueNotification(db, owner, 'security', randomUUID(), '/workspace?settings=security');
         }
         // The audit log records what happened, never the token or who it was about.
@@ -425,6 +432,14 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       const identity = readSession(db, token);
       const { owner } = identity;
       const accountId = request.headers['x-hi-account'];
+      if (path === CALENDAR_PATH + '/callback' && method === 'POST') {
+        // The browser comes back from Google without the account header. The state is bound to this session instead.
+        if (!calendar) fail(404, 'route_not_found');
+        const answer = await readJson(request);
+        enforceRequestLimit(db, 'calendar-connect:' + subjectFor(owner), 10);
+        send(response, 200, { result: await calendar.finish(identity, answer, () => readSession(db, token)) });
+        return;
+      }
       if (path === '/auth/session' && method === 'GET') {
         if (accountId !== undefined && accountId !== owner) fail(401, 'sign_in_required');
         send(response, 200, { signedIn: true, ...providerState(db, owner) });
@@ -578,6 +593,13 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, { connections: listConnections(db, owner), ...providerState(db, owner) });
         return;
       }
+      if (path === CALENDAR_PATH || path.startsWith(CALENDAR_PATH + '/')) {
+        if (!calendar) fail(404, 'route_not_found');
+        if (path === CALENDAR_PATH + '/connect') enforceRequestLimit(db, 'calendar-connect:' + subject, 10);
+        if (method === 'DELETE') stopAccountGenerations(owner);
+        send(response, 200, await calendar.route(identity, method, path, body));
+        return;
+      }
       const integration = /^\/integrations\/([^/]+)$/u.exec(path);
       if (integration && ['PUT', 'DELETE'].includes(method)) {
         const selected = integration[1];
@@ -612,10 +634,14 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         return;
       }
       if (path === '/account/export' && method === 'GET') {
-        await exportAccount(db, response, { identity, subject, token });
+        await exportAccount(db, response, { identity, subject, token, calendar });
         return;
       }
+      const leaving = path === '/account' && method === 'DELETE' ? owner : path === '/admin/accounts' && body?.action === 'remove' && typeof body.email === 'string'
+        ? db.prepare('SELECT owner FROM google_accounts WHERE email = ?').get(body.email.trim().toLowerCase())?.owner : undefined;
+      const endCalendar = leaving && calendar?.release(leaving);
       const result = await accountRoute(db, { method, path, body, identity, token, subjectFor });
+      if (result) await endCalendar?.();
       if (result) {
         const clear = result.signedOut || (path === '/account' && result.deleted);
         send(response, 200, result, clear ? { 'Set-Cookie': authCookie(GOOGLE_SESSION, '', 0) } : undefined);
@@ -639,7 +665,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
           tone: RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard', messages: temporaryContext(body.messages),
           image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
-          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch, verify: () => readSession(db, token) });
+          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch, calendar, verify: () => readSession(db, token) });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
@@ -654,7 +680,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch,
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, calendar,
           keepOnDisconnect: true, verify: () => readSession(db, token),
           notify: push && ((kind, event) => queueNotification(db, owner, kind, event, '/workspace?conversation=' + id)) });
         return;
@@ -665,6 +691,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const { owner: accountId, email, displayName, picture, createdAt, lastSignIn } = identity;
         const profile = { email, displayName, picture, createdAt, lastSignIn };
         content.profile = { id: accountId, ...profile };
+        if (calendar) content.calendarSupported = true;
       }
       send(response, 200, content);
     } catch (error) {
@@ -699,7 +726,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const db = openWorkspace(file);
   const push = configuredNotifications();
   const stopPush = startPushDelivery(db, push);
-  const prune = () => { pruneUsage(db); pruneGoogleAuth(db); };
+  const prune = () => { pruneUsage(db); pruneGoogleAuth(db); pruneCalendar(db); };
   prune();
   const retention = setInterval(prune, 60 * 60 * 1000);
   retention.unref();
@@ -710,6 +737,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       ? fluxAdapter(process.env.HI_BACKEND_KEY) : undefined,
     webSearch: process.env.HI_WEB_SEARCH_ENABLED === 'true' ? createExaSearch(process.env.HI_BACKEND_KEY) : undefined, push,
     lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
+    calendarAccess: configuredCalendar(process.env),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));

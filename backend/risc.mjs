@@ -132,7 +132,7 @@ function respond(db, type, details, owner, issued, effects) {
     db.prepare('UPDATE risc_health SET last_test = max(coalesce(last_test, 0), ?) WHERE id = 1').run(issued);
     return 'test_received';
   }
-  // This names a single refresh token. The workspace never asks Google for one.
+  // This names a single refresh token. Sign-in never asks for one, and calendar tokens belong to another Google Cloud project.
   if (type === 'token-revoked') return 'no_stored_token';
   if (!owner) return 'unknown_account';
   if (issued <= nowSeconds() - EVENT_LIFETIME) return 'too_old';
@@ -147,7 +147,7 @@ function respond(db, type, details, owner, issued, effects) {
     const hijacked = details.reason === 'hijacking';
     if (hijacked) {
       endSessions(db, owner, issued);
-      effects.push({ kind: 'sessions_ended', owner });
+      effects.push({ kind: 'sessions_ended', owner }, { kind: 'taken_over', owner });
     }
     if (details.reason === 'bulk-account') {
       db.prepare('UPDATE google_protection SET review_at = max(coalesce(review_at, 0), ?) WHERE owner = ?').run(issued, owner);

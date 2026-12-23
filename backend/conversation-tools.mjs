@@ -110,6 +110,11 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
       JOIN messages m ON m.owner = f.owner AND m.conversation = f.conversation AND m.id = f.message
       WHERE f.owner = ? AND f.conversation = ? AND m.sequence <= ? ORDER BY f.rowid`).run(branchId, owner, sourceId, through.sequence);
     checkGeneratedStorage(db, owner, branchId);
+    // Event cards come along. A change is approved where it was suggested, so its card stays there.
+    db.prepare(`INSERT INTO calendar_replies(owner, conversation, message, items)
+      SELECT r.owner, ?, r.message, (SELECT json_group_array(json(value)) FROM json_each(r.items) WHERE value ->> 'type' = 'event') FROM calendar_replies r
+      JOIN messages m ON m.owner = r.owner AND m.conversation = r.conversation AND m.id = r.message
+      WHERE r.owner = ? AND r.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
 
     db.prepare(`
       INSERT INTO chat_folder_membership(owner, conversation, folder)

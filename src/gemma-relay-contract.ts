@@ -9,7 +9,12 @@ export const KNOWLEDGE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] a
 export type KnowledgeImage = { mimeType: typeof KNOWLEDGE_IMAGE_TYPES[number]; data: string };
 export const GEMMA_RELAY_URL = 'https://intelligence.habibiland.org' + GEMMA_RELAY_PATH;
 
-export type GemmaMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+/** Room for tool results on top of an ordinary chat request. */
+export const GEMMA_EXTENDED_CHARS = 48_000;
+export type GemmaToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
+export type GemmaMessage = { role: 'system' | 'user' | 'assistant'; content: string; tool_calls?: GemmaToolCall[] }
+  | { role: 'tool'; content: string; tool_call_id: string; name: string };
+export type GemmaTool = { type: 'function'; function: { name: string; description: string; parameters: object } };
 
 export function recentGemmaContext<T extends { role: string; text: string }>(messages: T[], budget = GEMMA_CONTEXT_CHARS) {
   let first = messages.length;

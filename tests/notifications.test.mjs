@@ -40,7 +40,7 @@ test('schema 17 upgrades without changing existing accounts, sessions or search 
   previous.close();
   const db = openWorkspace(filename);
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 20);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 21);
     assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
     assert.equal(db.prepare('SELECT owner FROM google_sessions WHERE id = ?').get(user.sessionId).owner, user.owner);
     assert.equal(db.prepare('SELECT requests FROM web_search_limits').get().requests, 3);

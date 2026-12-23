@@ -1,5 +1,6 @@
 import { openSync, fstatSync, readFileSync, closeSync } from 'node:fs';
 import { schoolClock } from '../src/lesson-contract.ts';
+import { toInstant } from './calendar/time.mjs';
 
 const MAX_BYTES = 1024 * 1024;
 const ACCOUNT_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -71,8 +72,18 @@ export function createLessonSchedule(data) {
       ({ date, lessons: lessons.sort((a, b) => a.start.localeCompare(b.start)) })));
   }
 
-  return (owner, now = new Date(), verifiedEmail) => {
-    const days = accounts.get(owner) ?? accounts.get(verifiedEmail?.toLowerCase());
+  const daysFor = (owner, verifiedEmail) => accounts.get(owner) ?? accounts.get(verifiedEmail?.toLowerCase());
+  /** Lessons on a range of dates, both included. Null means the account has no timetable. */
+  const between = (owner, verifiedEmail, from, to) => {
+    const days = daysFor(owner, verifiedEmail);
+    if (!days) return null;
+    return days.filter(({ date }) => date >= from && date <= to && !holidayOn(date)).flatMap(({ date, lessons }) => lessons.map((lesson) => ({
+      date, ...lesson, startsAt: new Date(toInstant(`${date}T${lesson.start}`, timeZone)).toISOString(),
+      endsAt: new Date(toInstant(`${date}T${lesson.end}`, timeZone)).toISOString(),
+    })));
+  };
+  const window = (owner, now = new Date(), verifiedEmail) => {
+    const days = daysFor(owner, verifiedEmail);
     if (!days) return null;
     const { date, time } = schoolClock(now, timeZone);
     const holiday = holidayOn(date);
@@ -90,6 +101,7 @@ export function createLessonSchedule(data) {
       ...(!nextDay && unconfirmedTerms.some((term) => term.end >= date) && { rotationUnconfirmed: true }),
     };
   };
+  return Object.assign(window, { between });
 }
 
 export function configuredLessonSchedule(file) {
