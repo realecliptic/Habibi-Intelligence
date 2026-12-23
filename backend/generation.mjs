@@ -7,12 +7,14 @@ import { finalizeUsage, providerAdapter, providerError, reserveUsage } from './u
 import { providerModels } from './provider-models.mjs';
 import { memoryContext } from './account-memory.mjs';
 import { citeWebSources, searchForReply, webCitationStream } from './web-search.mjs';
-import { webSearchIntent } from '../src/web-search-contract.ts';
+import { WEB_SEARCH_PREFIX, webSearchIntent } from '../src/web-search-contract.ts';
 import { FILES_PER_JOB, fileRequest } from '../src/generated-file-contract.ts';
 import { prepareReply, reducesSensitive, sensitiveGuide, sensitiveStream } from './sensitive-content.mjs';
 import { plainReply } from '../src/sensitive-content.ts';
 import { calendarReply } from './calendar/conversation.mjs';
 import { attachCalendarItems, calendarMarks, HIDDEN_REPLY, saveCalendarReply } from './calendar/replies.mjs';
+import { attachPlaces, savePlaces } from './places/replies.mjs';
+import { localWebIntent, placeIntent } from '../src/location-contract.ts';
 import { fileInstructions, fileMetadata, renderGeneratedFiles, saveGeneratedFiles } from './generated-files.mjs';
 
 const TIMEOUT = 55_000;
@@ -28,6 +30,7 @@ const COMPARE_GUIDE = 'Compare mode is on. Compare two or more clearly named pub
   'Mark missing or conflicting details ❔ Unverified, distinguish verified absence and inapplicable features, and explain important gaps. Put the legend first: ✅ advantage, ➖ similar, ⚠️ trade-off, ❔ unverified. End with key trade-offs by use case.';
 const MAX_MESSAGES = 300;
 const CALENDAR_WORDS = /\b(?:my|calendar|event|appointment|schedule|free|busy|mój|moje|moja|kalendarz\w*|spotkani\w*)\b/iu;
+const CALENDAR_NAMED = /\b(?:calendar|appointments?|meetings?|kalendarz\w*|spotkani\w*)\b/iu;
 const JOHNS_QUESTION = /^(?:who\s+is|who['’]?s)\s+johns[?!.]*$/iu;
 const JOHNS_REPLY = 'oh ye he scammed me last week with my ebay iphone dihsplay package';
 const active = new Map();
@@ -70,8 +73,8 @@ function savedReply(db, owner, conversation, reply) {
     WHERE m.owner = ? AND m.conversation = ? AND m.id = ?`).get(owner, conversation, reply);
   if (!entry) return;
   const { width, height, promptId, imageModel, ...message } = entry;
-  return attachCalendarItems(db, owner, conversation, attachGeneratedFiles(db, owner, conversation,
-    [{ ...message, ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }) }]))[0];
+  return attachPlaces(db, owner, conversation, attachCalendarItems(db, owner, conversation, attachGeneratedFiles(db, owner, conversation,
+    [{ ...message, ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }) }])))[0];
 }
 
 export function claim(db, owner, conversation, prompt, replace, image = false) {
@@ -150,6 +153,7 @@ export function commitReply(db, owner, id, reply, replace, text, finishReason) {
   if (replace) {
     db.prepare('DELETE FROM generated_files WHERE owner = ? AND conversation = ? AND message = ?').run(owner, id, replace);
     db.prepare('DELETE FROM calendar_replies WHERE owner = ? AND conversation = ? AND message = ?').run(owner, id, replace);
+    db.prepare('DELETE FROM place_replies WHERE owner = ? AND conversation = ? AND message = ?').run(owner, id, replace);
     const updated = db.prepare(`UPDATE messages SET id = ?, text = ?, timestamp = ?, finishReason = ?, feedback = NULL
       WHERE owner = ? AND conversation = ? AND id = ? AND role = 'assistant'`).run(reply, text, timestamp, finishReason, owner, id, replace);
     if (!updated.changes) throw new WorkspaceError(409, 'prompt_not_current');
@@ -191,7 +195,7 @@ export function generationStatus(db, owner, conversation, prompt) {
 }
 
 export async function respondToConversation(db, response, {
-  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, calendar, collaboration, keepOnDisconnect = false, verify, notify,
+  owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, calendar, places, location, collaboration, keepOnDisconnect = false, verify, notify,
 }) {
   const chat = db.prepare(`SELECT c.provider, EXISTS(SELECT 1 FROM conversation_shares s
     WHERE s.owner = c.owner AND s.conversation = c.id) AS shared
@@ -213,11 +217,12 @@ export async function respondToConversation(db, response, {
   const messages = chat.shared ? job.messages.map((message) => marks.has(message.id) ? { ...message, text: HIDDEN_REPLY, originalText: HIDDEN_REPLY } : message) : job.messages;
   const marked = !chat.shared && messages.some((message) => marks.has(message.id));
   return streamGeneration(db, response, {
-    owner, subject, provider: chat.provider, adapter, tone, messages: marked ? attachCalendarItems(db, owner, id, messages) : messages, knowledge, includeMemory: true,
-    isolated: Boolean(chat.shared), webSearch, collaboration, ...(!chat.shared && { calendar, conversation: id }), keepOnDisconnect, verify, notify,
+    owner, subject, provider: chat.provider, adapter, tone, messages: chat.shared ? messages : attachPlaces(db, owner, id, marked ? attachCalendarItems(db, owner, id, messages) : messages), knowledge, includeMemory: true,
+    isolated: Boolean(chat.shared), webSearch, collaboration, ...(!chat.shared && { calendar, conversation: id, places, location }), keepOnDisconnect, verify, notify,
     activeKey: `${owner}/${id}/${prompt}`, attemptId,
-    complete: (text, finishReason, files, items) => {
+    complete: (text, finishReason, files, items, found) => {
       const message = commitReply(db, owner, id, job.reply, replace, text, finishReason);
+      if (found?.length) { savePlaces(db, owner, id, message.id, found); message.places = found; }
       if (items || marked) saveCalendarReply(db, owner, id, message.id, items ?? []);
       if (items?.length) message.calendar = { items };
       if (files) message.generatedFiles = saveGeneratedFiles(db, owner, id, message.id, files);
@@ -227,20 +232,20 @@ export async function respondToConversation(db, response, {
   });
 }
 
-export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, image, hasAttachments, attemptId, adapterFor, knowledge, webSearch, calendar, verify }) {
+export async function respondToTemporaryChat(db, response, { owner, subject, provider, tone, messages, image, hasAttachments, attemptId, adapterFor, knowledge, webSearch, calendar, places, location, verify }) {
   const activeKey = `${owner}/temporary/${attemptId}`;
   if (active.has(activeKey)) throw new WorkspaceError(409, 'generation_in_progress');
   const adapter = providerAdapter(db, subject, provider, adapterFor?.(provider));
   return streamGeneration(db, response, {
-    owner, subject, provider, adapter, tone, messages, suppliedImage: image, hasAttachments, activeKey, attemptId, knowledge, webSearch, calendar, verify, temporary: true,
-    complete: (text, finishReason, files, items) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null,
-      ...(items?.length && { calendar: { items } }) }),
+    owner, subject, provider, adapter, tone, messages, suppliedImage: image, hasAttachments, activeKey, attemptId, knowledge, webSearch, calendar, places, location, verify, temporary: true,
+    complete: (text, finishReason, files, items, found) => ({ id: randomUUID(), role: 'assistant', text, timestamp: new Date().toISOString(), finishReason, feedback: null,
+      ...(items?.length && { calendar: { items } }), ...(found?.length && { places: found }) }),
   });
 }
 
 async function streamGeneration(db, response, {
   owner, subject, provider, adapter, tone, messages, activeKey, attemptId, complete, discard, knowledge, includeMemory,
-  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, calendar, conversation, temporary, notify,
+  isolated, collaboration, suppliedImage, hasAttachments, keepOnDisconnect, verify, webSearch, calendar, places, location, conversation, temporary, notify,
 }) {
   messages = messages.map((message) => ({ ...message, text: message.role === 'assistant' ? plainReply(message.text) : message.text }));
   const latest = messages.at(-1);
@@ -320,15 +325,25 @@ async function streamGeneration(db, response, {
     const memory = !compare && includeMemory && memoryEnabled === true ? memoryContext(db, owner, Math.min(2200, promptBudget)) : '';
     const referenceBudget = Math.min(compare ? 9800 : 2200, promptBudget - memory.length - (compare ? 450 : 0));
     const wanted = latest.originalText ?? latest.text;
+    const explicitWeb = Boolean(webSearchIntent(wanted)?.explicit);
+    const local = places && location && !isolated && !file && !compare && !explicitWeb && !CALENDAR_NAMED.test(wanted);
+    const shownBefore = messages.flatMap((message) => message.places ?? []);
+    if (!shownBefore.length && location?.previous) shownBefore.push(location.previous);
+    const recentPlaces = shownBefore.length > 0 && (temporary || messages.slice(-5).some((message) => message.places));
     // Asking for the web explicitly wins. Otherwise a question about the member's own day belongs to their calendar.
-    const calendarFirst = Boolean(calendar) && !isolated && !file && !compare && calendar.available(owner, provider) && !webSearchIntent(wanted)?.explicit &&
+    const calendarFirst = Boolean(calendar) && !isolated && !file && !compare && calendar.available(owner, provider) && !explicitWeb &&
       (!webSearchIntent(wanted) || CALENDAR_WORDS.test(wanted));
-    const session = calendarFirst ? calendar.session({ owner, conversation, signal, userTexts: messages.filter(({ role }) => role === 'user').map(({ text }) => text),
+    const placesFirst = local && placeIntent(wanted, recentPlaces);
+    const session = placesFirst ? places.session({ owner, event, subject, signal, hint: location, previous: shownBefore, language: 'en-GB' }) : calendarFirst ? calendar.session({ owner, conversation, signal, userTexts: messages.filter(({ role }) => role === 'user').map(({ text }) => text),
       cards: messages.flatMap((message) => message.calendar ? [message.calendar.items] : []) }) : undefined;
+    // Local events come from the web. The search gets the name of the town and nothing more precise.
+    const aroundTown = !placesFirst && local && localWebIntent(wanted) && webSearch;
+    const town = aroundTown && location.web ? await places.town(owner, event, signal) : undefined;
+    signal.throwIfAborted();
     const uploadedImage = suppliedImage || messages.some((message) => message.image);
     if (webSearch && !isolated) verify?.();
-    const search = isolated || file || session ? undefined : searchForReply(db, {
-      text: latest.originalText ?? latest.text, subject, hasAttachments: hasAttachments || latest.hasAttachments,
+    const search = isolated || file || session || (aroundTown && !town) ? undefined : searchForReply(db, {
+      text: town ? `${WEB_SEARCH_PREFIX} ${wanted} (${town})` : wanted, subject, hasAttachments: hasAttachments || latest.hasAttachments,
       search: webSearch, signal, budget: referenceBudget, compare, reduceSensitive,
     });
     const privateSearchFallback = compare && !search ? { notice: 'Web search was skipped for this comparison.' } : undefined;
@@ -343,7 +358,8 @@ async function streamGeneration(db, response, {
     ]);
     if (searching) event({ type: 'search', active: false });
     signal.throwIfAborted();
-    const system = instructions + memory + reference.text + (web?.context ?? '') +
+    const system = instructions + memory + reference.text +
+      (aroundTown && !town ? '\nThe question is about local events, but the member’s area is not known. Ask which town they mean. Do not invent events.' : '') + (web?.context ?? '') +
       (web?.notice ? '\nNo public web results are available. Do not say you searched successfully or invent citations. For time-sensitive facts, state what you cannot verify.' : '') +
       (compare ? '\nA claimed specification or current fact must have supporting public web evidence. Without evidence, mark it unverified. Never turn an unverified comparison into a purchase recommendation.' : '');
     const context = recentGemmaContext(messages, Math.min(GEMMA_CONTEXT_CHARS, GEMMA_REQUEST_CHARS - system.length));
@@ -352,7 +368,7 @@ async function streamGeneration(db, response, {
     const input = {
       model: model.id, signal, maxOutputTokens: compare ? COMPARE_MAX_OUTPUT : GEMMA_MAX_OUTPUT,
       messages: [{ role: 'system', text: system + (session?.guide() ?? '') },
-        ...context.map(({ role, text, calendar: cards }) => ({ role, text: text + (cards && session ? session.note(cards.items) : '') }))],
+        ...context.map(({ role, text, calendar: cards, places: shown }) => ({ role, text: text + (placesFirst ? (shown ? session.note(shown) : '') : cards && session ? session.note(cards.items) : '') }))],
       ...(provider === 'Gemma' && tone === 'reasoning' && { reasoning: true }),
       ...(image && { image }),
       reduceSensitive,
@@ -361,6 +377,7 @@ async function streamGeneration(db, response, {
     const replaceCitations = web?.sources ? webCitationStream(web.sources) : undefined;
     let prepare = sensitiveStream(reduceSensitive);
     let items;
+    let found;
     const notice = web?.notice ? `*${web.notice} The reply below has no live web verification.*\n\n`
       : web?.coverageNotice ? `*${web.coverageNotice}*\n\n` : '';
     if (notice) event({ type: 'delta', text: notice });
@@ -371,7 +388,7 @@ async function streamGeneration(db, response, {
         if (piece.type === 'checking') {
           verify?.();
           prepare = sensitiveStream(reduceSensitive);
-          event({ type: 'calendar' });
+          event({ type: placesFirst ? 'places' : 'calendar' });
         }
         if (piece.type === 'delta' && !file) {
           const text = prepare(replaceCitations ? replaceCitations(piece.text) : piece.text);
@@ -379,7 +396,8 @@ async function streamGeneration(db, response, {
         }
         if (piece.type === 'done') {
           result = piece.result;
-          if (session?.used) items = piece.items;
+          if (placesFirst) found = piece.items;
+          else if (session?.used) items = piece.items;
         }
       }
     } else {
@@ -427,7 +445,7 @@ async function streamGeneration(db, response, {
       cited += '\n\nRelated search results: ' + links.join(' · ');
     }
     const message = transaction(db, () => {
-      const recorded = complete(notice + cited, result.finishReason ?? null, undefined, items);
+      const recorded = complete(notice + cited, result.finishReason ?? null, undefined, items, found);
       finalizeUsage(db, reservation, 'success', result.usage);
       return recorded;
     });

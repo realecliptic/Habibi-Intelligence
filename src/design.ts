@@ -1,4 +1,5 @@
 import type { GeneratedImage } from './flux-contract';
+import type { PlaceReply } from './location-contract';
 import type { CalendarReply } from './calendar-contract';
 import type { ChatAttachment } from './attachment-contract';
 import type { GeneratedFile } from './generated-file-contract';
@@ -12,7 +13,7 @@ export type Model = SaveProvider;
 export type { ResponseMode } from './workspace-contract';
 export type View = 'chat' | 'settings';
 export type Message = { id?: string; role: 'user' | 'assistant'; text: string; timestamp?: string; finishReason?: 'length' | null; feedback?: ReplyFeedback | null;
-  author?: SharedAuthor; attachments?: ChatAttachment[]; imagePrompt?: boolean; generatedImage?: GeneratedImage; generatedFiles?: GeneratedFile[]; calendar?: CalendarReply; mine?: boolean };
+  author?: SharedAuthor; attachments?: ChatAttachment[]; imagePrompt?: boolean; generatedImage?: GeneratedImage; generatedFiles?: GeneratedFile[]; calendar?: CalendarReply; places?: PlaceReply[]; mine?: boolean };
 
 export type ModelInfo = {
   name: Model;

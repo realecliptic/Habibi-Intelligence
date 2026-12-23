@@ -1,6 +1,16 @@
 import type { ImageAttachment } from './attachment-contract';
 import { FILE_JOB_LIMIT } from './generated-file-contract.ts';
+import type { LocationHint, PlaceReply } from './location-contract.ts';
 import { API_PATH, GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, TEMPORARY_GENERATION_PATH, type GenerationEvent, type SavedMessage, type SaveProvider } from './workspace-contract.ts';
+
+/** What a reply does on the way, and the position it may ask this device for. */
+export interface ReplySteps {
+  location?: LocationHint & { previous?: Pick<PlaceReply, 'search' | 'ids' | 'provider'> };
+  onSearch?: (active: boolean) => void;
+  onCalendar?: () => void;
+  onPlaces?: () => void;
+  onLocation?: (id: string) => void;
+}
 
 const STREAM_IDLE_MS = 22_000;
 const RECOVERY_MS = 65_000;
@@ -16,11 +26,11 @@ export class GenerationError extends Error {
 
 export async function streamReply(
   id: string, promptId: string, tone: string, signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void,
-  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
+  replacement?: { replyId: string; attemptId: string }, onRecover?: () => void, steps?: ReplySteps,
 ): Promise<SavedMessage> {
   const action = replacement ? 'regenerate' : 'generate';
   try {
-    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta, onSearch, onCalendar);
+    return await streamGeneration(`/conversations/${id}/${action}`, { promptId, tone, ...replacement }, signal, headers, onDelta, steps);
   } catch (error) {
     if (signal.aborted || !(error instanceof GenerationError) || !['generation_connection_lost', 'generation_in_progress', 'storage_unavailable'].includes(error.code)) throw error;
     onRecover?.();
@@ -63,13 +73,13 @@ export async function recoverGeneration(id: string, promptId: string, signal: Ab
 
 export function streamTemporaryReply(
   provider: SaveProvider, context: { messages: (Pick<SavedMessage, 'role' | 'text'> & { originalText?: string })[]; image?: ImageAttachment; hasAttachments: boolean }, tone: string,
-  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
+  signal: AbortSignal, headers: Record<string, string>, onDelta: (text: string) => void, steps?: ReplySteps,
 ) {
-  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, onSearch, onCalendar);
+  return streamGeneration(TEMPORARY_GENERATION_PATH, { provider, ...context, tone, attemptId: crypto.randomUUID() }, signal, headers, onDelta, steps);
 }
 
 export async function streamGeneration(path: string, body: object, signal: AbortSignal, headers: Record<string, string>,
-  onDelta: (text: string) => void, onSearch?: (active: boolean) => void, onCalendar?: () => void,
+  onDelta: (text: string) => void, steps?: ReplySteps,
 ) {
   const idle = new AbortController();
   let timeout: ReturnType<typeof setTimeout>;
@@ -95,7 +105,7 @@ export async function streamGeneration(path: string, body: object, signal: Abort
   try {
     const response = await fetch(API_PATH + path, {
       method: 'POST', signal: AbortSignal.any([signal, idle.signal]), cache: 'no-store',
-      headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...(steps?.location && { location: steps.location }) }),
     });
     if (!response.ok) throw new GenerationError((await response.json()).error);
     if (!response.body || response.headers.get('Content-Type')?.split(';')[0] !== GENERATION_CONTENT_TYPE) {
@@ -113,10 +123,12 @@ export async function streamGeneration(path: string, body: object, signal: Abort
         pending = pending.slice(end + 1);
         if (!line) continue;
         const event = JSON.parse(line) as GenerationEvent;
-        if (event.type === 'search') onSearch?.(event.active);
+        if (event.type === 'search') steps?.onSearch?.(event.active);
         if (event.type === 'delta') delta += event.text;
         // What was written before looking something up isn't part of the answer.
-        if (event.type === 'calendar') { delta = ''; onCalendar?.(); }
+        if (event.type === 'calendar') { delta = ''; steps?.onCalendar?.(); }
+        if (event.type === 'places') { delta = ''; steps?.onPlaces?.(); }
+        if (event.type === 'location') steps?.onLocation?.(event.id);
         if (event.type === 'error') throw new GenerationError(event.code);
         if (event.type === 'file_chunk') {
           encodedSize += event.data.length;

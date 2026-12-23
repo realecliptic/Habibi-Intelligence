@@ -6,7 +6,9 @@ import {
   type Preferences, type SaveProvider, type SavedConversation, type UsageRow, type WorkspaceAccount, type WorkspaceProviderState,
 } from './workspace-contract';
 
-import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply } from './generation-stream';
+import { GenerationError, recoverGeneration, streamReply, streamTemporaryReply, type ReplySteps } from './generation-stream';
+import { locationAnswer, locationHint, locationPreferences, rememberPlaces } from './location';
+import { LOCATION_ANSWER_PATH } from './location-contract';
 import { fileRequest } from './generated-file-contract';
 import { endImageRun, findImageRun, startImageRun, type ImageRun } from './image-generation/progress';
 import { chatError, knownChatError } from './chat-errors';
@@ -45,6 +47,7 @@ const messages: Record<string, string> = {
   memory_limit: 'Your memory is full. Delete a note before adding another.',
   memory_not_found: 'This memory note is no longer available.',
   folder_not_found: 'This folder is no longer available.',
+  places_unavailable: 'Places can’t be loaded right now. Try again in a moment.',
 };
 
 // Every answer the calendar can give, in the few explanations a person needs.
@@ -168,6 +171,12 @@ function temporaryContext(messages: SavedConversation['messages']) {
 
 }
 
+/** The last search of a temporary chat, which the server keeps nothing of. */
+function lastPlaces(messages: SavedConversation['messages']) {
+  const item = messages.flatMap(({ places }) => places ?? []).filter(({ directions }) => !directions).at(-1);
+  return item && { search: item.search, ids: item.ids, provider: item.provider };
+}
+
 export function useWorkspace(report: (message: string, reference?: string) => void, guest: boolean) {
   const [mode, setMode] = useState<WorkspaceMode>('loading');
   const [account, setAccount] = useState<WorkspaceAccount | null>(null);
@@ -175,7 +184,7 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; calendar?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; calendar?: boolean; places?: boolean; locating?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
   const [replyProblem, setReplyProblem] = useState<ReplyProblem>();
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
   const restoredGeneration = useRef<{ controller: AbortController; chatId: string; promptId: string; attemptId?: string } | null>(null);
@@ -380,15 +389,25 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
       // A setting changed a moment ago applies to this request.
       await preferenceQueue.current;
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
-      const onCalendar = () => setReplyDraft((draft) => draft && { ...draft, text: '', calendar: true });
+      const steps: ReplySteps = {
+        ...(account?.places && { location: { ...locationHint(), ...(temporary && { previous: lastPlaces(chat.messages) }) } }), onSearch,
+        onCalendar: () => setReplyDraft((draft) => draft && { ...draft, text: '', calendar: true }),
+        onPlaces: () => setReplyDraft((draft) => draft && { ...draft, text: '', places: true }),
+        onLocation: (id) => {
+          setReplyDraft((draft) => draft && { ...draft, locating: locationPreferences().enabled });
+          void locationAnswer(id).then((answer) => workspaceRequest(LOCATION_ANSWER_PATH, 'POST', answer, controller.signal))
+            .catch(() => undefined).finally(() => setReplyDraft((draft) => draft && { ...draft, locating: false }));
+        },
+      };
       const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
         { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt, ...(guess && { guess }) }, controller.signal,
         temporary ? undefined : { id: chat.id, promptId: prompt })
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
-          tone, controller.signal, accountHeaders(), onDelta, onSearch, onCalendar)
+          tone, controller.signal, accountHeaders(), onDelta, steps)
         : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
-          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), onSearch, onCalendar);
+          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), steps);
+      if (message.places) rememberPlaces(message.id, message.places);
       imageArrived = wantsImage;
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };

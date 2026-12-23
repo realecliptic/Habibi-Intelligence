@@ -1,6 +1,6 @@
 import {
   Accessibility, Activity, Brain, CalendarDays, CircleHelp, CloudSun, ExternalLink, EyeOff, KeyRound, Languages, LayoutDashboard,
-  ListChecks, Lock, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
+  ListChecks, Lock, MapPin, Plug, ShieldCheck, Sun, Settings2, UserRound, UsersRound, Megaphone,
 } from '../icons';
 import { useRef, type ComponentType } from 'react';
 import { models } from '../design';
@@ -20,6 +20,7 @@ import { AccessibilityOptions, AppearanceOptions, LanguageOptions, WhatsNew } fr
 import { CustomInstructions } from './CustomInstructions';
 import { ProviderIntegrations } from './ProviderIntegrations';
 import { CalendarIntegration, CalendarSettings } from './CalendarSettings';
+import { LocationEntry, LocationSettings } from './LocationSettings';
 import { SensitiveContentSetting } from './SensitiveContent';
 import { MemorySettings } from './MemorySettings';
 import { DevicePermissions } from './DevicePermissions';
@@ -42,11 +43,16 @@ export const settingsNavigation = [
   { id: 'management', label: 'Access', icon: UsersRound },
   { id: 'providers', label: 'Providers', icon: Plug },
   { id: 'integrations', label: 'Integrations', icon: KeyRound },
-  // Opened from Integrations, so the lists leave it out.
+  // Opened from Integrations and Privacy, so the lists leave them out.
   { id: 'calendar', label: 'Google Calendar', icon: CalendarDays },
+  { id: 'location', label: 'Location Services', icon: MapPin },
   { id: 'whats-new', label: 'What’s new', icon: Megaphone },
   { id: 'about', label: 'About', icon: CircleHelp },
 ];
+
+const parents: Record<string, string> = { calendar: 'integrations', location: 'privacy' };
+/** The page that a page without its own entry in the list belongs to. */
+export const settingsParent = (section: string): string | undefined => parents[section];
 
 type SettingsViewProps = {
   appearance: AppearancePreferences;
@@ -82,11 +88,11 @@ export function SettingsView({ appearance, onReduceSensitiveChange, onAppearance
   const dashboard = admin && account.adminDashboard;
   const sections = settingsNavigation.filter(({ id }) => (id !== 'management' || admin) && (id !== 'administration' || dashboard) &&
     (id !== 'security' || account?.twoFactorSupported) && (id !== 'instructions' || account?.customInstructionsSupported) &&
-    (id !== 'integrations' || account?.personalIntegrations || account?.calendarSupported) && (id !== 'calendar' || account?.calendarSupported) && (id !== 'memory' || account?.memorySupported) &&
+    (id !== 'integrations' || account?.personalIntegrations || account?.calendarSupported) && (id !== 'calendar' || account?.calendarSupported) && (id !== 'location' || account?.places) && (id !== 'memory' || account?.memorySupported) &&
     (id !== 'sensitive' || workspaceMode === 'guest' || account?.sensitiveContentSupported));
   const selected = sections.some(({ id }) => id === activeSection) ? activeSection : 'appearance';
-  const listed = sections.filter(({ id }) => id !== 'calendar');
-  const place = selected === 'calendar' ? 'integrations' : selected;
+  const listed = sections.filter(({ id }) => !settingsParent(id));
+  const place = settingsParent(selected) ?? selected;
   const overview = Boolean(MobileNavigation && activeSection === 'overview');
   function selectSection(section: string) {
     onSectionChange(section);
@@ -154,7 +160,7 @@ export function SettingsView({ appearance, onReduceSensitiveChange, onAppearance
 
           <section className="settings-section" id="weather" hidden={selected !== 'weather'}>
             <div className="setting-title"><div><h2>{t('Weather')}</h2><p>{t('Choose the temperature unit and location for this device.')}</p></div></div>
-            {selected === 'weather' && <WeatherSettings preferences={weatherPreferences} onChange={onWeatherChange} />}
+            {selected === 'weather' && <WeatherSettings preferences={weatherPreferences} onChange={onWeatherChange} onLocation={account?.places && (() => selectSection('location'))} />}
           </section>
 
           <section className="settings-section" id="account" hidden={selected !== 'account'}>
@@ -173,12 +179,17 @@ export function SettingsView({ appearance, onReduceSensitiveChange, onAppearance
               <ShieldCheck size={17} />
               <p>{workspaceMode === 'guest' ? 'Your messages stay in this tab until you reload or leave the guest workspace.' : 'Your account keeps saved conversations and synced preferences. Unsent drafts stay in the current tab. The provider you choose processes your message and recent conversation context.'}</p>
             </div>
+            {selected === 'privacy' && account?.places && <LocationEntry onOpen={() => selectSection('location')} />}
             {selected === 'privacy' && <DevicePermissions device={device} owner={account?.profile.id} chats={account?.conversations ?? []} />}
             {account && <AccountPrivacy onImport={onImport} />}
             <nav className="policy-links" aria-label="Legal">
               {LEGAL_LINKS.map(({ path, title }) => <a key={path} href={path}>{title}</a>)}
             </nav>
           </section>
+
+          {account?.places && <section className="settings-section" id="location" hidden={selected !== 'location'}>
+            {selected === 'location' && <LocationSettings ratings={account.places.ratings} onBack={MobileNavigation ? undefined : () => selectSection('privacy')} />}
+          </section>}
 
           {account?.twoFactorSupported && <section className="settings-section" id="security" hidden={selected !== 'security'}>
             <div className="setting-title"><div><h2>{t('Security')}</h2><p>{t('Require an authenticator code after Google sign-in.')}</p></div></div>

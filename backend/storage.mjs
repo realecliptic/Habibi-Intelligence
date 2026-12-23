@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { plainReply } from '../src/sensitive-content.ts';
 import { attachCalendarItems } from './calendar/replies.mjs';
+import { attachPlaces } from './places/replies.mjs';
 import { reducesSensitive } from './sensitive-content.mjs';
 
 export class WorkspaceError extends Error {
@@ -34,8 +35,8 @@ export function openWorkspace(filename) {
     // graph before committing, then enable enforcement for normal requests.
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
-      if (version === 21) return;
-      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(version)) throw new Error('Unsupported workspace database schema');
+      if (version === 22) return;
+      if (![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].includes(version)) throw new Error('Unsupported workspace database schema');
       if (version === 0) db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
       if (version < 2) db.exec(readFileSync(new URL('./schema-v2.sql', import.meta.url), 'utf8'));
       if (version < 3) db.exec("ALTER TABLE messages ADD COLUMN finishReason TEXT CHECK (finishReason = 'length')");
@@ -56,9 +57,10 @@ export function openWorkspace(filename) {
       if (version < 18) db.exec(readFileSync(new URL('./schema-v18.sql', import.meta.url), 'utf8'));
       if (version < 19) db.exec(readFileSync(new URL('./schema-v19.sql', import.meta.url), 'utf8'));
       if (version < 20) db.exec(readFileSync(new URL('./schema-v20.sql', import.meta.url), 'utf8'));
-      db.exec(readFileSync(new URL('./schema-v21.sql', import.meta.url), 'utf8'));
+      if (version < 21) db.exec(readFileSync(new URL('./schema-v21.sql', import.meta.url), 'utf8'));
+      db.exec(readFileSync(new URL('./schema-v22.sql', import.meta.url), 'utf8'));
       if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Workspace database migration failed integrity check');
-      db.exec('PRAGMA user_version = 21');
+      db.exec('PRAGMA user_version = 22');
     });
     db.exec('PRAGMA foreign_keys = ON');
     // Covered passages stay out of search results while the account reduces sensitive content.
@@ -136,7 +138,7 @@ export function getConversation(db, owner, id) {
     ...entry, ...(attachments !== '[]' && { attachments: JSON.parse(attachments) }),
     ...(imagePrompt && { imagePrompt: true }), ...(width && { generatedImage: { width, height, ...(imageModel && { model: imageModel }), ...(promptId && { promptId }) } }),
   }));
-  return { ...chat, messages: attachCalendarItems(db, owner, id, attachGeneratedFiles(db, owner, id, messages)) };
+  return { ...chat, messages: attachPlaces(db, owner, id, attachCalendarItems(db, owner, id, attachGeneratedFiles(db, owner, id, messages))) };
 }
 
 export function attachGeneratedFiles(db, owner, conversation, messages) {

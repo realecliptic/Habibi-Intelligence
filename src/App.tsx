@@ -17,7 +17,7 @@ import {
 } from './components';
 import { models, type Message, type Model, type ResponseMode, type View } from './design';
 
-import { settingsNavigation } from './components/SettingsView';
+import { settingsNavigation, settingsParent } from './components/SettingsView';
 import { ConversationSearch } from './components/ConversationSearch';
 import { ConversationActions, type ConversationMenuTarget } from './components/ConversationActions';
 import { ChatFolders } from './components/ChatFolders';
@@ -26,6 +26,7 @@ import { LessonWidget } from './components/LessonWidget';
 import { useAttachmentDraft } from './components/Attachments';
 import { SharedChat } from './components/SharedChat';
 import { ShareConversation } from './components/ShareConversation';
+import { openLocation, useWeatherPlace } from './location';
 import { getWeatherPreferences, saveWeatherPreferences } from './weather-preferences';
 import { getDraft, setDraft, signInPath, useWorkspace, workspaceRequest, WorkspaceRequestError } from './useWorkspace';
 import { LANGUAGE_DETAILS, RTL_LANGUAGES, type AppearancePreferences, type ConversationSearchHit, type IncomingShare, type SaveProvider, type SavedMessage, type SharedTarget } from './workspace-contract';
@@ -106,6 +107,9 @@ export default function App() {
     return () => controller.abort();
   }, [workspace.mode]);
   const owner = workspace.account?.profile.id;
+  const weatherHere = useWeatherPlace(weatherPreferences, t('My location'));
+  const places = workspace.account?.places;
+  useEffect(() => openLocation(places ? owner : undefined), [owner, places]);
   useEffect(() => {
     if (owner) setInput(getDraft(owner));
   }, [owner]);
@@ -251,7 +255,7 @@ export default function App() {
   useBackButton(!mobile ? undefined : mobileOpen ? `sidebar ${historyScope}` : view === 'settings' ? `settings ${settingsSection}` : undefined, () => {
     if (mobileOpen && historyScope !== 'all') setHistoryScope('all');
     else if (mobileOpen) setMobileOpen(false);
-    else if (settingsPage) setSettingsSection(settingsSection === 'calendar' ? 'integrations' : 'overview');
+    else if (settingsPage) setSettingsSection(settingsParent(settingsSection) ?? 'overview');
     else setView('chat');
   });
 
@@ -555,8 +559,8 @@ export default function App() {
         <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
       </time>
       {owner && <LessonWidget key={owner} now={now} calendar={workspace.account?.calendarSupported} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
-      <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
-        preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
+      <WeatherWidget key={`${weatherHere.location.latitude}/${weatherHere.location.longitude}`}
+        preferences={weatherHere} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
     </div>);
   const modelPicker = (view === 'chat' && !sharedTarget && (
       <ModelPicker
@@ -614,12 +618,12 @@ export default function App() {
             openMenu={() => { setCollapsed(false); setMobileOpen(true); }}
             newChat={clearChat} busy={workspace.busy || guestGenerating}
             title={view === 'settings' ? t(settingsNavigation.find(({ id }) => id === settingsSection)?.label ?? 'Settings') : sharedTarget ? t('Shared conversation') : undefined}
-            onBack={settingsPage ? () => setSettingsSection(settingsSection === 'calendar' ? 'integrations' : 'overview') : undefined}
+            onBack={settingsPage ? () => setSettingsSection(settingsParent(settingsSection) ?? 'overview') : undefined}
             onClose={view === 'settings' ? () => setView('chat') : undefined}
             picker={{ model: currentModel, available, paused, personalIntegrations: workspace.account?.personalIntegrations, onModel: chooseModel,
               mode: responseMode, ...modeAvailability, onMode: chooseResponseMode }}
             account={{ profile: workspace.account?.profile, guest, openSettings }} />
-          <mobile.Glance key={owner} now={now} lessons={Boolean(owner)} calendar={workspace.account?.calendarSupported} weatherPreferences={weatherPreferences} pill={scene === 'welcome'} slot={glanceSlot}
+          <mobile.Glance key={owner} now={now} lessons={Boolean(owner)} calendar={workspace.account?.calendarSupported} weatherPreferences={weatherHere} pill={scene === 'welcome'} slot={glanceSlot}
             onOpen={() => setMobileOpen(false)} />
         </> : <header className="topbar">
           <div className="topbar-left">
@@ -690,7 +694,7 @@ export default function App() {
             onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
             searching={workspace.replyDraft?.searching}
-            checkingCalendar={workspace.replyDraft?.calendar}
+            checkingCalendar={workspace.replyDraft?.calendar} findingPlaces={workspace.replyDraft?.places} locating={workspace.replyDraft?.locating} mapKey={places?.mapKey}
             filePending={workspace.replyDraft?.file}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}

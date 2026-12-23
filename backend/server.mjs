@@ -42,6 +42,10 @@ import { adapters } from './provider-contract.ts';
 import { createCalendar } from './calendar/index.mjs';
 import { pruneCalendar } from './calendar/proposals.mjs';
 import { configuredCalendar } from './calendar/google.mjs';
+import { createPlaces, locationHint, temporaryHint } from './places/index.mjs';
+import { configuredPlaces } from './places/google.mjs';
+import { prunePlaces } from './places/search.mjs';
+import { LOCATION_ANSWER_PATH, PLACES_PATH } from '../src/location-contract.ts';
 import { CALENDAR_PATH } from '../src/calendar-contract.ts';
 import { gemmaAdapter } from './gemma.ts';
 import { createExaSearch, updateWebSearchSettings, webSearchAnalytics } from './web-search.mjs';
@@ -321,7 +325,7 @@ function authCookie(name, value, maxAge) {
 }
 
 export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogle = googleVerifier(clientId),
-  verifySecurityEvent = securityEventVerifier(clientId), knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null, calendarAccess }) {
+  verifySecurityEvent = securityEventVerifier(clientId), knowledge = createHabibiKnowledge(), flux, webSearch, push, lessonSchedule = () => null, calendarAccess, places = createPlaces(db, {}) }) {
   const validKey = (value) => /^[a-f0-9]{64}$/u.test(value ?? '');
   if (!validKey(key) || !validKey(usageKey) || key === usageKey) {
     throw new Error('Invalid workspace server configuration');
@@ -600,6 +604,10 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         send(response, 200, await calendar.route(identity, method, path, body));
         return;
       }
+      if (path === LOCATION_ANSWER_PATH || path.startsWith(PLACES_PATH + '/')) {
+        send(response, 200, await places.route({ owner, subject }, method, path, body));
+        return;
+      }
       const integration = /^\/integrations\/([^/]+)$/u.exec(path);
       if (integration && ['PUT', 'DELETE'].includes(method)) {
         const selected = integration[1];
@@ -665,7 +673,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         await respondToTemporaryChat(db, response, { owner, subject, provider: provider(body.provider),
           tone: RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard', messages: temporaryContext(body.messages),
           image: body.image === undefined ? undefined : validatedImage(body.image), hasAttachments: body.hasAttachments === true,
-          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch, calendar, verify: () => readSession(db, token) });
+          attemptId: identifier(body.attemptId), adapterFor, knowledge, webSearch, calendar, places, location: temporaryHint(body.location), verify: () => readSession(db, token) });
         return;
       }
       const generatePath = method === 'POST' && /^\/conversations\/([^/]+)\/(generate|regenerate|stop)$/u.exec(path);
@@ -680,7 +688,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const tone = RESPONSE_MODES.includes(body.tone) ? body.tone : 'standard';
         const replace = generatePath[2] === 'regenerate' ? identifier(body.replyId) : undefined;
         const attemptId = replace ? identifier(body.attemptId) : undefined;
-        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, calendar,
+        await respondToConversation(db, response, { owner, subject, id, prompt, tone, replace, attemptId, adapterFor, knowledge, webSearch, calendar, places, location: locationHint(body.location),
           keepOnDisconnect: true, verify: () => readSession(db, token),
           notify: push && ((kind, event) => queueNotification(db, owner, kind, event, '/workspace?conversation=' + id)) });
         return;
@@ -692,6 +700,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         const profile = { email, displayName, picture, createdAt, lastSignIn };
         content.profile = { id: accountId, ...profile };
         if (calendar) content.calendarSupported = true;
+        content.places = places.support;
       }
       send(response, 200, content);
     } catch (error) {
@@ -726,7 +735,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const db = openWorkspace(file);
   const push = configuredNotifications();
   const stopPush = startPushDelivery(db, push);
-  const prune = () => { pruneUsage(db); pruneGoogleAuth(db); pruneCalendar(db); };
+  const prune = () => { pruneUsage(db); pruneGoogleAuth(db); pruneCalendar(db); prunePlaces(db); };
   prune();
   const retention = setInterval(prune, 60 * 60 * 1000);
   retention.unref();
@@ -738,6 +747,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     webSearch: process.env.HI_WEB_SEARCH_ENABLED === 'true' ? createExaSearch(process.env.HI_BACKEND_KEY) : undefined, push,
     lessonSchedule: configuredLessonSchedule(process.env.HI_LESSON_SCHEDULE_FILE),
     calendarAccess: configuredCalendar(process.env),
+    places: createPlaces(db, configuredPlaces(process.env)),
   });
   server.listen(Number(process.env.HI_BACKEND_PORT ?? 8788), '127.0.0.1', () => {
     console.log(JSON.stringify({ event: 'workspace_backend_ready', port: server.address().port }));

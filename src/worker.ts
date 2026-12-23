@@ -20,6 +20,8 @@ import { receiveSecurityEvent, type RiscEnvironment } from '../functions/_risc';
 import { GOOGLE_SECURITY_REASON, RISC_PATH } from './risc-contract';
 import { EXA_RELAY_PATH } from './web-search-contract';
 import { notificationTarget } from './notification-contract';
+import { APPROXIMATE_LOCATION_PATH, PLACES_MAP_PATH } from './location-contract';
+import { approximateLocation, placesMapPage } from '../functions/_location';
 
 interface WorkerEnvironment extends RiscEnvironment, GuestEnvironment {
   GOOGLE_CLIENT_ID?: string;
@@ -38,7 +40,7 @@ const publicAssets = new Set(['/favicon.ico', '/habibi-intelligence-logo.png', '
   ...['chat', 'today', 'welcome', 'desktop'].flatMap((name) => ['dark', 'light'].map((scheme) => `/site/app-${name}-${scheme}.webp`)),
   '/shared-conversation.css', '/shared-conversation.js', '/manifest.webmanifest', '/service-worker.js', '/pwa/register.js',
   '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/apple-touch-icon.png', '/pwa/maskable-512.png', '/pwa/badge-96.png',
-  '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js', '/pwa/mobile-ui-v2.css']);
+  '/pwa/offline', '/pwa/offline.css', '/pwa/offline.js', '/pwa/vault.js', '/pwa/mobile-ui-v2.css', '/places-map.js']);
 
 function documentHeaders(headers: Headers, login: boolean, workspace = false, shared = false) {
   headers.set('Cache-Control', 'private, no-store');
@@ -50,12 +52,12 @@ function documentHeaders(headers: Headers, login: boolean, workspace = false, sh
     // KaTeX ships one small maths font inlined as a data: URL in the reply stylesheet.
     "font-src 'self'" + (workspace || shared ? " data:" : ""),
     "connect-src 'self'" + (login ? ' https://accounts.google.com/gsi/' : ''),
-    "frame-src " + (login ? 'https://accounts.google.com/gsi/' : "'none'"),
+    "frame-src " + (login ? 'https://accounts.google.com/gsi/' : workspace ? "'self'" : "'none'"),
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; '));
   headers.set('Cross-Origin-Opener-Policy', login ? 'same-origin-allow-popups' : 'same-origin');
   const identity = login ? 'identity-credentials-get=(self "https://accounts.google.com")' : 'identity-credentials-get=()';
-  headers.set('Permissions-Policy', identity + (workspace ? ', microphone=(self), camera=(self)' : ', microphone=(), camera=()'));
+  headers.set('Permissions-Policy', identity + (workspace ? ', microphone=(self), camera=(self), geolocation=(self)' : ', microphone=(), camera=(), geolocation=()'));
   headers.set('Referrer-Policy', login ? 'strict-origin-when-cross-origin' : 'same-origin');
   headers.set('X-Content-Type-Options', 'nosniff');
 }
@@ -113,6 +115,11 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
     }
     return path === WEATHER_PATH ? workspaceWeather(url.searchParams) : findWeatherLocations(url.searchParams);
   }
+  if (path === APPROXIMATE_LOCATION_PATH) {
+    if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
+    if (!token) return workspaceError(401, 'sign_in_required');
+    return approximateLocation(request);
+  }
   if (path === API_PATH || path.startsWith(API_PATH + '/')) {
     const upstreamPath = path.slice(API_PATH.length) || '/';
     if (upstreamPath === TWO_FACTOR_VERIFY) {
@@ -165,6 +172,7 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
     enabled: guestEnabled(env, local), feedback: url.searchParams.get('guest'),
   }, url.searchParams.get('notice') === GOOGLE_SECURITY_REASON), 200, true, head, local && url.protocol === 'http:');
   if (path === '/access-denied') return html(googlePage(undefined, 'denied'), 403, false, head);
+  if (path === PLACES_MAP_PATH) return placesMapPage(head);
   if (path === '/pwa/offline.html') return redirect('/pwa/offline');
   if (publicAssets.has(path)) {
     const asset = await env.ASSETS.fetch(request);

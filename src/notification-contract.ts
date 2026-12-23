@@ -26,6 +26,6 @@ export function notificationTarget(path: unknown) {
     const result = parsed.searchParams.get('result');
     return '/workspace?settings=calendar' + (CALENDAR_RESULTS.some((known) => known === result) ? '&result=' + result : '');
   }
-  if (section && ['security', 'whats-new', 'usage'].includes(section)) return '/workspace?settings=' + section;
+  if (section && ['security', 'whats-new', 'usage', 'location'].includes(section)) return '/workspace?settings=' + section;
   if (!parsed.search) return '/workspace';
 }

@@ -19,6 +19,7 @@ import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 import { fileRequest } from '../src/generated-file-contract.ts';
 import { createLessonSchedule } from '../backend/lesson-schedule.mjs';
 import { demoCalendar } from './calendar-demo.mjs';
+import { demoPlaces } from './places-demo.mjs';
 
 const port = Number(process.env.HI_FIXTURE_PORT ?? 4197);
 const tlsKey = process.env.HI_FIXTURE_TLS_KEY;
@@ -27,13 +28,15 @@ if (Boolean(tlsKey) !== Boolean(tlsCert)) throw new Error('Provide both the fixt
 const protocol = tlsKey ? 'https' : 'http';
 // A simulated Google Calendar with invented events. Connecting goes through a stand-in for Google's own page.
 const calendarDemo = process.env.HI_FIXTURE_CALENDAR === '1' ? await demoCalendar(`${protocol}://127.0.0.1:${port}`) : undefined;
+// Simulated places with invented businesses, filled in once the database exists.
+let placesDemo;
 if (process.env.HI_FIXTURE_GEMMA === '1') {
   adapters.set('Gemma', {
-    tools: Boolean(calendarDemo),
+    tools: Boolean(calendarDemo || process.env.HI_FIXTURE_PLACES),
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
     async *stream({ signal, messages, maxOutputTokens, tools, turns }) {
       const prompt = messages.at(-1)?.text;
-      const step = tools && calendarDemo?.answer(prompt, turns);
+      const step = tools && (placesDemo?.answer(prompt, turns) ?? calendarDemo?.answer(prompt, turns));
       if (step) {
         await wait(400, undefined, { signal });
         const text = typeof step === 'string' ? step : '';
@@ -129,11 +132,13 @@ if (fixtureImage) {
   db.prepare('UPDATE provider_limits SET perMinute = 100 WHERE provider = ?').run(FLUX_USAGE_PROVIDER);
 }
 if (calendarDemo) db.prepare("UPDATE provider_limits SET perMinute = 100 WHERE provider = 'Gemma'").run();
+if (process.env.HI_FIXTURE_PLACES) placesDemo = await demoPlaces(db, process.env.HI_FIXTURE_PLACES);
 const googleEvents = eventSigner();
 const lessonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(Date.now());
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
   ...(calendarDemo && { calendarAccess: calendarDemo.access, lessonSchedule: createLessonSchedule({ accounts: { 'member@gmail.com': [
     { date: lessonDay, subject: 'Mathematics', room: 'M12', teacher: 'Fixture Teacher', start: '22:10', end: '23:00' }] } }) }),
+  ...(placesDemo && { places: placesDemo.places }),
   verifySecurityEvent: securityEventVerifier(clientId, eventKeys(() => [googleEvents.jwk])),
   push: process.env.HI_FIXTURE_PUSH === '1' ? { publicKey: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url'), async send() {} } : undefined,
   webSearch: process.env.HI_FIXTURE_EXA === '1' ? async (_query, _signal, compare) => {
@@ -241,9 +246,9 @@ const handleRequest = async (req, res) => {
     for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const result = await worker.fetch(new Request(browserUrl, {
-      method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
-    }), env);
+    const incoming = new Request(browserUrl, { method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
+    if (placesDemo) Object.defineProperty(incoming, 'cf', { value: placesDemo.connection });
+    const result = await worker.fetch(incoming, env);
     const outgoing = Object.fromEntries(result.headers);
     delete outgoing['set-cookie'];
     if (result.headers.getSetCookie().length) outgoing['set-cookie'] = result.headers.getSetCookie();
@@ -263,7 +268,7 @@ app.listen(port, '127.0.0.1', () => console.log(`Workspace fixture: ${protocol}:
 
 async function close() {
   app.closeAllConnections();
-  await Promise.all([vite.close(), calendarDemo?.google.close(), new Promise((resolve) => app.close(resolve)), new Promise((resolve) => backend.close(resolve))]);
+  await Promise.all([vite.close(), calendarDemo?.google.close(), placesDemo?.services.close(), new Promise((resolve) => app.close(resolve)), new Promise((resolve) => backend.close(resolve))]);
   db.close();
 }
 
