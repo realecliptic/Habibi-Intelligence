@@ -97,7 +97,7 @@
 .agenda-overlap { display: block; margin-top: 3px; color: var(--warning) !important; }
 
 /* Settings */
-.calendar-entry { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 14px; color: var(--text); text-align: start; }
+.calendar-entry { display: flex; align-items: center; gap: 12px; width: 100%; margin: 14px 0; color: var(--text); text-align: start; }
 .calendar-entry:hover { background: var(--surface-2); }
 .calendar-entry > span:first-of-type { display: grid; flex: 1; min-width: 0; }
 .calendar-entry small { color: var(--muted); font-size: 12px; }
