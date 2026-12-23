@@ -83,6 +83,13 @@ test('a named product is drawn from real photos, and the pages are credited', as
   assert.equal(state.logs.some((line) => /bose/iu.test(line)), false);
 });
 
+test('the best pages offer a second photo before weaker pages offer any', async (t) => {
+  const { state, draw } = await relay(t);
+  state.results = Array.from({ length: 7 }, (_, index) => page(`page${index}.example.org`, { image: `https://cdn.example.org/${index}a.jpg`, extras: { imageLinks: [`https://cdn.example.org/${index}b.jpg`] } }));
+  await draw('Bose S1 Pro+');
+  assert.deepEqual(state.downloads.map((url) => url.slice(-6, -4)), ['0a', '1a', '2a', '3a', '0b', '1b']);
+});
+
 test('ordinary descriptions are drawn as before and give the search back', async (t) => {
   const { state, draw } = await relay(t);
   for (const answer of ['NONE', '', 'I am not sure', 'LOOKUP', 'LOOKUP my password list', 'LOOKUP someone@example.org']) {

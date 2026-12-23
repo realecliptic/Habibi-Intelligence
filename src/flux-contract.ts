@@ -76,6 +76,6 @@ export function fluxImageSize(bytes: Uint8Array) {
 }
 
 export function fluxNeuronEstimate({width, height}: {width: number; height: number}, looked = false) {
-  // A lookup adds two short Gemma answers, up to five photos to choose from and up to three FLUX inputs.
+  // A lookup adds two short Gemma answers, up to six photos to choose from and up to three FLUX inputs.
   return Math.ceil((looked ? 65 : 25) + 26.05 * Math.ceil(width / 512) * Math.ceil(height / 512));
 }

@@ -20,14 +20,14 @@ FLUX draws products from memory and guesses the ones it doesn't know. When a des
 
 1. Gemma reads the description and answers with the name, or NONE. This runs next to the safety check. A refused description is never searched for.
 2. Exa searches for that name only. Internal and private wording is never sent.
-3. The Worker downloads up to five photos. The Images binding (`IMAGES`) shrinks them below 512 × 512, the model's limit.
+3. The Worker downloads up to six photos. The Images binding (`IMAGES`) shrinks them below 512 × 512, the model's limit.
 4. Gemma picks up to three that show exactly that thing, without people.
 5. FLUX draws from the photos, without logos. The finished image goes through the usual safety check.
 6. The pages are linked under the image. They are stored in the text of the reply (`imageReplyText`), so there is no database change.
 
 If no photo fits, or no lookup is possible, nothing is drawn. The card shows IMG-107 or IMG-308 with **Create anyway**, which sends `guess: true`. These two don't use up a daily image.
 
-- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most five image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
+- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most six image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
 - **Limits:** one named thing per image. FLUX can still get small details wrong. People and fictional characters are never looked up. Some sites refuse downloads.
 - **Release order:** Worker first, then the Pi, because the old Worker rejects the new `lookup` field. Roll back the Pi first.
 
