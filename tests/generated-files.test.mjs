@@ -27,7 +27,7 @@ test('schema upgrades a schema 15 database without losing existing data', async 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = join(directory, 'workspace.sqlite');
   const old = openWorkspace(filename);
-  old.exec(`DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
+  old.exec(`DROP TABLE calendar_replies; DROP TABLE calendar_proposals; DROP TABLE calendar_oauth; DROP TABLE calendar_connections; DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
     DROP TABLE web_search_settings; DROP TABLE generated_files; PRAGMA user_version = 15;
     INSERT INTO web_search_limits(bucket, period, requests) VALUES ('workspace:month', '2026-12', 3);`);
   old.close();

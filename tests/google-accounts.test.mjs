@@ -42,7 +42,7 @@ test('schema 18 keeps legacy FLUX images and their usage when model attribution 
     .run(owner, id, message, 24, 16, original);
   old.prepare('INSERT INTO usage (id, subject, provider, timestamp, status, model, estimatedNeurons) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(randomUUID(), 'test-subject', FLUX_USAGE_PROVIDER, timestamp, 'success', LEGACY_FLUX_MODEL, 83);
-  old.exec('DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; PRAGMA user_version = 18');
+  old.exec('DROP TABLE calendar_replies; DROP TABLE calendar_proposals; DROP TABLE calendar_oauth; DROP TABLE calendar_connections; DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; PRAGMA user_version = 18');
   old.close();
   const updated = openWorkspace(filename);
   try {

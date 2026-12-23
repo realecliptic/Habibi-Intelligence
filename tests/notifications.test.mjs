@@ -35,7 +35,7 @@ test('schema 17 upgrades without changing existing accounts, sessions or search 
   const filename = join(directory, 'workspace.sqlite');
   const previous = openWorkspace(filename);
   const user = account(previous, 'member');
-  previous.exec(`DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
+  previous.exec(`DROP TABLE calendar_replies; DROP TABLE calendar_proposals; DROP TABLE calendar_oauth; DROP TABLE calendar_connections; DROP TABLE ended_sessions; DROP TABLE risc_health; DROP TABLE risc_events; DROP TABLE google_protection; ALTER TABLE generated_images DROP COLUMN model; DROP TABLE push_deliveries; DROP TABLE push_devices; DROP TABLE notification_preferences; DROP TABLE service_announcements;
     INSERT INTO web_search_limits VALUES ('workspace:month', '2026-12', 3); PRAGMA user_version = 17;`);
   previous.close();
   const db = openWorkspace(filename);

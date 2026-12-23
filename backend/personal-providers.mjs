@@ -56,6 +56,9 @@ export async function validatePersonalKey(provider, key, signal) {
   }
 }
 
+/** Gemini refuses an object without properties. */
+const declaration = ({ parameters, ...tool }) => Object.keys(parameters.properties).length ? { ...tool, parameters } : tool;
+
 function requestFor(provider, { model, messages, maxOutputTokens, image, reduceSensitive, tools, toolChoice, turns = [] }) {
   const [system, ...conversation] = messages;
   const chat = conversation.map(({ role, text }) => ({ role, content: text }));
@@ -71,7 +74,7 @@ function requestFor(provider, { model, messages, maxOutputTokens, image, reduceS
       })).concat(turns.flatMap(({ raw, results }) => [{ role: 'model', parts: raw }, { role: 'user', parts: results.map(({ id, name, output }) =>
         ({ functionResponse: { ...(!id.startsWith('call_') && { id }), name, response: { result: output } } })) }])),
       generationConfig: { maxOutputTokens },
-      ...(tools && { tools: [{ functionDeclarations: tools }], toolConfig: { functionCallingConfig: { mode: toolChoice === 'none' ? 'NONE' : 'AUTO' } } }),
+      ...(tools && { tools: [{ functionDeclarations: tools.map(declaration) }], toolConfig: { functionCallingConfig: { mode: toolChoice === 'none' ? 'NONE' : 'AUTO' } } }),
       ...(reduceSensitive && { safetySettings: geminiSafety }),
     },
   };
@@ -153,8 +156,8 @@ function claudeEvent(event, state) {
   if (event.type === 'content_block_start') state.raw[event.index] = { ...event.content_block, ...(event.content_block.type === 'tool_use' && { input: '' }) };
   if (event.type === 'content_block_delta') {
     const block = state.raw[event.index];
-    if (event.delta?.type === 'text_delta') block.text += event.delta.text;
-    if (event.delta?.type === 'input_json_delta') block.input += event.delta.partial_json;
+    if (block && event.delta?.type === 'text_delta') block.text += event.delta.text;
+    if (block && event.delta?.type === 'input_json_delta') block.input += event.delta.partial_json;
   }
   if (event.type === 'content_block_stop' && state.raw[event.index]?.type === 'tool_use') {
     const block = state.raw[event.index];

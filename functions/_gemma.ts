@@ -126,6 +126,8 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     if (info?.status === 429 || (typeof info?.message === 'string' && /quota|rate.limit|neurons|allocation/iu.test(info.message))) {
       return workspaceError(429, 'provider_rate_limited');
     }
+    // The model's service doesn't accept this request, for example its tools. The Pi can ask in another way.
+    if (typeof info?.message === 'string' && /\b(?:3003|5004|5006|8001|8007)\b|invalid|schema/iu.test(info.message)) return workspaceError(422, 'invalid_body');
     console.warn(JSON.stringify({ event: 'gemma_binding_request_failed' }));
     return workspaceError(503, 'provider_unavailable');
   }

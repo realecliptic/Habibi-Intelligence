@@ -370,7 +370,7 @@ test('Cross-Account Protection across the Worker and Pi', async (t) => {
   });
 });
 
-test('schema 20 can be rolled back and applied again without touching accounts or chats', async (t) => {
+test('schemas 21 and 20 can be rolled back and applied again without touching accounts or chats', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'hi-risc-migration-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, 'workspace.sqlite');
@@ -380,6 +380,9 @@ test('schema 20 can be rolled back and applied again without touching accounts o
   createConversation(db, owner, { id, title: 'Before', provider: 'Gemma' });
   db.close();
   const raw = new DatabaseSync(file);
+  raw.exec(readFileSync(new URL('../backend/rollback-v21.sql', import.meta.url), 'utf8'));
+  assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 20);
+  assert.equal(raw.prepare("SELECT count(*) AS total FROM sqlite_master WHERE name LIKE '%calendar%'").get().total, 0);
   raw.exec(readFileSync(new URL('../backend/rollback-v20.sql', import.meta.url), 'utf8'));
   assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 19);
   assert.equal(raw.prepare("SELECT count(*) AS total FROM sqlite_master WHERE name LIKE '%risc%' OR name LIKE 'ended_%' OR name = 'google_protection'").get().total, 0);
