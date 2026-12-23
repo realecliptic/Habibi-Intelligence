@@ -17,17 +17,30 @@ import { FLUX_USAGE_PROVIDER } from '../src/flux-contract.ts';
 import { RISC_PATH } from '../src/risc-contract.ts';
 import { openWorkspace, WorkspaceError } from '../backend/storage.mjs';
 import { fileRequest } from '../src/generated-file-contract.ts';
+import { createLessonSchedule } from '../backend/lesson-schedule.mjs';
+import { demoCalendar } from './calendar-demo.mjs';
 
 const port = Number(process.env.HI_FIXTURE_PORT ?? 4197);
 const tlsKey = process.env.HI_FIXTURE_TLS_KEY;
 const tlsCert = process.env.HI_FIXTURE_TLS_CERT;
 if (Boolean(tlsKey) !== Boolean(tlsCert)) throw new Error('Provide both the fixture TLS key and certificate');
 const protocol = tlsKey ? 'https' : 'http';
+// A simulated Google Calendar with invented events. Connecting goes through a stand-in for Google's own page.
+const calendarDemo = process.env.HI_FIXTURE_CALENDAR === '1' ? await demoCalendar(`${protocol}://127.0.0.1:${port}`) : undefined;
 if (process.env.HI_FIXTURE_GEMMA === '1') {
   adapters.set('Gemma', {
+    tools: Boolean(calendarDemo),
     models: async () => [{ id: 'test-gemma', name: 'Gemma 4' }],
-    async *stream({ signal, messages, maxOutputTokens }) {
+    async *stream({ signal, messages, maxOutputTokens, tools, turns }) {
       const prompt = messages.at(-1)?.text;
+      const step = tools && calendarDemo?.answer(prompt, turns);
+      if (step) {
+        await wait(400, undefined, { signal });
+        const text = typeof step === 'string' ? step : '';
+        if (text) yield { type: 'delta', text };
+        yield { type: 'done', result: { text, ...(!text && { toolCalls: step.map(([name, args], index) => ({ id: 'c' + index, name, arguments: args })) }), usage: { inputTokens: 1, outputTokens: 1 } } };
+        return;
+      }
       if (messages[0]?.text.startsWith('You are a translator.')) {
         const text = messages[0].text.includes('into Polish') ? 'To jest odpowiedź testowa.' : prompt;
         yield { type: 'done', result: { text } };
@@ -115,8 +128,12 @@ if (fixtureImage) {
   db.prepare('UPDATE flux_settings SET guest = 1, daily = 100, guestDaily = 100, sharedDaily = 100 WHERE id = 1').run();
   db.prepare('UPDATE provider_limits SET perMinute = 100 WHERE provider = ?').run(FLUX_USAGE_PROVIDER);
 }
+if (calendarDemo) db.prepare("UPDATE provider_limits SET perMinute = 100 WHERE provider = 'Gemma'").run();
 const googleEvents = eventSigner();
+const lessonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(Date.now());
 const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), clientId,
+  ...(calendarDemo && { calendarAccess: calendarDemo.access, lessonSchedule: createLessonSchedule({ accounts: { 'member@gmail.com': [
+    { date: lessonDay, subject: 'Mathematics', room: 'M12', teacher: 'Fixture Teacher', start: '22:10', end: '23:00' }] } }) }),
   verifySecurityEvent: securityEventVerifier(clientId, eventKeys(() => [googleEvents.jwk])),
   push: process.env.HI_FIXTURE_PUSH === '1' ? { publicKey: Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url'), async send() {} } : undefined,
   webSearch: process.env.HI_FIXTURE_EXA === '1' ? async (_query, _signal, compare) => {
@@ -246,7 +263,7 @@ app.listen(port, '127.0.0.1', () => console.log(`Workspace fixture: ${protocol}:
 
 async function close() {
   app.closeAllConnections();
-  await Promise.all([vite.close(), new Promise((resolve) => app.close(resolve)), new Promise((resolve) => backend.close(resolve))]);
+  await Promise.all([vite.close(), calendarDemo?.google.close(), new Promise((resolve) => app.close(resolve)), new Promise((resolve) => backend.close(resolve))]);
   db.close();
 }
 

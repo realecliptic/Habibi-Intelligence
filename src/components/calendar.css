@@ -1,7 +1,7 @@
 /* Google Calendar cards, form and settings. Plain surfaces, with the event's own colour as the only decoration. */
 .calendar-mark { flex: none; display: block; }
 .calendar-items { display: grid; gap: 12px; margin-top: 14px; }
-.calendar-card { width: 100%; max-width: 520px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.45; outline-offset: 3px; }
+.calendar-card { width: 520px; max-width: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); font-size: 14px; line-height: 1.45; outline-offset: 3px; }
 .calendar-card:focus:not(:focus-visible) { outline: 0; }
 .calendar-card :is(p, h4, dl, dd, ul) { margin: 0; padding: 0; }
 .calendar-card ul { list-style: none; }
@@ -111,6 +111,7 @@
 .calendar-settings section { display: grid; gap: 10px; }
 .calendar-settings :is(h3, p) { margin: 0; }
 .calendar-settings section > p, .calendar-levels > p { color: var(--muted); }
+.calendar-settings > .workspace-action.danger-action { justify-self: start; }
 .calendar-back { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 32px; margin: -6px 0 -10px -4px; padding: 0 6px 0 2px; border-radius: 7px; color: var(--accent); font-size: 13px; font-weight: 600; }
 .calendar-notice { padding: 11px 14px; border-radius: 10px; background: var(--surface-2); color: var(--text); }
 .calendar-notice[data-good] { background: color-mix(in srgb, var(--green) 14%, transparent); }
@@ -149,7 +150,7 @@
 }
 
 /* The installed app: its type scale, touch sizes and borderless surfaces. */
-.mobile-ui .calendar-card { max-width: none; padding: 17px 18px 18px; border: 0; border-radius: 24px; background: light-dark(#f4f3f8, #16151b); font-size: var(--type-callout); }
+.mobile-ui .calendar-card { width: 100%; padding: 17px 18px 18px; border: 0; border-radius: 24px; background: light-dark(#f4f3f8, #16151b); font-size: var(--type-callout); }
 .mobile-ui .calendar-heading { font-size: var(--type-subhead); }
 .mobile-ui .calendar-summary h4 { font-size: 21px; letter-spacing: -.025em; }
 .mobile-ui :is(.calendar-when small, .calendar-note, .calendar-alert, .calendar-conflicts strong, .calendar-options small) { font-size: var(--type-subhead); }
@@ -184,3 +185,8 @@
 .mobile-ui .calendar-settings :is(.calendar-table strong, .calendar-provider, .calendar-levels strong, .calendar-choice strong) { font-size: var(--type-callout); }
 :root[data-high-contrast] :is(.calendar-card, .mobile-ui .calendar-card) { border: 1px solid var(--line-strong); }
 @media (prefers-contrast: more) { .calendar-card, .mobile-ui .calendar-card { border: 1px solid var(--line-strong); } }
+/* A phone has no room for the label, date and time in one line. */
+.mobile-ui .calendar-time { flex-wrap: wrap; }
+.mobile-ui .calendar-time legend { float: none; width: 100%; margin-bottom: 5px; }
+.mobile-ui .calendar-time input[type="date"] { flex: 1; }
+.mobile-ui .calendar-time input[type="time"] { flex-basis: 118px; width: 118px; }
