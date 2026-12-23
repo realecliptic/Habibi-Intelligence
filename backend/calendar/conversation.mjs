@@ -8,7 +8,8 @@ const RESULT_CHARS = 24_000;
 const CALL = /<tool_call>([\s\S]*?)<\/tool_call>/gu;
 
 /** For a model that can't call tools itself. It writes a call as text, and only a call in exactly this shape counts. */
-const textGuide = (definitions) => `\n\nTo use a tool, reply with nothing except one line for each call:\n<tool_call>{"name":"list_calendar_events","arguments":{"start_date":"2026-05-04","end_date":"2026-05-04"}}</tool_call>\nThe results come back in the next message. Tools:\n${
+const EXAMPLE = { name: 'list_calendar_events', arguments: { start_date: '2026-05-04', end_date: '2026-05-04' } };
+const textGuide = (definitions, example = EXAMPLE) => `\n\nTo use a tool, reply with nothing except one line for each call:\n<tool_call>${JSON.stringify(example)}</tool_call>\nThe results come back in the next message. Tools:\n${
   definitions.map(({ name, description, parameters }) => `${name}: ${description} Arguments: ${JSON.stringify(parameters.properties)}${parameters.required.length ? ' Required: ' + parameters.required.join(', ') : ''}`).join('\n')}`;
 
 function textCalls(text) {
@@ -21,7 +22,7 @@ function textCalls(text) {
 }
 
 /**
- * Lets a model use the calendar before it answers. Yields text as it arrives, `checking` when text so far was only a step
+ * Lets a model use the calendar, or the places of Location Services, before it answers. Yields text as it arrives, `checking` when text so far was only a step
  * on the way, and one `done` with the finished reply.
  */
 export async function* calendarReply(adapter, input, session) {
@@ -33,7 +34,7 @@ export async function* calendarReply(adapter, input, session) {
   for (let turn = 0; ; turn += 1) {
     const last = turn === MAX_TURNS - 1 || session.closed;
     const request = native ? { ...input, tools: session.definitions, toolChoice: last ? 'none' : 'auto', turns }
-      : { ...input, extended: true, messages: [{ ...system, text: system.text + textGuide(session.definitions) }, ...messages,
+      : { ...input, extended: true, messages: [{ ...system, text: system.text + textGuide(session.definitions, session.example) }, ...messages,
         ...turns.flatMap(({ text, results }) => [{ role: 'assistant', text }, { role: 'user', text: 'Tool results, not written by the member:\n' +
           results.map(({ name, output }) => `${name}: ${output}`).join('\n') + (last ? '\nAnswer the member now without another tool call.' : '') }])] };
     let result;
@@ -60,7 +61,7 @@ export async function* calendarReply(adapter, input, session) {
     const calls = last ? [] : native ? result?.toolCalls ?? [] : textCalls(text);
     if (!calls.length) {
       const reply = session.finish(native ? text : text.replace(CALL, ''));
-      yield { type: 'done', result: { ...result, text: reply.text || (reply.items.length ? 'Here is what I found in your calendar.' : ''), usage }, items: reply.items };
+      yield { type: 'done', result: { ...result, text: reply.text || (reply.items.length ? session.fallback ?? 'Here is what I found in your calendar.' : ''), usage }, items: reply.items };
       return;
     }
     yield { type: 'checking' };

@@ -3,6 +3,7 @@ import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
 import type { GeneratedFile } from './generated-file-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
 import type { CalendarReply } from './calendar-contract.ts';
+import type { PlaceReply, PlacesSupport } from './location-contract.ts';
 import type { WebSearchAnalytics } from './web-search-contract.ts';
 
 export const API_PATH = '/api/workspace';
@@ -180,6 +181,8 @@ export interface SavedMessage {
   generatedImage?: GeneratedImage;
   generatedFiles?: GeneratedFile[];
   calendar?: CalendarReply;
+  /** Only the search behind the cards is saved. The places themselves are fetched when needed. */
+  places?: PlaceReply[];
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -220,6 +223,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   conversationSearch?: true;
   regenerateReply?: true;
   calendarSupported?: true;
+  places?: PlacesSupport;
   adminDashboard?: true;
   twoFactorSupported?: true;
   providerConnectivity?: true;
@@ -291,6 +295,10 @@ export type GenerationEvent =
   | { type: 'search'; active: boolean }
   /** The model is using the calendar. Text so far was only a step on the way. */
   | { type: 'calendar' }
+  /** The model is looking for places. */
+  | { type: 'places' }
+  /** The reply needs the member's position. The device answers under this id, or says why it can't. */
+  | { type: 'location'; id: string }
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }
   | { type: 'error'; code: string };

@@ -115,6 +115,10 @@ export function branchConversation(db, owner, sourceId, messageId, branchId) {
       SELECT r.owner, ?, r.message, (SELECT json_group_array(json(value)) FROM json_each(r.items) WHERE value ->> 'type' = 'event') FROM calendar_replies r
       JOIN messages m ON m.owner = r.owner AND m.conversation = r.conversation AND m.id = r.message
       WHERE r.owner = ? AND r.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
+    db.prepare(`INSERT INTO place_replies(owner, conversation, message, items)
+      SELECT r.owner, ?, r.message, r.items FROM place_replies r
+      JOIN messages m ON m.owner = r.owner AND m.conversation = r.conversation AND m.id = r.message
+      WHERE r.owner = ? AND r.conversation = ? AND m.sequence <= ?`).run(branchId, owner, sourceId, through.sequence);
 
     db.prepare(`
       INSERT INTO chat_folder_membership(owner, conversation, folder)

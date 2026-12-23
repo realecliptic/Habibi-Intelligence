@@ -3,6 +3,7 @@ import { IMPORT_LIMIT, TWO_FACTOR_VERIFY } from '../src/google-contract';
 import { FILE_MIME } from '../src/generated-file-contract';
 import { SPEECH_TRANSLATION_PATH } from '../src/speech-contract';
 import { CALENDAR_PATH } from '../src/calendar-contract';
+import { PLACES_PATH } from '../src/location-contract';
 import {
   GENERATION_CONTENT_TYPE, GENERATION_LEASE_AGE, PROVIDER_CHECK_PATH, PROVIDER_CHECK_TIMEOUT, TEMPORARY_GENERATION_PATH,
 } from '../src/workspace-contract';
@@ -123,7 +124,7 @@ export async function workspaceProxy(request: Request, env: WorkspaceEnvironment
   const imageFile = request.method === 'GET' && /^(?:\/generated-image\/|\/public-share\/image\/)/u.test(path);
   const downloadFile = request.method === 'GET' && /^(?:\/generated-file\/|\/public-share\/file\/)/u.test(path);
   const timeout = streaming ? GENERATION_LEASE_AGE + 5000 : summarizes || generatesImage || path === '/account/export' || path === SPEECH_TRANSLATION_PATH ? 70_000
-    : path === CALENDAR_PATH || path.startsWith(CALENDAR_PATH + '/') ? 45_000 : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
+    : path === CALENDAR_PATH || path.startsWith(CALENDAR_PATH + '/') ? 45_000 : path.startsWith(PLACES_PATH + '/') ? 25_000 : path === PROVIDER_CHECK_PATH ? PROVIDER_CHECK_TIMEOUT + 3000 : 8000;
   try {
     const upstream = await fetch(origin, {
       method: request.method, headers, body, redirect: 'manual', signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]),

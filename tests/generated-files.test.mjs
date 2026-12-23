@@ -33,7 +33,7 @@ test('schema upgrades a schema 15 database without losing existing data', async 
   old.close();
   const updated = openWorkspace(filename);
   try {
-    assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 21);
+    assert.equal(updated.prepare('PRAGMA user_version').get().user_version, 22);
     assert.equal(updated.prepare('SELECT requests FROM web_search_limits').get().requests, 3);
     assert.equal(updated.prepare('SELECT count(*) AS count FROM generated_files').get().count, 0);
     assert.equal(updated.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
