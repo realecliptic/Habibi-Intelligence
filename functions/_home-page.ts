@@ -243,6 +243,32 @@ const features = `
       </div>
     </section>
 
+    <section class="agenda wrap" id="calendar" aria-labelledby="agenda-title">
+      <div class="agenda-copy">
+        <p class="agenda-name"><img src="/providers/google-calendar.svg" width="30" height="30" alt="" loading="lazy">Habibi Intelligence Calendar</p>
+        <h2 id="agenda-title">Plans change. Just&nbsp;ask.</h2>
+        <p class="lead">Connect your Google Calendar if you’d like to, then ask what’s on, find a free hour or move an event from the chat.</p>
+        <dl>
+          <div data-reveal><dt>Read only</dt><dd>See your events, get answers about them and find free time.</dd></div>
+          <div data-reveal><dt>Read and edit</dt><dd>Also add, change and delete events. Each change waits on a card until you press the button.</dd></div>
+          <div data-reveal><dt>Your choice of calendars</dt><dd>Decide which ones appear and which AI models may use them. Disconnect whenever you like.</dd></div>
+        </dl>
+        <p class="text-links"><a href="/privacy#google-calendar">How we use Google Calendar data</a></p>
+      </div>
+      <figure class="agenda-demo" data-reveal>
+        <p class="bubble">Move the project review to 17:00</p>
+        <p>Here’s the change. You’re free at that time.</p>
+        <div class="agenda-card">
+          <small>Change event</small>
+          <b>Project review</b>
+          <dl><div><dt>Time</dt><dd><del>15:00 to 16:00</del><span>17:00 to 18:00</span></dd></div><div><dt>Place</dt><dd>Library, room 2</dd></div></dl>
+          <p>Nothing has been saved yet.</p>
+          <p class="agenda-actions" aria-hidden="true"><i>Cancel</i><i>Save changes</i></p>
+        </div>
+        <figcaption class="caption">A written example with an invented event.</figcaption>
+      </figure>
+    </section>
+
     <section class="yours" id="yours" data-theme="dark" data-accent="purple" aria-labelledby="yours-title">
       <div class="yours-light" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="wrap yours-grid">
@@ -291,6 +317,7 @@ const privacyRows = [
   ['The model you choose', 'To write a reply, the provider receives your message and recent conversation, plus anything you’ve attached that’s relevant. Its own terms apply to that data.'],
   ['Web searches', 'When a reply needs the web, only the search query goes to our search provider. Your profile, chat history and saved memory are left out.'],
   ['Your API keys', 'Keys are encrypted when stored and used only to contact that provider. They’re left out of data exports and backups, and you can remove them at any time.'],
+  ['Your calendar', 'Google Calendar is optional. If you connect it, the events a reply needs go to the AI provider of that chat, if you’ve allowed it. We don’t sell calendar data, use it for ads or train AI models with it.'],
   ['Temporary chats', 'They never join your history, and they clear when you leave or refresh. The provider still processes what you send.'],
   ['Your controls', 'Export your data, sign out other devices, delete a single chat or delete your whole account, all from Settings.'],
 ] as const;
@@ -355,6 +382,7 @@ const questions = [
   ['Do I need my own API key?', `No. You only need one if you want to use ${eitherProvider}. Add or remove keys in Settings, under Integrations.`],
   ['Can I generate images?', `Yes. Describe the picture and ${FLUX_NAME} creates it from scratch. Daily limits apply, and descriptions are screened before an image is made.`],
   ['How is my information handled?', 'Saved chats belong to your account. The AI provider you choose processes your message and recent conversation to write a reply. You can export or delete your data in Settings. The <a href="/privacy">Privacy Policy</a> covers storage, retention and your rights.'],
+  ['Can I connect Google Calendar?', 'Yes, with Habibi Intelligence Calendar. Open Settings, then Integrations, and choose “Read only” or “Read and edit”. You can disconnect there or in your Google Account at any time.'],
   ['Can I use it on my phone?', 'Yes, in any modern browser. Install it and you also get a full-screen layout designed for phones.'],
   ['Can I install it as an app?', 'Yes, from your browser. The steps for each device are <a href="#install">just above</a>.'],
   ['How do I manage my account?', 'Open Settings in the workspace to change your preferences, review signed-in devices, add an authenticator, export your data or delete your account.'],
@@ -395,7 +423,7 @@ export function homePage(hasSession: boolean) {
   const entry = hasSession ? '/workspace' : '/login';
   return renderPage({
     title: 'Habibi Intelligence · Private AI workspace',
-    description: 'A private AI workspace from Habibi Land. Chat with several AI models, search the web, create images and files, and plan your day in one place. Access is by invitation.',
+    description: 'A private AI workspace from Habibi Land. Chat with several AI models, search the web, create images and files, and manage your Google Calendar in one place. Access is by invitation.',
     stylesheet: 'home.css',
     scripts: ['home.js'],
     body: `${header(entry, hasSession)}

@@ -659,7 +659,7 @@ const sq: Readonly<Record<string, string>> = {
   'Not connected': 'I palidhur',
   'See and plan your events in chat.': 'Shiko dhe planifiko eventet e tua në bisedë.',
   'Google Calendar is disconnected.': 'Google Calendar u shkëput.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'U shkëput këtu, por Google nuk e konfirmoi. Hiqe Habibi Intelligence në llogarinë tënde Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'U shkëput këtu, por Google nuk e konfirmoi. Hiqe Habibi Intelligence Calendar në llogarinë tënde Google.',
   'Primary': 'Kryesor',
   'Shared': 'I ndarë',
   'Only busy times': 'Vetëm oraret e zëna',

@@ -659,7 +659,7 @@ const nl: Readonly<Record<string, string>> = {
   'Not connected': 'Niet verbonden',
   'See and plan your events in chat.': 'Bekijk en plan je afspraken in de chat.',
   'Google Calendar is disconnected.': 'Google Agenda is ontkoppeld.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Hier ontkoppeld, maar Google heeft het niet bevestigd. Verwijder Habibi Intelligence in je Google-account.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Hier ontkoppeld, maar Google heeft het niet bevestigd. Verwijder Habibi Intelligence Calendar in je Google-account.',
   'Primary': 'Hoofdagenda',
   'Shared': 'Gedeeld',
   'Only busy times': 'Alleen bezette tijden',

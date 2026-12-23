@@ -48,7 +48,7 @@ These steps need the owner. None of them asks for billing. The Calendar API itse
 
 1. In [Google Cloud](https://console.cloud.google.com/projectcreate), create a project such as `habibi-calendar`. Don't link a billing account.
 2. Open **APIs & Services → Library**, find **Google Calendar API** and press **Enable**.
-3. Open **Google Auth Platform → Branding**. App name `Habibi Intelligence`, your support email, home page `https://intelligence.habibiland.org/`, privacy policy `https://intelligence.habibiland.org/privacy`, terms `https://intelligence.habibiland.org/terms`, authorised domain `habibiland.org`.
+3. Open **Google Auth Platform → Branding**. App name `Habibi Intelligence Calendar` (a different name from the sign-in app, so people can tell the two apart in their Google Account), your support email, home page `https://intelligence.habibiland.org/`, privacy policy `https://intelligence.habibiland.org/privacy`, terms `https://intelligence.habibiland.org/terms`, authorised domain `habibiland.org`.
 4. Open **Audience**. Choose **External**. Leave the publishing status on **Testing** and add yourself under **Test users**.
 5. Open **Data Access → Add or remove scopes** and add the three scopes from the table above. The page shows how Google classifies each one. We expect "sensitive".
 6. Open **Clients → Create client**, type **Web application**. Under **Authorised redirect URIs** add exactly:
@@ -73,7 +73,28 @@ Never put the secret in Git, a chat or the Worker.
 
 Suggested path: stay in **Testing** while you try it, then publish. Verification is optional below 100 people. It would remove the warning page. The verification of Google Sign-In does not cover this: it is a different project and these scopes are new.
 
-If you want verification later, Google asks for: the domain confirmed in Search Console, the home page and privacy policy on that domain, a reason for each scope (the table above), and an unlisted video showing the permission page and how the data is used. It can take several days or longer. Nothing has been submitted.
+### Applying for verification
+
+Only the owner submits this. Google says the review can take up to 10 days, and replies come by email.
+
+1. The home page must describe the app: the section "Habibi Intelligence Calendar" does. The privacy policy covers Calendar.
+2. `habibiland.org` must be verified in [Search Console](https://search.google.com/search-console) by a Google Account that is Owner or Editor of the calendar project.
+3. **Audience → Publish app.** Google doesn't review apps in Testing. Until it is approved, people see the warning page, and connections last longer than 7 days. Connect again once after publishing.
+4. **Branding → Verify branding**, then **Publish branding** within 7 days.
+5. **Data Access:** the justification, and the video below.
+6. **Verification Center:** check everything and submit.
+
+### Demo video
+
+About three minutes, screen recording, no sound needed. Use a test calendar with invented events only, and set Google's permission page to English (bottom left). Upload it to YouTube as **Unlisted**.
+
+1. Show `https://intelligence.habibiland.org/`, scroll to "Habibi Intelligence Calendar", then sign in.
+2. Settings → Integrations → Google Calendar. Choose **Read only** and connect. On Google's page, click the address bar and move along it so that `client_id=` can be seen, then show the app name and every permission before you continue.
+3. Back in Settings, show the list of calendars and their switches. This is what `calendar.calendarlist.readonly` is for.
+4. In a chat ask "What's on tomorrow?" and show the event card. This is what `calendar.events.readonly` is for.
+5. In Settings change the permission to **Read and edit** and show Google's page again, address bar included.
+6. In a chat add an event, move it to another time and delete it. Show each card, press its button, and show the result in Google Calendar each time. This is what `calendar.events` is for.
+7. In Settings press **Disconnect**.
 
 ## Settings page
 

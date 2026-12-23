@@ -659,7 +659,7 @@ const cy: Readonly<Record<string, string>> = {
   'Not connected': 'Heb ei gysylltu',
   'See and plan your events in chat.': 'Gweld a chynllunio eich digwyddiadau yn y sgwrs.',
   'Google Calendar is disconnected.': 'Mae Google Calendar wedi’i ddatgysylltu.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Wedi’i ddatgysylltu yma, ond ni chadarnhaodd Google hynny. Tynnwch Habibi Intelligence yn eich Cyfrif Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Wedi’i ddatgysylltu yma, ond ni chadarnhaodd Google hynny. Tynnwch Habibi Intelligence Calendar yn eich Cyfrif Google.',
   'Primary': 'Prif galendr',
   'Shared': 'Wedi’i rannu',
   'Only busy times': 'Amseroedd prysur yn unig',

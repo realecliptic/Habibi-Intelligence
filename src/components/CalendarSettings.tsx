@@ -79,7 +79,7 @@ export function CalendarSettings({ result, available, onBack }: { result?: strin
     setConnection({ status: 'disconnected' });
     setAsking(false);
     setAgreed(false);
-    setNotice(revoked ? 'Google Calendar is disconnected.' : 'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.');
+    setNotice(revoked ? 'Google Calendar is disconnected.' : 'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.');
   });
 
   const labels = (entry: CalendarEntry) => [entry.primary && 'Primary', entry.shared && 'Shared', entry.limited ? 'Only busy times' : current === 'edit' && !entry.writable && 'Read only'].filter((label) => typeof label === 'string');

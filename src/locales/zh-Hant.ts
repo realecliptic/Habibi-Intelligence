@@ -659,7 +659,7 @@ const zhHant: Readonly<Record<string, string>> = {
   'Not connected': '未連結',
   'See and plan your events in chat.': '在聊天中查看和規劃你的活動。',
   'Google Calendar is disconnected.': 'Google 日曆已中斷連結。',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': '此處已中斷連結，但 Google 未確認。請在你的 Google 帳戶中移除 Habibi Intelligence。',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': '此處已中斷連結，但 Google 未確認。請在你的 Google 帳戶中移除 Habibi Intelligence Calendar。',
   'Primary': '主日曆',
   'Shared': '共用',
   'Only busy times': '僅忙碌時段',

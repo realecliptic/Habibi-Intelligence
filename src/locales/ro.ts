@@ -659,7 +659,7 @@ const ro: Readonly<Record<string, string>> = {
   'Not connected': 'Neconectat',
   'See and plan your events in chat.': 'Vezi și planifică evenimentele tale în chat.',
   'Google Calendar is disconnected.': 'Google Calendar este deconectat.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Deconectat aici, dar Google nu a confirmat. Elimină Habibi Intelligence din Contul tău Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Deconectat aici, dar Google nu a confirmat. Elimină Habibi Intelligence Calendar din Contul tău Google.',
   'Primary': 'Principal',
   'Shared': 'Partajat',
   'Only busy times': 'Doar orele ocupate',

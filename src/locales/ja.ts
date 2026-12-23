@@ -659,7 +659,7 @@ const ja: Readonly<Record<string, string>> = {
   'Not connected': '未接続',
   'See and plan your events in chat.': 'チャットで予定を確認、計画できます。',
   'Google Calendar is disconnected.': 'Google カレンダーの接続を解除しました。',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'ここでは接続を解除しましたが、Google で確認できませんでした。Google アカウントから Habibi Intelligence を削除してください。',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'ここでは接続を解除しましたが、Google で確認できませんでした。Google アカウントから Habibi Intelligence Calendar を削除してください。',
   'Primary': 'メイン',
   'Shared': '共有',
   'Only busy times': '予定の有無のみ',

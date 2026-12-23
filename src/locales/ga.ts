@@ -659,7 +659,7 @@ const ga: Readonly<Record<string, string>> = {
   'Not connected': 'Gan cheangal',
   'See and plan your events in chat.': 'Féach ar d’imeachtaí agus pleanáil iad sa chomhrá.',
   'Google Calendar is disconnected.': 'Tá Google Calendar dícheangailte.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Dícheangailte anseo, ach níor dheimhnigh Google é. Bain Habibi Intelligence de do Chuntas Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Dícheangailte anseo, ach níor dheimhnigh Google é. Bain Habibi Intelligence Calendar de do Chuntas Google.',
   'Primary': 'Príomhfhéilire',
   'Shared': 'Comhroinnte',
   'Only busy times': 'Amanna gnóthacha amháin',

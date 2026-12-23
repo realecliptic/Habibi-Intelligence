@@ -659,7 +659,7 @@ const el: Readonly<Record<string, string>> = {
   'Not connected': 'Μη συνδεδεμένο',
   'See and plan your events in chat.': 'Δείτε και προγραμματίστε τα συμβάντα σας στη συνομιλία.',
   'Google Calendar is disconnected.': 'Το Ημερολόγιο Google αποσυνδέθηκε.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Αποσυνδέθηκε εδώ, αλλά η Google δεν το επιβεβαίωσε. Καταργήστε το Habibi Intelligence στον Λογαριασμό σας Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Αποσυνδέθηκε εδώ, αλλά η Google δεν το επιβεβαίωσε. Καταργήστε το Habibi Intelligence Calendar στον Λογαριασμό σας Google.',
   'Primary': 'Κύριο',
   'Shared': 'Κοινόχρηστο',
   'Only busy times': 'Μόνο ώρες απασχόλησης',

@@ -659,7 +659,7 @@ const hu: Readonly<Record<string, string>> = {
   'Not connected': 'Nincs csatlakoztatva',
   'See and plan your events in chat.': 'Tekintse meg és tervezze eseményeit a csevegésben.',
   'Google Calendar is disconnected.': 'A Google Naptár leválasztva.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Itt leválasztva, de a Google nem erősítette meg. Távolítsa el a Habibi Intelligence alkalmazást a Google-fiókjából.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Itt leválasztva, de a Google nem erősítette meg. Távolítsa el a Habibi Intelligence Calendar alkalmazást a Google-fiókjából.',
   'Primary': 'Elsődleges',
   'Shared': 'Megosztott',
   'Only busy times': 'Csak foglalt időpontok',

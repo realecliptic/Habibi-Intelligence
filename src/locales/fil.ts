@@ -659,7 +659,7 @@ const fil: Readonly<Record<string, string>> = {
   'Not connected': 'Hindi nakakonekta',
   'See and plan your events in chat.': 'Tingnan at planuhin ang mga event mo sa chat.',
   'Google Calendar is disconnected.': 'Nadiskonekta ang Google Calendar.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Nadiskonekta rito, pero hindi ito kinumpirma ng Google. Alisin ang Habibi Intelligence sa Google Account mo.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Nadiskonekta rito, pero hindi ito kinumpirma ng Google. Alisin ang Habibi Intelligence Calendar sa Google Account mo.',
   'Primary': 'Pangunahin',
   'Shared': 'Nakabahagi',
   'Only busy times': 'Mga abalang oras lang',
