@@ -49,7 +49,7 @@ export interface ProviderAdapter {
   models(): Promise<readonly ModelOption[]>;
   generate(input: GenerateInput): Promise<GenerateResult>;
   stream?(input: GenerateInput): AsyncIterable<StreamEvent>;
-  classifyError(error: unknown): 'rate_limited' | 'unavailable' | 'invalid_request' | 'key_rejected' | 'safety_blocked';
+  classifyError(error: unknown): 'rate_limited' | 'daily_allowance' | 'unavailable' | 'invalid_request' | 'key_rejected' | 'safety_blocked';
 }
 
 // Adapters are registered only by the backend when their configuration is enabled.
