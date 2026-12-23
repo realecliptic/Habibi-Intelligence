@@ -38,7 +38,8 @@ type ConversationViewProps = {
   onImageRegenerate?: (prompt: string) => void;
   onImageRevise?: (prompt: string) => void;
   onRegenerate?: () => void;
-  onRetry?: () => void;
+  /** `guess` draws a named thing without photos of it. */
+  onRetry?: (guess?: boolean) => void;
   onContinue?: () => void;
   copied: boolean;
   copyMessage: (text: string) => void;
@@ -196,7 +197,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
                       : message.role === 'user' ? t('You') : 'Habibi Intelligence'}
                     {message.timestamp && <span className="message-time">{message.timestamp}</span>}
                   </div>
-                  {message.generatedImage ? <ImageReply key={message.id} image={message.generatedImage} busy={busy}
+                  {message.generatedImage ? <ImageReply key={message.id} image={message.generatedImage} text={message.text} busy={busy}
                     run={index === messages.length - 1 ? revealRun : undefined} onRevealed={() => setLastRun(undefined)}
                     file={imageScope && message.id ? `/generated-image/${imageScope.owner}/${imageScope.id}/${message.id}` : undefined}
                     regenerate={onImageRegenerate && imagePrompt ? () => onImageRegenerate(imagePrompt) : undefined}
@@ -280,7 +281,7 @@ export function ConversationView({ conversation, searchHit, messages, composer, 
               {!mobile && <div className="assistant-avatar" aria-hidden="true"><img src="/habibi-intelligence-logo.png" alt="" /></div>}
               <div className="message-body"><ReplyIssue problem={problem} image={tail?.imagePrompt} onRetry={onRetry} onRevise={tail?.imagePrompt && onImageRevise ? (change = '') => onImageRevise(tail.text + change) : undefined} /></div>
             </article>
-              : onRetry && <button type="button" className="workspace-action" onClick={onRetry}>
+              : onRetry && <button type="button" className="workspace-action" onClick={() => onRetry()}>
               {t(tail?.imagePrompt ? 'Retry image' : 'Try reply again')}
             </button>}
           </div>

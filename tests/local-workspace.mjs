@@ -124,11 +124,15 @@ const backend = createWorkspaceServer({ db, key: backendKey, usageKey: key(), cl
     return { sources: [{ title: 'Forecast', url: 'https://example.org/forecast', excerpt: 'The city issued a forecast.' },
       ...(compare ? [{ title: 'Specifications', url: 'https://example.org/specs', excerpt: 'Full model specifications.' }] : [])] };
   } : undefined,
-  flux: fixtureImage ? async (prompt, stopped, reduceSensitive) => {
+  flux: fixtureImage ? async (prompt, stopped, reduceSensitive, reference) => {
     const { ms, error, status } = imageSimulation;
     await wait(ms, undefined, { signal: stopped });
     if (error) throw new WorkspaceError(status, error);
     if (reduceSensitive && prompt.includes('frightening') && !prompt.includes('calm')) throw new WorkspaceError(422, 'image_sensitive');
+    // "Bose" stands for a product with photos on the web, "Zorblax" for one without any.
+    const named = /bose|zorblax/iu.test(prompt);
+    reference?.done({ unused: !named, sources: /bose/iu.test(prompt) ? [{ url: 'https://www.bose.com/p/s1-pro' }, { url: 'https://www.example.org/bose' }] : [] });
+    if (reference && /zorblax/iu.test(prompt)) throw new WorkspaceError(409, 'image_reference_missing');
     return fixtureImage;
   } : undefined,
 });

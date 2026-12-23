@@ -361,8 +361,8 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
         else if (method === 'POST') {
           const subject = subjectFor('guest-image:' + source);
           enforceRequestLimit(db, subject, 5);
-          const { prompt, attemptId } = await readJson(request, 14_000);
-          send(response, 200, await generateImage(db, { adapter: flux, subject, prompt, attemptId: identifier(attemptId), guest: true }));
+          const { prompt, attemptId, guess } = await readJson(request, 14_000);
+          send(response, 200, await generateImage(db, { adapter: flux, subject, prompt, attemptId: identifier(attemptId), guest: true, lookup: Boolean(webSearch) && guess !== true }));
         } else fail(405, 'method_not_allowed');
         return;
       }
@@ -470,14 +470,14 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
       }
       if (path === '/temporary/image' && method === 'POST') {
         send(response, 200, await generateImage(db, { adapter: flux, owner, subject, prompt: body.prompt,
-          attemptId: identifier(body.attemptId), verify: () => readSession(db, token) }));
+          attemptId: identifier(body.attemptId), lookup: Boolean(webSearch) && body.guess !== true, verify: () => readSession(db, token) }));
         return;
       }
       const imageAction = /^\/conversations\/([^/]+)\/generate-image$/u.exec(path);
       if (imageAction && method === 'POST') {
         const id = identifier(imageAction[1]);
         send(response, 200, await generateImage(db, { adapter: flux, owner, subject, conversation: id,
-          promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify: () => readSession(db, token),
+          promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), lookup: Boolean(webSearch) && body.guess !== true, verify: () => readSession(db, token),
           notify: push && ((kind, event) => queueNotification(db, owner, kind, event, '/workspace?conversation=' + id)) }));
         return;
       }
@@ -533,7 +533,7 @@ export function createWorkspaceServer({ db, key, usageKey, clientId, verifyGoogl
           const { role } = accessToShare(db, identity, sharedOwner, id, true);
           const verify = () => accessToShare(db, readSession(db, token), sharedOwner, id, true);
           send(response, 200, await generateImage(db, { adapter: flux, owner: sharedOwner, subject: subjectFor(sharedOwner),
-            conversation: id, promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), verify,
+            conversation: id, promptId: identifier(body.promptId), attemptId: identifier(body.attemptId), lookup: Boolean(webSearch) && body.guess !== true, verify,
             notify: push && ((kind, event) => queueNotification(db, owner, kind, event,
               '/workspace?conversation=' + id + (owner === sharedOwner ? '' : '&owner=' + sharedOwner))),
             ...(role === 'editor' && { collaboration: { actor: owner, conversation: id, verify } }) }));

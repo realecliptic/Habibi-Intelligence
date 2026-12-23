@@ -108,7 +108,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
   // Someone else's attempt has ended, so a later attempt for the same message starts from zero.
   useEffect(() => { if (settledPrompt) endImageRun(settledPrompt); }, [settledPrompt]);
 
-  async function generate(promptId: string, controller: AbortController, image = false) {
+  async function generate(promptId: string, controller: AbortController, image = false, guess = false) {
     if (image) {
       const { run: started, end } = startImageRun(promptId);
       const request = { promptId, attemptId: crypto.randomUUID() };
@@ -117,7 +117,7 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
       setImageRun(started);
       setReplyProblem(undefined);
       try {
-        await workspaceImageRequest(path + '/generate-image', request, controller.signal);
+        await workspaceImageRequest(path + '/generate-image', { ...request, ...(guess && { guess }) }, controller.signal);
         arrived = true;
       } catch (failure) {
         const code = failure instanceof WorkspaceRequestError ? failure.code : '';
@@ -267,6 +267,6 @@ export function SharedChat({ target, onLeave }: { target: SharedTarget; onLeave:
       });
     }}
     onRetry={!readOnly && !locked && tail?.role === 'user' && tail.id && (tail.imagePrompt ? imageEnabled : chat.keyAllowed)
-      ? () => void run((controller) => generate(tail.id!, controller, tail.imagePrompt)) : undefined}
+      ? (guess) => void run((controller) => generate(tail.id!, controller, tail.imagePrompt, guess)) : undefined}
   />;
 }

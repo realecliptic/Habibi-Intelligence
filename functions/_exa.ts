@@ -2,7 +2,7 @@ import { verifyGemmaRequest } from '../src/gemma-relay-contract';
 import { COMPARE_EXCERPT_LIMIT, COMPARE_SEARCH_TIMEOUT, COMPARE_SOURCE_LIMIT, WEB_HIGHLIGHT_LIMIT, WEB_QUERY_LIMIT, WEB_RESULT_LIMIT, WEB_SEARCH_TIMEOUT, safeSourceUrl, webSnippet, type WebSource } from '../src/web-search-contract';
 import { workspaceError } from './_workspace';
 
-async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number) {
+export async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number) {
   if (!body) return;
   const reader = body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });

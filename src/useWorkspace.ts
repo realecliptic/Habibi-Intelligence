@@ -348,7 +348,7 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
     });
   }
 
-  async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number, replace?: string) {
+  async function reply(chat: SavedConversation, prompt: string, tone: Preferences['responseMode'], current: number, replace?: string, guess?: boolean) {
     const controller = new AbortController();
     const replacement = replace ? { replyId: replace, attemptId: crypto.randomUUID() } : undefined;
     generation.current = { controller, chatId: chat.id, prompt, temporary, attemptId: replacement?.attemptId };
@@ -366,7 +366,7 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
       await preferenceQueue.current;
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
       const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
-        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt }, controller.signal,
+        { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt, ...(guess && { guess }) }, controller.signal,
         temporary ? undefined : { id: chat.id, promptId: prompt })
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
@@ -417,10 +417,10 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
     }
   }
 
-  function retryReply(tone: Preferences['responseMode']) {
+  function retryReply(tone: Preferences['responseMode'], guess?: boolean) {
     if (!active) return;
     const last = active.messages.at(-1);
-    if (last?.role === 'user') void run((current) => reply(active, last.id, tone, current));
+    if (last?.role === 'user') void run((current) => reply(active, last.id, tone, current, undefined, guess));
   }
 
   function regenerateReply(tone: Preferences['responseMode']) {
