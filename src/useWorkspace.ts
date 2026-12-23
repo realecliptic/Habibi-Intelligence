@@ -47,6 +47,21 @@ const messages: Record<string, string> = {
   folder_not_found: 'This folder is no longer available.',
 };
 
+// Every answer the calendar can give, in the few explanations a person needs.
+const locked = 'This can only be changed in Google Calendar.', outdated = 'Something changed since this preview. Prepare it again and check the details.';
+const refused = 'Google Calendar can’t save these details. Check them and try again.', blocked = 'This calendar can’t be changed here. Check it in Settings → Integrations.';
+Object.assign(messages, {
+  calendar_unavailable: 'Google Calendar can’t be reached. Try again in a moment.', calendar_busy: 'Google Calendar can’t be reached. Try again in a moment.',
+  calendar_not_connected: 'Google no longer accepts this connection. Connect again to continue.', calendar_reconnect: 'Google no longer accepts this connection. Connect again to continue.',
+  calendar_read_only: blocked, calendar_not_allowed: blocked, calendar_forbidden: blocked, calendar_event_missing: 'This event no longer exists.',
+  calendar_event_locked: locked, calendar_series_complex: locked, calendar_series_move: locked, calendar_series_scope: locked, calendar_series_day: locked, calendar_guests_hidden: locked,
+  calendar_event_changed: outdated, calendar_proposal_expired: outdated, calendar_proposal_changed: outdated, calendar_proposal_missing: outdated,
+  calendar_partly_changed: 'The event was moved, but the other changes were not saved. Check it in Google Calendar.',
+  calendar_not_changed: 'Google Calendar didn’t make this change. You can prepare it again.',
+  calendar_rejected: refused, calendar_invalid_title: refused, calendar_invalid_text: refused, calendar_invalid_time: refused, calendar_invalid_zone: refused,
+  calendar_invalid_repeat: refused, calendar_repeat_day: refused, calendar_invalid_guests: refused, calendar_invalid_reminders: refused, calendar_nothing_to_change: refused,
+});
+
 export class WorkspaceRequestError extends Error {
   /** Undefined when the message only concerns a form or a setting. */
   readonly reference: string | undefined;
@@ -160,7 +175,7 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
   const [temporary, setTemporary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
-  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
+  const [replyDraft, setReplyDraft] = useState<{ text: string; replace?: string; image?: ImageRun; file?: boolean; recovering?: boolean; searching?: boolean; calendar?: boolean; restored?: boolean; stoppable?: boolean } | null>(null);
   const [replyProblem, setReplyProblem] = useState<ReplyProblem>();
   const generation = useRef<{ controller: AbortController; chatId: string; prompt: string; temporary: boolean; attemptId?: string; stopping?: Promise<unknown> } | null>(null);
   const restoredGeneration = useRef<{ controller: AbortController; chatId: string; promptId: string; attemptId?: string } | null>(null);
@@ -365,14 +380,15 @@ export function useWorkspace(report: (message: string, reference?: string) => vo
       // A setting changed a moment ago applies to this request.
       await preferenceQueue.current;
       const onSearch = (searching: boolean) => setReplyDraft((draft) => draft && { ...draft, searching });
+      const onCalendar = () => setReplyDraft((draft) => draft && { ...draft, text: '', calendar: true });
       const message = wantsImage ? await workspaceImageRequest(temporary ? '/temporary/image' : `/conversations/${chat.id}/generate-image`,
         { promptId: prompt, prompt: temporary ? lastPrompt.text : undefined, attemptId: imageAttempt, ...(guess && { guess }) }, controller.signal,
         temporary ? undefined : { id: chat.id, promptId: prompt })
         : temporary
         ? await streamTemporaryReply(chat.provider, temporaryContext(replace ? chat.messages.slice(0, -1) : chat.messages),
-          tone, controller.signal, accountHeaders(), onDelta, onSearch)
+          tone, controller.signal, accountHeaders(), onDelta, onSearch, onCalendar)
         : await streamReply(chat.id, prompt, tone, controller.signal, accountHeaders(), onDelta, replacement,
-          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), onSearch);
+          () => setReplyDraft((draft) => draft && { ...draft, recovering: true }), onSearch, onCalendar);
       imageArrived = wantsImage;
       const messages = replace ? chat.messages.map((item) => item.id === replace ? message : item) : [...chat.messages, message];
       const refreshed = { ...chat, updatedAt: message.timestamp, messages };

@@ -4,10 +4,12 @@ import { LESSONS_PATH, lessonMinutes, upcomingLessons, type LessonWindow } from 
 import { LANGUAGE_DETAILS } from '../workspace-contract';
 import { WorkspaceLanguage, useCopy } from '../workspace-language';
 import { workspaceRequest } from '../useWorkspace';
+import { CalendarAgendaCards } from './CalendarAgendaCards';
 import { useToolbarPopover } from './useToolbarPopover';
 
 interface LessonWidgetProps {
   now: Date;
+  calendar?: boolean;
   onOpen: () => void;
 }
 
@@ -109,7 +111,7 @@ export function LessonDetails({ timetable, failed, schedule, lesson, laterDay, r
   </>;
 }
 
-export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
+export function LessonWidget({ now, calendar, onOpen }: LessonWidgetProps) {
   const t = useCopy();
   const { panelId, root, trigger, open, close, toggle, onBlur } = useToolbarPopover(onOpen);
   const lessons = useLessons(now);
@@ -126,6 +128,7 @@ export function LessonWidget({ now, onOpen }: LessonWidgetProps) {
         <button className="weather-close" type="button" aria-label={t('Close lessons')} onClick={close}><X size={17} aria-hidden="true" /></button>
       </header>
       <LessonDetails {...lessons} />
+      {calendar && <CalendarAgendaCards now={now} />}
     </section>}
   </div>;
 }

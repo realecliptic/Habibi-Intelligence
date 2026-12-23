@@ -2,6 +2,7 @@ import type { ProtectionOverview } from './risc-contract';
 import type { GeneratedImage, ImageAnalytics } from './flux-contract.ts';
 import type { GeneratedFile } from './generated-file-contract.ts';
 import type { ChatAttachment } from './attachment-contract.ts';
+import type { CalendarReply } from './calendar-contract.ts';
 import type { WebSearchAnalytics } from './web-search-contract.ts';
 
 export const API_PATH = '/api/workspace';
@@ -178,6 +179,7 @@ export interface SavedMessage {
   imagePrompt?: boolean;
   generatedImage?: GeneratedImage;
   generatedFiles?: GeneratedFile[];
+  calendar?: CalendarReply;
 }
 
 export interface SavedConversation extends ConversationSummary {
@@ -217,6 +219,7 @@ export interface WorkspaceAccount extends WorkspaceProviderState {
   personalIntegrations?: true;
   conversationSearch?: true;
   regenerateReply?: true;
+  calendarSupported?: true;
   adminDashboard?: true;
   twoFactorSupported?: true;
   providerConnectivity?: true;
@@ -286,6 +289,8 @@ export type GenerationEvent =
   | { type: 'progress' }
   | { type: 'file_chunk'; id: string; data: string }
   | { type: 'search'; active: boolean }
+  /** The model is using the calendar. Text so far was only a step on the way. */
+  | { type: 'calendar' }
   | { type: 'delta'; text: string }
   | { type: 'done'; message: SavedMessage }
   | { type: 'error'; code: string };

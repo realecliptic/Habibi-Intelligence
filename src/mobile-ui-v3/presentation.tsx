@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject
 import { createPortal } from 'react-dom';
 import { ProfileAvatar, signOut } from '../components/AccountSettings';
 import { BrandMark } from '../components/BrandMark';
+import { CalendarAgendaCards } from '../components/CalendarAgendaCards';
 import { useLessons } from '../components/LessonWidget';
 import { ProviderMark } from '../components/ModelPicker';
 import { availableModes } from '../components/ResponseModePicker';
@@ -195,6 +196,7 @@ function ProfileMenu({ profile, guest, openSettings }: ProfileProps) {
 type GlanceProps = {
   now: Date;
   lessons: boolean;
+  calendar?: boolean;
   weatherPreferences: WeatherPreferences;
   /** The pill floats under the header on the welcome screen only. */
   pill: boolean;
@@ -213,7 +215,7 @@ function GlanceWithLessons(props: GlanceProps) {
   return <GlanceView {...props} schedule={lessons} />;
 }
 
-function GlanceView({ now, weatherPreferences, pill, slot, onOpen, schedule }: GlanceProps & { schedule?: ReturnType<typeof useLessons> }) {
+function GlanceView({ now, calendar, weatherPreferences, pill, slot, onOpen, schedule }: GlanceProps & { schedule?: ReturnType<typeof useLessons> }) {
   const t = useCopy();
   const locale = LANGUAGE_DETAILS[useContext(WorkspaceLanguage)].locale;
   const weather = useWeather(weatherPreferences);
@@ -235,6 +237,7 @@ function GlanceView({ now, weatherPreferences, pill, slot, onOpen, schedule }: G
     {open && <Sheet className="glance-sheet" onClose={() => setOpen(false)} title={<><time>{clock}</time>
       <small>{now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</small></>}>
       {schedule && <LessonCards {...schedule} now={now} />}
+      {calendar && <CalendarAgendaCards now={now} />}
       <WeatherCards {...weather} place={place} detail={weatherPreferences.location.detail} />
     </Sheet>}
   </>;

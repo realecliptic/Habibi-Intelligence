@@ -56,7 +56,10 @@ export async function validatePersonalKey(provider, key, signal) {
   }
 }
 
-function requestFor(provider, { model, messages, maxOutputTokens, image, reduceSensitive }) {
+/** Gemini refuses an object without properties. */
+const declaration = ({ parameters, ...tool }) => Object.keys(parameters.properties).length ? { ...tool, parameters } : tool;
+
+function requestFor(provider, { model, messages, maxOutputTokens, image, reduceSensitive, tools, toolChoice, turns = [] }) {
   const [system, ...conversation] = messages;
   const chat = conversation.map(({ role, text }) => ({ role, content: text }));
   const last = chat.at(-1);
@@ -68,8 +71,10 @@ function requestFor(provider, { model, messages, maxOutputTokens, image, reduceS
         role: message.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: message.content }, ...(image && message === last
           ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : [])],
-      })),
+      })).concat(turns.flatMap(({ raw, results }) => [{ role: 'model', parts: raw }, { role: 'user', parts: results.map(({ id, name, output }) =>
+        ({ functionResponse: { ...(!id.startsWith('call_') && { id }), name, response: { result: output } } })) }])),
       generationConfig: { maxOutputTokens },
+      ...(tools && { tools: [{ functionDeclarations: tools.map(declaration) }], toolConfig: { functionCallingConfig: { mode: toolChoice === 'none' ? 'NONE' : 'AUTO' } } }),
       ...(reduceSensitive && { safetySettings: geminiSafety }),
     },
   };
@@ -80,7 +85,9 @@ function requestFor(provider, { model, messages, maxOutputTokens, image, reduceS
     ];
     return {
       url: openai + '/responses',
-      body: { model, instructions: system.text, input: chat, max_output_tokens: maxOutputTokens, stream: true, store: false },
+      body: { model, instructions: system.text, max_output_tokens: maxOutputTokens, stream: true, store: false,
+        input: [...chat, ...turns.flatMap(({ raw, results }) => [...raw, ...results.map(({ id, output }) => ({ type: 'function_call_output', call_id: id, output }))])],
+        ...(tools && { tools: tools.map((tool) => ({ type: 'function', ...tool, strict: false })), tool_choice: toolChoice, include: ['reasoning.encrypted_content'] }) },
     };
   }
   if (image) last.content = [
@@ -89,8 +96,16 @@ function requestFor(provider, { model, messages, maxOutputTokens, image, reduceS
   ];
   return {
     url: anthropic + '/messages',
-    body: { model, system: system.text, messages: chat, max_tokens: maxOutputTokens, stream: true },
+    body: { model, system: system.text, max_tokens: maxOutputTokens, stream: true,
+      messages: [...chat, ...turns.flatMap(({ raw, results }) => [{ role: 'assistant', content: raw },
+        { role: 'user', content: results.map(({ id, output }) => ({ type: 'tool_result', tool_use_id: id, content: output })) }])],
+      ...(tools && { tools: tools.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters })), tool_choice: { type: toolChoice } }) },
   };
+}
+
+/** Arguments a model wrote. Anything that isn't JSON is refused by the tool, which tells the model. */
+function parsed(json) {
+  try { return JSON.parse(json); } catch { return null; }
 }
 
 function geminiEvent(event, state) {
@@ -110,11 +125,19 @@ function geminiEvent(event, state) {
     state.done = true;
     state.limited = candidate.finishReason === 'MAX_TOKENS';
   }
+  for (const part of candidate?.content?.parts ?? []) {
+    state.raw.push(part);
+    if (part.functionCall) state.calls.push({ id: part.functionCall.id ?? 'call_' + state.calls.length, name: part.functionCall.name, arguments: part.functionCall.args ?? {} });
+  }
   return (candidate?.content?.parts ?? []).filter((part) => !part.thought && typeof part.text === 'string').map((part) => part.text).join('');
 }
 
 function openAiEvent(event, state) {
   if (['response.output_text.delta', 'response.refusal.delta'].includes(event.type)) return event.delta;
+  if (event.type === 'response.output_item.done' && event.item) {
+    state.raw.push(event.item);
+    if (event.item.type === 'function_call') state.calls.push({ id: event.item.call_id, name: event.item.name, arguments: parsed(event.item.arguments) });
+  }
   if (event.type === 'response.failed' || event.type === 'error') {
     const code = event.response?.error?.code ?? event.code;
     throw new ProviderHttpError(['rate_limit_exceeded', 'insufficient_quota'].includes(code) ? 429 : 502);
@@ -130,6 +153,17 @@ function openAiEvent(event, state) {
 }
 
 function claudeEvent(event, state) {
+  if (event.type === 'content_block_start') state.raw[event.index] = { ...event.content_block, ...(event.content_block.type === 'tool_use' && { input: '' }) };
+  if (event.type === 'content_block_delta') {
+    const block = state.raw[event.index];
+    if (block && event.delta?.type === 'text_delta') block.text += event.delta.text;
+    if (block && event.delta?.type === 'input_json_delta') block.input += event.delta.partial_json;
+  }
+  if (event.type === 'content_block_stop' && state.raw[event.index]?.type === 'tool_use') {
+    const block = state.raw[event.index];
+    block.input = parsed(block.input || '{}') ?? {};
+    state.calls.push({ id: block.id, name: block.name, arguments: block.input });
+  }
   if (event.type === 'message_start') state.input = event.message?.usage?.input_tokens;
   if (event.type === 'content_block_start' && event.content_block?.type === 'text') return event.content_block.text;
   if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') return event.delta.text;
@@ -147,6 +181,7 @@ const consume = { Gemini: geminiEvent, ChatGPT: openAiEvent, Claude: claudeEvent
 export function personalProviderAdapter(provider, key) {
   const model = personalModels[provider];
   return {
+    tools: true,
     models: async () => [model],
     classifyError: classify,
     async *stream(input) {
@@ -161,7 +196,7 @@ export function personalProviderAdapter(provider, key) {
         await response.body?.cancel().catch(() => undefined);
         throw new ProviderHttpError(response.ok ? 502 : response.status);
       }
-      const state = {};
+      const state = { raw: [], calls: [] };
       let text = '';
       for await (const payload of serverEvents(response.body)) {
         if (payload === '[DONE]') break;
@@ -176,7 +211,8 @@ export function personalProviderAdapter(provider, key) {
       if (!state.done) throw new ProviderHttpError(502);
       const usage = [state.input, state.output].every((n) => Number.isSafeInteger(n) && n >= 0)
         ? { inputTokens: state.input, outputTokens: state.output } : undefined;
-      yield { type: 'done', result: { text, usage, finishReason: state.limited ? 'length' : undefined } };
+      yield { type: 'done', result: { text, usage, finishReason: state.limited ? 'length' : undefined,
+        ...(state.calls.length && !state.limited && { toolCalls: state.calls, raw: state.raw.filter((block) => block.type !== 'text' || block.text) }) } };
     },
   };
 }

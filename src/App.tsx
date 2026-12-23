@@ -74,6 +74,7 @@ export default function App() {
   const [historyScope, setHistoryScope] = useState('all');
   const [searchHit, setSearchHit] = useState<ConversationSearchHit>();
   const [settingsSection, setSettingsSection] = useState('appearance');
+  const [calendarResult, setCalendarResult] = useState<string>();
   const [guestMessages, setGuestMessages] = useState<Message[]>([]);
   const [imageMode, setImageMode] = useState<'auto' | 'image' | 'text'>('auto');
   const [guestImageEnabled, setGuestImageEnabled] = useState(false);
@@ -143,6 +144,7 @@ export default function App() {
     const sharedOwner = params.get('owner');
     const section = params.get('settings');
     if (section) {
+      if (section === 'calendar') setCalendarResult(params.get('result') ?? undefined);
       setSettingsSection(section === 'security' && !workspace.account?.twoFactorSupported ? 'privacy' : section);
       setView('settings');
     } else if (id && sharedOwner && sharedOwner !== owner) {
@@ -249,7 +251,7 @@ export default function App() {
   useBackButton(!mobile ? undefined : mobileOpen ? `sidebar ${historyScope}` : view === 'settings' ? `settings ${settingsSection}` : undefined, () => {
     if (mobileOpen && historyScope !== 'all') setHistoryScope('all');
     else if (mobileOpen) setMobileOpen(false);
-    else if (settingsPage) setSettingsSection('overview');
+    else if (settingsPage) setSettingsSection(settingsSection === 'calendar' ? 'integrations' : 'overview');
     else setView('chat');
   });
 
@@ -552,7 +554,7 @@ export default function App() {
         <Clock3 size={14} aria-hidden="true" />
         <span>{currentTime.slice(0, 5)}<span className="clock-seconds">{currentTime.slice(5)}</span></span>
       </time>
-      {owner && <LessonWidget key={owner} now={now} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
+      {owner && <LessonWidget key={owner} now={now} calendar={workspace.account?.calendarSupported} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />}
       <WeatherWidget key={`${weatherPreferences.location.latitude}/${weatherPreferences.location.longitude}`}
         preferences={weatherPreferences} onOpen={() => { setModeOpen(false); setModelOpen(false); }} />
     </div>);
@@ -612,12 +614,12 @@ export default function App() {
             openMenu={() => { setCollapsed(false); setMobileOpen(true); }}
             newChat={clearChat} busy={workspace.busy || guestGenerating}
             title={view === 'settings' ? t(settingsNavigation.find(({ id }) => id === settingsSection)?.label ?? 'Settings') : sharedTarget ? t('Shared conversation') : undefined}
-            onBack={settingsPage ? () => setSettingsSection('overview') : undefined}
+            onBack={settingsPage ? () => setSettingsSection(settingsSection === 'calendar' ? 'integrations' : 'overview') : undefined}
             onClose={view === 'settings' ? () => setView('chat') : undefined}
             picker={{ model: currentModel, available, paused, personalIntegrations: workspace.account?.personalIntegrations, onModel: chooseModel,
               mode: responseMode, ...modeAvailability, onMode: chooseResponseMode }}
             account={{ profile: workspace.account?.profile, guest, openSettings }} />
-          <mobile.Glance key={owner} now={now} lessons={Boolean(owner)} weatherPreferences={weatherPreferences} pill={scene === 'welcome'} slot={glanceSlot}
+          <mobile.Glance key={owner} now={now} lessons={Boolean(owner)} calendar={workspace.account?.calendarSupported} weatherPreferences={weatherPreferences} pill={scene === 'welcome'} slot={glanceSlot}
             onOpen={() => setMobileOpen(false)} />
         </> : <header className="topbar">
           <div className="topbar-left">
@@ -651,7 +653,7 @@ export default function App() {
 
         {view === 'settings' ? (
           <SettingsView onReduceSensitiveChange={(value) => void changeReduceSensitive(value)} appearance={appearance} onAppearanceChange={updateAppearance} workspaceMode={workspace.mode} available={available}
-            account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={setSettingsSection}
+            account={workspace.account} onImport={workspace.retry} activeSection={settingsSection} onSectionChange={(section) => { setCalendarResult(undefined); setSettingsSection(section); }} calendarResult={calendarResult}
             onProviderState={workspace.updateProviders} weatherPreferences={weatherPreferences} onWeatherChange={setWeatherPreferences} device={device}
             mobileNavigation={mobile?.SettingsNavigation} />
         ) : sharedTarget ? (
@@ -688,6 +690,7 @@ export default function App() {
             onFeedback={active && chatTools ? workspace.rateReply : undefined}
             composer={composer}
             searching={workspace.replyDraft?.searching}
+            checkingCalendar={workspace.replyDraft?.calendar}
             filePending={workspace.replyDraft?.file}
             partialReply={workspace.replyDraft?.text ?? null}
             recovering={workspace.replyDraft?.recovering}

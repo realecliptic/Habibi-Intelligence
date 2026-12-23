@@ -14,6 +14,8 @@ import { WEATHER_LOCATIONS_PATH, WEATHER_PATH } from './weather-contract';
 import { findWeatherLocations, workspaceWeather } from '../functions/_weather';
 import { sharedLinkPage } from '../functions/_sharing-page';
 import { relayExa } from '../functions/_exa';
+import { finishCalendarConnection } from '../functions/_calendar';
+import { CALENDAR_CALLBACK_PATH } from './calendar-contract';
 import { receiveSecurityEvent, type RiscEnvironment } from '../functions/_risc';
 import { GOOGLE_SECURITY_REASON, RISC_PATH } from './risc-contract';
 import { EXA_RELAY_PATH } from './web-search-contract';
@@ -86,6 +88,10 @@ async function handle(request: Request, env: WorkerEnvironment, url: URL, local:
   if (path === '/guest/login' || path === '/guest/logout') return guestAction(request, url, env, local);
   const token = cookie(request, GOOGLE_SESSION);
   const pending = cookie(request, GOOGLE_PENDING);
+  if (path === CALENDAR_CALLBACK_PATH) {
+    if (request.method !== 'GET') return workspaceError(405, 'method_not_allowed');
+    return finishCalendarConnection(url, env, token, local);
+  }
   if (path === '/api/guest-image') {
     if (!await validGuest(request, env, local)) return workspaceError(401, 'sign_in_required');
     return workspaceProxy(request, env, { path: '/guest/image', source: request.headers.get('CF-Connecting-IP') ?? '127.0.0.1', local });

@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { GENERATION_LEASE_AGE } from '../src/workspace-contract.ts';
 import { attachGeneratedFiles, ensureConversationIdle, transaction, WorkspaceError } from './storage.mjs';
+import { attachCalendarItems, calendarMarks, HIDDEN_REPLY } from './calendar/replies.mjs';
 import { normalizeEmail } from './google-auth.mjs';
 import { imagePrompt } from './flux.mjs';
 import { validateAttachedText } from './attachments.mjs';
@@ -137,7 +138,14 @@ export function sharedConversation(db, owner, id, identity, role, previousRevisi
         mine: Boolean(identity && sender === identity.owner),
       }),
     }));
-  return { ...chat, role, messages: attachGeneratedFiles(db, owner, id, messages), generating, keyAllowed, revision, uploadsSupported: true,
+  attachGeneratedFiles(db, owner, id, messages);
+  // Replies with calendar details are for the owner alone, in every kind of share.
+  const mine = identity?.owner === owner;
+  if (mine) attachCalendarItems(db, owner, id, messages);
+  const marks = mine ? new Set() : calendarMarks(db, owner, id);
+  const visible = messages.map((message) => marks.has(message.id)
+    ? { id: message.id, role: message.role, text: HIDDEN_REPLY, timestamp: message.timestamp, attachments: [] } : message);
+  return { ...chat, role, messages: visible, generating, keyAllowed, revision, uploadsSupported: true,
     fileGeneration: keyAllowed, ...(imagesEnabled !== undefined && { imageGeneration: imagesEnabled }) };
 }
 

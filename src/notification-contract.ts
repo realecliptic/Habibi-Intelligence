@@ -1,3 +1,5 @@
+import { CALENDAR_RESULTS } from './calendar-contract.ts';
+
 export const NOTIFICATIONS_PATH = '/notifications';
 export const notificationDefaults = {
   response: true, image: true, file: true, failure: true, shared: true, collaboration: false,
@@ -20,6 +22,10 @@ export function notificationTarget(path: unknown) {
     return '/workspace?conversation=' + conversation + (owner ? '&owner=' + owner : '');
   }
   const section = parsed.searchParams.get('settings');
+  if (section === 'calendar') {
+    const result = parsed.searchParams.get('result');
+    return '/workspace?settings=calendar' + (CALENDAR_RESULTS.some((known) => known === result) ? '&result=' + result : '');
+  }
   if (section && ['security', 'whats-new', 'usage'].includes(section)) return '/workspace?settings=' + section;
   if (!parsed.search) return '/workspace';
 }
