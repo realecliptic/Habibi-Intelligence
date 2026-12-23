@@ -2,11 +2,12 @@ import { Download, Maximize, Pencil, RotateCcw, X } from '../icons';
 import '../image-generation/image-generation.css';
 import { useEffect, useRef, useState } from 'react';
 import { API_PATH } from '../workspace-contract';
-import { FLUX_MODEL, FLUX_OUTPUT_SIZE, type GeneratedImage } from '../flux-contract';
+import { FLUX_MODEL, FLUX_OUTPUT_SIZE, imageReplySources, type GeneratedImage } from '../flux-contract';
 import { ImageStage } from '../image-generation/ImageStage';
 import type { ImageRun } from '../image-generation/progress';
 import { motionReduced } from '../mobile-ui-v3/context';
 import { accountHeaders } from '../useWorkspace';
+import { safeSourceUrl } from '../web-search-contract';
 import { useCopy } from '../workspace-language';
 
 const REVEAL_MS = 820;
@@ -15,8 +16,10 @@ const REVEAL_MS = 820;
  * A generated image and its controls. With no image yet, it holds the same space and shows the canvas. A run given with
  * the image is the one that has just produced it, so the canvas stays until the image is decoded and then dissolves.
  */
-export function ImageReply({ image, run, onRevealed, file, busy, regenerate, revise }: {
+export function ImageReply({ image, text = '', run, onRevealed, file, busy, regenerate, revise }: {
   image?: GeneratedImage;
+  /** The saved reply, which names the pages the reference photos came from. */
+  text?: string;
   run?: ImageRun;
   onRevealed?: () => void;
   file?: string;
@@ -75,6 +78,7 @@ export function ImageReply({ image, run, onRevealed, file, busy, regenerate, rev
   useEffect(() => { if (finished) revealed.current?.(); }, [finished]);
 
   const { width, height } = image ?? { width: FLUX_OUTPUT_SIZE, height: FLUX_OUTPUT_SIZE };
+  const sources = imageReplySources(text).flatMap((url) => safeSourceUrl(url) ?? []);
   const staged = origin && stage !== 'done' && !failed;
   return <figure className="generated-image" data-stage={staged ? stage : undefined} data-handover={image && origin ? true : undefined}>
     {src && !failed || staged ? <div className="image-frame" style={{ aspectRatio: `${width} / ${height}` }}>
@@ -83,7 +87,9 @@ export function ImageReply({ image, run, onRevealed, file, busy, regenerate, rev
     </div>
       : <p role="status">{t(failed ? 'This image could not be loaded.' : 'Loading image…')}
         {failed && <button type="button" className="workspace-action" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>{t('Retry')}</button>}</p>}
-    <figcaption>{t(!image || image.model === FLUX_MODEL ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell')}</figcaption>
+    <figcaption>{t(!image || image.model === FLUX_MODEL ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell')}
+      {sources.length > 0 && <span className="image-sources">{t('Based on photos from')}{sources.map((url) =>
+        <a key={url} href={url} target="_blank" rel="noopener noreferrer"><bdi>{new URL(url).hostname.replace(/^www\./u, '')}</bdi></a>)}</span>}</figcaption>
     <div className="message-tools image-tools">
       {(src || staged) && <>
         <a href={src || undefined} download="habibi-flux-image.jpg"><Download size={15} />{t('Download')}</a>

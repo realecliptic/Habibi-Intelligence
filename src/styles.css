@@ -1421,6 +1421,8 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .generated-image .image-frame { position: relative; overflow: hidden; width: 640px; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; }
 .generated-image .image-frame > img { display: block; width: 100%; height: 100%; }
 .generated-image figcaption { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.image-sources { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 3px; }
+.image-sources a { color: var(--text-2); text-underline-offset: 2px; overflow-wrap: anywhere; }
 .image-tools a { display: flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 12px; min-height: 32px; }
 .image-tools a:hover { color: var(--accent); }
 .generated-image-dialog { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }

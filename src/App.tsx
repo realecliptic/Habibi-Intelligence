@@ -331,7 +331,7 @@ export default function App() {
     return true;
   }
 
-  async function guestImage(promptId: string, prompt: string) {
+  async function guestImage(promptId: string, prompt: string, guess?: boolean) {
     if (guestImageBusy.current) return;
     guestImageBusy.current = true;
     setGuestGenerating(true);
@@ -344,7 +344,7 @@ export default function App() {
     try {
       const response = await fetch('/api/guest-image', {
         method: 'POST', signal: controller.signal, headers: { 'X-HI-CSRF': '1', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, attemptId: crypto.randomUUID() }),
+        body: JSON.stringify({ prompt, attemptId: crypto.randomUUID(), ...(guess && { guess }) }),
       });
       const data = await response.json();
       if (!response.ok) throw new WorkspaceRequestError(data.error === 'provider_rate_limited' ? 'image_rate_limited' : data.error);
@@ -705,8 +705,8 @@ export default function App() {
             } : undefined}
             onRetry={!workspace.busy && !workspace.replyDraft?.restored && !guestGenerating && displayedMessages.at(-1)?.role === 'user'
               && (displayedMessages.at(-1)?.imagePrompt ? imageEnabled : canGenerate && workspace.mode !== 'guest')
-              ? () => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.id!, guestMessages.at(-1)!.text);
-                else workspace.retryReply(responseMode); } : undefined}
+              ? (guess) => { if (workspace.mode === 'guest') void guestImage(guestMessages.at(-1)!.id!, guestMessages.at(-1)!.text, guess);
+                else workspace.retryReply(responseMode, guess); } : undefined}
             copied={copied}
             copyMessage={copyMessage}
           />

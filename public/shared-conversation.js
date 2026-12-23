@@ -148,6 +148,20 @@ function renderImage(message, token) {
   const caption = document.createElement('figcaption');
   caption.textContent = message.generatedImage.model === '@cf/black-forest-labs/flux-2-klein-4b'
     ? 'Generated with FLUX.2 Klein 4B' : 'Generated with FLUX.1 Schnell';
+  const sources = [...message.text.matchAll(/^\[Source \d\]\(<(https?:\/\/[^<>\s]+)>\)$/gm)].slice(0, 3);
+  if (sources.length) {
+    const credit = document.createElement('div');
+    credit.append('Based on photos from');
+    for (const [, url] of sources) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = new URL(url).hostname.replace(/^www\./, '');
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      credit.append(' ', link);
+    }
+    caption.append(credit);
+  }
   const picture = document.createElement('img');
   picture.alt = 'Generated image';
   picture.width = message.generatedImage.width;

@@ -1,9 +1,12 @@
 import { signGemmaRequest } from '../src/gemma-relay-contract.ts';
 import {
-  FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_RELAY_PATH, fluxImageSize, fluxNeuronEstimate, validFluxPrompt,
+  FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_USAGE_PROVIDER, FLUX_RELAY_PATH, REFERENCE_LIMIT, REFERENCE_SEARCH_HEADER, REFERENCE_SOURCES_HEADER,
+  fluxImageSize, fluxNeuronEstimate, imageReplyText, validFluxPrompt,
 } from '../src/flux-contract.ts';
 import { claim, commitReply, release, trackGeneration } from './generation.mjs';
 import { finalizeUsage, periods, reserveUsage } from './usage.mjs';
+import { safeSourceUrl } from '../src/web-search-contract.ts';
+import { reserveImageSearch } from './web-search.mjs';
 import { reducesSensitive } from './sensitive-content.mjs';
 import { transaction, WorkspaceError } from './storage.mjs';
 
@@ -11,22 +14,33 @@ const fail = (status, code) => { throw new WorkspaceError(status, code); };
 
 /** What the relay may answer with. The first code of each status is used when the answer names no other. */
 const relayFailures = {
+  409: ['image_reference_missing'],
   422: ['image_prompt_blocked', 'image_safety_blocked', 'image_model_refused', 'image_sensitive'],
   429: ['image_provider_limit', 'workers_ai_allowance', 'image_busy'],
   502: ['image_invalid'],
-  503: ['image_unavailable', 'image_safety_unavailable', 'image_model_unavailable'],
+  503: ['image_unavailable', 'image_safety_unavailable', 'image_model_unavailable', 'image_reference_unavailable'],
   504: ['image_timed_out'],
 };
 
+function referenceSources(header) {
+  try {
+    const sources = JSON.parse(decodeURIComponent(header));
+    return sources.flatMap(({ url }) => safeSourceUrl(url) ? [{ url: safeSourceUrl(url) }] : []).slice(0, REFERENCE_LIMIT);
+  } catch { return []; }
+}
+
+/** `reference.lookup` asks the relay to find photos of a named thing first. `reference.done` hears whether it searched, and which pages it used. */
 export function fluxAdapter(key) {
-  return async (prompt, stopped, reduceSensitive) => {
+  return async (prompt, stopped, reduceSensitive, reference) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const body = JSON.stringify({ prompt, ...(reduceSensitive && { reduceSensitive }) });
+    const body = JSON.stringify({ prompt, ...(reduceSensitive && { reduceSensitive }), ...(reference && { lookup: reference.lookup }) });
     const response = await fetch('https://intelligence.habibiland.org' + FLUX_RELAY_PATH, {
       method: 'POST', body, signal: AbortSignal.any([AbortSignal.timeout(55_000), ...(stopped ? [stopped] : [])]), redirect: 'error',
       headers: { 'Content-Type': 'application/json', 'X-HI-Flux-Time': timestamp,
         'X-HI-Flux-Signature': await signGemmaRequest(key, timestamp, 'flux2:' + body) },
     });
+    reference?.done({ unused: response.headers.get(REFERENCE_SEARCH_HEADER) === 'unused',
+      sources: referenceSources(response.headers.get(REFERENCE_SOURCES_HEADER)) });
     if (!response.ok) {
       const { error } = await response.json().catch(() => ({}));
       const code = relayFailures[response.status]?.find((known) => known === error) ?? relayFailures[response.status]?.[0] ?? 'image_unavailable';
@@ -94,7 +108,7 @@ export function checkImageStorage(db, owner, conversation) {
   checkStorage(db, owner, conversation, 0);
 }
 
-export async function generateImage(db, { adapter, owner, conversation, promptId, prompt, subject, attemptId, guest, verify = () => {}, collaboration, notify }) {
+export async function generateImage(db, { adapter, owner, conversation, promptId, prompt, subject, attemptId, guest, verify = () => {}, collaboration, notify, lookup = false }) {
   if (!adapter) fail(503, 'image_unavailable');
   if (!imageSettings(db, true)[guest ? 'guest' : 'personal']) fail(403, 'image_disabled');
   let job;
@@ -119,7 +133,15 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
     if (job) checkStorage(db, owner, conversation, 1);
     reservation = reserveUsage(db, subject, FLUX_USAGE_PROVIDER, undefined, owner, collaboration, { id: attemptId, guest });
     verify();
-    const bytes = Buffer.from(await adapter(description, work?.signal, reducesSensitive(db, owner, conversation)));
+    const search = lookup && reserveImageSearch(db, subject);
+    let sources = [];
+    const bytes = Buffer.from(await adapter(description, work?.signal, reducesSensitive(db, owner, conversation), lookup ? {
+      lookup: search ? 'web' : 'unavailable',
+      done(result) {
+        if (result.unused) search?.giveBack();
+        sources = result.sources;
+      },
+    } : undefined));
     if (work?.signal.aborted) fail(409, 'generation_stopped');
     const size = fluxImageSize(bytes);
     if (!size) fail(502, 'image_invalid');
@@ -128,15 +150,15 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
       let message;
       if (job) {
         checkStorage(db, owner, conversation, bytes.length);
-        message = commitReply(db, owner, conversation, job.reply, undefined, 'Generated image', null);
+        message = commitReply(db, owner, conversation, job.reply, undefined, imageReplyText(sources), null);
         db.prepare('INSERT INTO generated_images(owner, conversation, message, prompt, width, height, bytes, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .run(owner, conversation, message.id, promptId, size.width, size.height, bytes, FLUX_MODEL);
       } else {
-        message = { id: attemptId, role: 'assistant', text: 'Generated image', timestamp: new Date().toISOString() };
+        message = { id: attemptId, role: 'assistant', text: imageReplyText(sources), timestamp: new Date().toISOString() };
       }
       finalizeUsage(db, reservation, 'success');
       db.prepare('UPDATE usage SET estimatedNeurons = ? WHERE id = ? AND model = ?')
-        .run(fluxNeuronEstimate(size), reservation, FLUX_MODEL);
+        .run(fluxNeuronEstimate(size, sources.length > 0), reservation, FLUX_MODEL);
       return { ...message, generatedImage: { ...size, model: FLUX_MODEL, ...(job && { promptId }), ...(!job && { data: bytes.toString('base64') }) } };
     });
     notify?.('image', saved.id);
@@ -145,10 +167,14 @@ export async function generateImage(db, { adapter, owner, conversation, promptId
     transaction(db, () => {
       if (job) release(db, owner, conversation, job.reply);
       if (reservation) finalizeUsage(db, reservation, 'error');
+      // No image was asked of FLUX, so it doesn't count towards the daily images. The small checks still count as AI use.
+      if (reservation && ['image_reference_missing', 'image_reference_unavailable'].includes(error.message)) {
+        db.prepare("UPDATE usage SET status = 'disabled', estimatedNeurons = 40 WHERE id = ?").run(reservation);
+      }
     });
     if (work?.signal.aborted) fail(409, 'generation_stopped');
     if (['workers_ai_allowance', 'image_limit'].includes(error.message)) notify?.('usage', 'usage-' + new Date().toISOString().slice(0, 10));
-    else if (reservation && (!(error instanceof WorkspaceError) || error.status >= 500)) notify?.('failure', reservation);
+    else if (reservation && error.message !== 'image_reference_unavailable' && (!(error instanceof WorkspaceError) || error.status >= 500)) notify?.('failure', reservation);
     if (error instanceof WorkspaceError) throw error;
     if (error?.name === 'TimeoutError') fail(504, 'image_timed_out');
     fail(503, 'image_unavailable');

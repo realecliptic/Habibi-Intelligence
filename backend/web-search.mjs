@@ -63,6 +63,22 @@ function reserveSearch(db, subject, requests) {
   });
 }
 
+/** Sets one search aside for an image, which may turn out not to need it. Nothing is returned when no search is left. */
+export function reserveImageSearch(db, subject) {
+  if (reserveSearch(db, subject, 1).notice) return;
+  const day = new Date().toISOString().slice(0, 10);
+  return { giveBack() {
+    // The table keeps no zeros, so a counter's only search removes its row.
+    const remove = db.prepare('DELETE FROM web_search_limits WHERE bucket = ? AND period = ? AND requests = 1');
+    const decrease = db.prepare('UPDATE web_search_limits SET requests = requests - 1 WHERE bucket = ? AND period = ?');
+    transaction(db, () => {
+      for (const [bucket, period] of [['account:' + subject, day], ['workspace:day', day], ['workspace:month', day.slice(0, 7)]]) {
+        if (!remove.run(bucket, period).changes) decrease.run(bucket, period);
+      }
+    });
+  } };
+}
+
 function comparisonQueries(query) {
   const subject = query.replace(/^(?:(?:please|(?:can|could|would) you)\s+)?(?:compare|porównaj|(?:what are )?the differences between)\s+/iu, '')
     .split(/(?<=[?!;])\s|(?<=\.)(?<!\b[vV][sS]\.)\s+(?=\p{Lu})/u, 1)[0].replace(/[.?!;]+$/u, '');
