@@ -48,7 +48,7 @@ These steps need the owner. None of them asks for billing. The Calendar API itse
 
 1. In [Google Cloud](https://console.cloud.google.com/projectcreate), create a project such as `habibi-calendar`. Don't link a billing account.
 2. Open **APIs & Services → Library**, find **Google Calendar API** and press **Enable**.
-3. Open **Google Auth Platform → Branding**. App name `Habibi Intelligence`, your support email, home page `https://intelligence.habibiland.org/`, privacy policy `https://intelligence.habibiland.org/privacy`, terms `https://intelligence.habibiland.org/terms`, authorised domain `habibiland.org`.
+3. Open **Google Auth Platform → Branding**. App name `Habibi Intelligence Calendar` (a different name from the sign-in app, so people can tell the two apart in their Google Account), your support email, home page `https://intelligence.habibiland.org/`, privacy policy `https://intelligence.habibiland.org/privacy`, terms `https://intelligence.habibiland.org/terms`, authorised domain `habibiland.org`.
 4. Open **Audience**. Choose **External**. Leave the publishing status on **Testing** and add yourself under **Test users**.
 5. Open **Data Access → Add or remove scopes** and add the three scopes from the table above. The page shows how Google classifies each one. We expect "sensitive".
 6. Open **Clients → Create client**, type **Web application**. Under **Authorised redirect URIs** add exactly:
