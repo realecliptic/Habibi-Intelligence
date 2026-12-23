@@ -109,7 +109,8 @@ export function gemmaAdapter({ key }: { key: string }): ProviderAdapter {
     },
     classifyError(error) {
       if (error instanceof InferenceError) {
-        if (error.status === 429 || error.status === 402) return 'rate_limited';
+        if (error.status === 402) return 'daily_allowance';
+        if (error.status === 429) return 'rate_limited';
         if ([400, 413, 422].includes(error.status)) return 'invalid_request';
       }
       return 'unavailable';

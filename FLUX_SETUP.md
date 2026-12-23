@@ -62,7 +62,7 @@ The card explains what happened and what to do, in the person's language, and sh
 | IMG-106 | `image_sensitive` | The rules allow it, but it could disturb and "Reduce sensitive content" is on. See SENSITIVE_CONTENT.md |
 | IMG-107 | `image_reference_missing` | No reliable photo of the named thing was found. See above |
 | IMG-201 | `image_limit` | The workspace's daily image limit is reached |
-| IMG-202 | `workers_ai_allowance` | The free daily Workers AI allowance is used (3036, or our own budget) |
+| IMG-202 | `workers_ai_allowance` | The free daily Workers AI allowance is used (3036, 4006, or our own budget) |
 | IMG-203 | `image_provider_limit` | Another Cloudflare limit |
 | IMG-204 | `image_rate_limited` | Too many requests in a minute |
 | IMG-205, IMG-206 | `image_storage_limit`, `message_limit` | The chat is full |

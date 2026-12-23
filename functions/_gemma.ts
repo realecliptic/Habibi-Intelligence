@@ -103,6 +103,8 @@ export async function relayGemma(request: Request, key: string | undefined, ai: 
     return Response.json(answer, { headers });
   } catch (error) {
     const info = error as { status?: unknown; message?: unknown };
+    // The free allowance of the day is used up. Waiting a minute doesn't help, so the Pi has to tell this apart.
+    if (typeof info?.message === 'string' && /\b(?:3036|4006)\b|daily free allocation/iu.test(info.message)) return workspaceError(402, 'provider_daily_allowance');
     if (info?.status === 429 || (typeof info?.message === 'string' && /quota|rate.limit|neurons|allocation/iu.test(info.message))) {
       return workspaceError(429, 'provider_rate_limited');
     }

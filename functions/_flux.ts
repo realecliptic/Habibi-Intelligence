@@ -62,6 +62,8 @@ export function providerErrorCode(error: unknown) {
 const providerFailures: Record<number, [number, string]> = {
   3030: [422, 'image_model_refused'],
   3036: [429, 'workers_ai_allowance'],
+  // Not in the list, but seen on 23 December 2026 when the daily allowance was used up.
+  4006: [429, 'workers_ai_allowance'],
   3040: [429, 'image_busy'],
   3007: [504, 'image_timed_out'],
   3008: [504, 'image_timed_out'],
