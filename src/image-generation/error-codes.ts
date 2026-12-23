@@ -11,7 +11,8 @@ export const IMAGE_ERRORS: Record<string, ReplyError> = {
   image_prompt_invalid: { reference: 'IMG-101', final: true, message: 'The description is empty or too long. Use up to 2,048 characters.' },
   image_prompt_blocked: { reference: 'IMG-102', final: true, message: 'Our safety check refused this description because it could lead to an inappropriate image. Try a different subject.' },
   image_safety_blocked: { reference: 'IMG-103', final: true, message: 'The finished image didn’t pass our safety check, so it was discarded. Try describing it differently.' },
-  image_model_refused: { reference: 'IMG-104', final: true, message: 'Cloudflare’s safety filter refused this image. Logos and brand names can cause this. Try describing it without them.' },
+  // The same description can pass a second time, so asking again is offered. It never happens by itself.
+  image_model_refused: { reference: 'IMG-104', message: 'Cloudflare’s safety filter refused this image. Logos and brand names can cause this. Try describing it without them.' },
   image_edit_unsupported: { reference: 'IMG-105', final: true, message: 'Create image makes new images from text. Editing images is unavailable in this workspace.' },
   image_sensitive: { reference: 'IMG-106', final: true, message: 'This image could be disturbing, so it wasn’t shown. “Reduce sensitive content” is on. Try a calmer version of your description.' },
   image_reference_missing: { reference: 'IMG-107', final: true, message: 'We couldn’t find reliable photos of this, so the image would be a guess. Check the name, or create it anyway.' },

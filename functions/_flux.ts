@@ -1,13 +1,13 @@
 import { FLUX_IMAGE_LIMIT, FLUX_MODEL, FLUX_OUTPUT_SIZE, LEGACY_FLUX_MODEL, REFERENCE_SEARCH_HEADER, REFERENCE_SOURCES_HEADER, fluxImageSize, validFluxPrompt } from '../src/flux-contract';
 import { GEMMA_MODEL, verifyGemmaRequest } from '../src/gemma-relay-contract';
-import { findReferences, referencePrompt, referenceSubject, type AskGemma, type ImagesBinding, type ReferencePhoto } from './_image-reference';
+import { findReferences, referencePrompt, referenceSubject, type AskGemma, type ImagesBinding, type References } from './_image-reference';
 import { workspaceError } from './_workspace';
 
 export interface FluxBinding {
   run(model: string, input: { prompt: string; steps: number } | { multipart: { body: ReadableStream<Uint8Array>; contentType: string } }): Promise<unknown>;
 }
 
-function fluxMultipart(prompt: string, photos: ReferencePhoto[] = []) {
+function fluxMultipart(prompt: string, photos: References['photos'] = []) {
   const form = new FormData();
   form.set('prompt', prompt);
   form.set('width', String(FLUX_OUTPUT_SIZE));
@@ -121,20 +121,20 @@ export async function relayFlux(request: Request, key: string | undefined, ai: F
     if (verdict === 'SENSITIVE' && reduceSensitive) return failure(422, 'image_sensitive');
     if (verdict !== 'ALLOW') return failure(503, 'image_safety_unavailable');
     const promptChecked = Date.now();
-    let photos: ReferencePhoto[] = [];
-    if (subject) {
+    let found: References | undefined;
+    if (lookup && subject !== null) {
       phase = 'reference';
-      if (!looksUp || !web.apiKey || !web.images) return failure(503, 'image_reference_unavailable');
+      if (!subject || !looksUp || !web.apiKey || !web.images) return failure(503, 'image_reference_unavailable');
       searched = true;
-      const found = await findReferences(ask, web.images, web.apiKey, subject, reduceSensitive, request.signal);
+      found = await findReferences(ask, web.images, web.apiKey, subject.name, reduceSensitive, request.signal);
       if (!found) return failure(503, 'image_reference_unavailable');
-      if (!found.length) return failure(409, 'image_reference_missing');
-      photos = found;
+      if (!found.photos.length) return failure(409, 'image_reference_missing');
     }
+    const photos = found?.photos ?? [];
     const referenced = Date.now();
     phase = 'render';
     const model = legacy ? LEGACY_FLUX_MODEL : FLUX_MODEL;
-    const result = await ai.run(model, legacy ? { prompt: prompt.trim(), steps: 4 } : fluxMultipart(subject ? referencePrompt(prompt.trim(), subject, photos.length) : prompt.trim(), photos)) as { image?: string };
+    const result = await ai.run(model, legacy ? { prompt: prompt.trim(), steps: 4 } : fluxMultipart(subject && found ? referencePrompt(prompt.trim(), subject, found) : prompt.trim(), photos)) as { image?: string };
     const image = result?.image;
     if (typeof image !== 'string' || image.length > 4 * Math.ceil(FLUX_IMAGE_LIMIT / 3) ||
         !/^[A-Za-z0-9+/]+={0,2}$/u.test(image) || image.length % 4 !== 0) return failure(502, 'image_invalid');

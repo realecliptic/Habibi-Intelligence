@@ -22,7 +22,7 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
   const logs = [];
   for (const level of ['warn', 'info']) t.mock.method(console, level, (line) => logs.push(line));
   const finished = await readFile(new URL('./fixtures/flux-1024.jpg', import.meta.url));
-  const state = { logs, finished, subject: 'LOOKUP Bose S1 Pro+ speaker', choice: '1, 0', verdict: 'ALLOW', photoSize: [504, 400], photoType: 'image/avif',
+  const state = { logs, finished, subject: 'LOOKUP Bose S1 Pro+ speaker | bose s1 pro+ | Speaker', choice: '1, 0 | black box, three round knobs on the side.', verdict: 'ALLOW', photoSize: [504, 400], photoType: 'image/avif',
     searchStatus: 200, results: [
       page('www.bose.com', { image: 'https://assets.bose.example/front.avif', extras: { imageLinks: ['https://assets.bose.example/logo.svg', 'https://assets.bose.example/side.avif'] } }),
       page('shop.example.org', { image: 'https://cdn.example.org/speaker.jpg?' + 'v'.repeat(600) }),
@@ -75,8 +75,9 @@ test('a named product is drawn from real photos, and the pages are credited', as
   assert.deepEqual(state.downloads.map((url) => url.slice(0, 36)), ['https://assets.bose.example/front.av', 'https://cdn.example.org/speaker.jpg?', 'https://assets.bose.example/side.avi']);
   assert.deepEqual([...state.flux.keys()], ['prompt', 'width', 'height', 'input_image_0', 'input_image_1']);
   const prompt = state.flux.get('prompt');
-  assert.match(prompt, /^Use the Bose S1 Pro\+ speaker shown in images 0 and 1, which all show the same thing\./u);
-  assert.match(prompt, /New scene: Make an image of Bose S1 Pro\+ floating in the air\. No logos/u);
+  assert.match(prompt, /^Use the speaker shown in images 0 and 1, which all show the same speaker\. Draw one\. It has these parts: black box, three round knobs on the side\. Keep/u);
+  // The name is left out, because FLUX would draw what it remembers under that name.
+  assert.match(prompt, /New scene: Make an image of speaker floating in the air\. No logos/u);
   assert.deepEqual(drawn.report, { unused: false, sources: [{ url: 'https://shop.example.org/bose-s1-pro' }, { url: 'https://www.bose.com/bose-s1-pro' }] });
   // Safety, name, choice and the finished image.
   assert.equal(state.gemma.length, 4);
@@ -92,7 +93,7 @@ test('the best pages offer a second photo before weaker pages offer any', async 
 
 test('ordinary descriptions are drawn as before and give the search back', async (t) => {
   const { state, draw } = await relay(t);
-  for (const answer of ['NONE', '', 'I am not sure', 'LOOKUP', 'LOOKUP my password list', 'LOOKUP someone@example.org']) {
+  for (const answer of ['NONE', 'I am not sure', 'LOOKUP', 'LOOKUP my password list', 'LOOKUP someone@example.org']) {
     state.subject = answer;
     const drawn = await draw('A lake at dawn');
     assert.deepEqual(drawn.bytes, state.finished);
@@ -123,6 +124,11 @@ test('nothing is drawn when a named thing has no reliable photo', async (t) => {
     assert.deepEqual(await draw('Bose S1 Pro+'), missing);
     assert.equal(state.gemma.length, 2);
   }
+  // Without an answer, it's unknown whether this would be a guess.
+  const known = state.subject;
+  state.subject = '';
+  assert.deepEqual(await draw('Bose S1 Pro+'), unavailable(true));
+  state.subject = known;
   state.searchStatus = 429;
   assert.deepEqual(await draw('Bose S1 Pro+'), unavailable(false));
   state.searchStatus = 200;
