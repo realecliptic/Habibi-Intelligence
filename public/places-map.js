@@ -1,7 +1,10 @@
 /* Draws numbered places on a Google map. Runs inside a sandboxed frame that knows only what the workspace sends it. */
 (() => {
   const site = new URL(location.href).origin;
-  const tell = (message) => parent.postMessage(message, site);
+  const workspace = parent;
+  const tell = (message) => workspace.postMessage(message, site);
+  // Google's script listens on the page around it when there is one. It isn't allowed to here, and doesn't need to.
+  window.parent = window;
   let map;
   let markers = [];
   let state;
@@ -52,14 +55,14 @@
   }
 
   addEventListener('message', async ({ source, origin, data }) => {
-    if (source !== parent || origin !== site) return;
+    if (source !== workspace || origin !== site) return;
     if (data.type === 'places') {
       state = data;
       open ??= load(data.key, data.language);
       try { await open; await draw(); } catch { fail(); }
     }
     if (data.type === 'select' && map) select(data.index, true);
-    if (data.type === 'frame' && map) frame();
+    if (data.type === 'full' && map) { map.setOptions({ gestureHandling: data.full ? 'greedy' : 'cooperative' }); setTimeout(frame, 60); }
   });
   tell({ type: 'ready' });
 })();

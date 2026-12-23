@@ -67,7 +67,6 @@ export default function App() {
   const currentTime = formatTime(now);
   const [weatherPreferences, setWeatherPreferences] = useState(getWeatherPreferences);
   useEffect(() => { saveWeatherPreferences(weatherPreferences); }, [weatherPreferences]);
-  const weatherHere = useWeatherPlace(weatherPreferences);
   const [selectedModel, setSelectedModel] = useState<SaveProvider>('Gemma');
   const [temporaryProvider, setTemporaryProvider] = useState<SaveProvider>('Gemma');
   const [view, setView] = useState<View>('chat');
@@ -108,6 +107,7 @@ export default function App() {
     return () => controller.abort();
   }, [workspace.mode]);
   const owner = workspace.account?.profile.id;
+  const weatherHere = useWeatherPlace(weatherPreferences, t('My location'));
   const places = workspace.account?.places;
   useEffect(() => openLocation(places ? owner : undefined), [owner, places]);
   useEffect(() => {

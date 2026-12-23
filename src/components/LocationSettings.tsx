@@ -10,22 +10,21 @@ import './calendar.css';
 import './places.css';
 
 const modes: { id: LocationMode; name: string; detail: string }[] = [
-  { id: 'approximate', name: 'Approximate', detail: 'Your area, taken from your internet connection. It can be a town or more off.' },
-  { id: 'precise', name: 'Precise', detail: 'From this device, for exact distances. Your browser asks you first.' },
-  { id: 'manual', name: 'A place you choose', detail: 'A city, town or postcode. This device isn’t asked for its location.' },
+  { id: 'approximate', name: 'Approximate', detail: 'From your internet connection. It can be a town or more off.' },
+  { id: 'precise', name: 'Precise', detail: 'From this device. Your browser asks you first.' },
+  { id: 'manual', name: 'A place you choose', detail: 'City, town or postcode' },
 ];
 const uses: { key: 'recommendations' | 'weather' | 'webSearch'; name: string; detail: string }[] = [
-  { key: 'recommendations', name: 'Local recommendations', detail: 'Restaurants, shops and other places near you.' },
-  { key: 'weather', name: 'Weather', detail: 'The weather where you are, here and in chats.' },
-  { key: 'webSearch', name: 'Web searches', detail: 'Adds the name of your town to searches about local events. Nothing more precise.' },
+  { key: 'recommendations', name: 'Local recommendations', detail: 'Restaurants, shops and other places.' },
+  { key: 'weather', name: 'Weather', detail: 'The weather where you are.' },
+  { key: 'webSearch', name: 'Web searches', detail: 'Adds the name of your town to searches about local events.' },
 ];
-const states = { granted: 'Allowed', denied: 'Denied', prompt: 'Not requested', unsupported: 'Not supported', unknown: 'Unable to determine' };
+const states = { granted: 'Allowed', denied: 'Denied', prompt: 'Not requested', unsupported: 'Unable to determine', unknown: 'Unable to determine' };
 
 function howToChange() {
-  const { appleMobile, system } = deviceEnvironment();
-  return appleMobile ? 'To change it on iPhone or iPad, open Settings → Privacy & Security → Location Services → Safari Websites.'
-    : system === 'Android' ? 'To change it on Android, open the site settings in your browser, or hold the app’s icon and open App info → Permissions.'
-      : 'To change it, open the site settings next to your browser’s address bar and choose Location.';
+  const { appleMobile } = deviceEnvironment();
+  return appleMobile ? 'To change this, open Settings → Privacy & Security → Location Services → Safari Websites.'
+    : 'To change this, open the site settings in your browser.';
 }
 
 /** The entry in Privacy. */
@@ -34,7 +33,7 @@ export function LocationEntry({ onOpen }: { onOpen: () => void }) {
   const { enabled } = useLocationPreferences();
   return <button type="button" className="integration-card calendar-entry location-entry" onClick={onOpen}>
     <MapPin size={22} aria-hidden="true" />
-    <span><strong>{t('Location Services')}</strong><small>{t('Find places near you and choose how your location is used.')}</small></span>
+    <span><strong>{t('Location Services')}</strong><small>{t('Find places near you.')}</small></span>
     <span className={`integration-status ${enabled ? 'connected' : ''}`}>{t(enabled ? 'On' : 'Off')}</span>
     <ChevronRight size={16} aria-hidden="true" />
   </button>;
@@ -52,10 +51,10 @@ export function LocationSettings({ ratings, onBack }: { ratings: boolean; onBack
 
   return <div className="calendar-settings location-settings">
     {onBack && <button type="button" className="calendar-back" onClick={onBack}><ChevronLeft size={15} aria-hidden="true" />{t('Privacy')}</button>}
-    <header><div><h2>{t('Location Services')}</h2><p>{t('Off until you turn them on. Naming a town or postcode in a chat always works, and always comes first.')}</p></div></header>
+    <header><div><h2>{t('Location Services')}</h2><p>{t('Off until you turn them on. A town you name in a chat always comes first.')}</p></div></header>
 
     <section>
-      <label className="calendar-provider"><span>{t('Location Services')}<small>{t('Lets Habibi Intelligence find out where you are when a question needs it.')}</small></span>
+      <label className="calendar-provider"><span>{t('Location Services')}<small>{t('Finds out where you are when a question needs it.')}</small></span>
         <input type="checkbox" className="settings-switch" checked={enabled} onChange={(event) => save({ enabled: event.currentTarget.checked })} /></label>
     </section>
 
@@ -89,16 +88,16 @@ export function LocationSettings({ ratings, onBack }: { ratings: boolean; onBack
     <section aria-labelledby="location-privacy">
       <h3 id="location-privacy">{t('Your privacy')}</h3>
       <ul className="location-promises">
-        <li>{t('Your location is used for one question at a time. It isn’t followed in the background and no history is kept.')}</li>
-        <li>{t('AI providers never get your position. They only learn how many places were found.')}</li>
-        <li>{t(ratings ? 'Google gets your search and the area around you, rounded to about 100 metres. It doesn’t get your name or account.' : 'OpenStreetMap gets your search and the area around you, rounded to about 100 metres. It doesn’t get your name or account.')}</li>
-        <li>{t('Shared chats show the text of a reply, but not its place cards or your location.')}</li>
+        <li>{t('Your location is used for one question at a time. No history is kept.')}</li>
+        <li>{t('AI providers never get your position, only the name of your town if you ask for it.')}</li>
+        <li>{t('{provider} gets your search and the area around you, but not your name or account.').replace('{provider}', ratings ? 'Google' : 'OpenStreetMap')}</li>
+        <li>{t('People in shared chats don’t see place cards or your location.')}</li>
       </ul>
       <div className="calendar-actions">
         <button type="button" className="workspace-action" onClick={() => { clearLocation(); setCleared(true); }}>{t('Clear saved location')}</button>
-        <a href="/privacy#location">{t('Privacy Policy')}</a>
+        <a href="/privacy#location">{t('Privacy')}</a>
       </div>
-      {cleared && <p role="status">{t('The saved place and your last position are deleted from this device.')}</p>}
+      {cleared && <p role="status">{t('Saved place and last position deleted.')}</p>}
     </section>
   </div>;
 }
@@ -131,7 +130,7 @@ function CheckLocation({ precise }: { precise: boolean }) {
   return <div className="location-check">
     {precise && permission && <p><span>{t('Browser permission')}</span><strong data-state={permission}>{t(states[permission])}</strong></p>}
     <button type="button" className="workspace-action" disabled={busy} onClick={() => void check()}>{t(busy ? 'Using your location…' : 'Check my location')}</button>
-    {found && <p role="status"><span><Check size={15} aria-hidden="true" />{found.label ? t('Your area: {place}').replace('{place}', found.label) : t(found.approximate ? 'Your area was found.' : 'Your precise location was found.')}</span></p>}
+    {found && <p role="status"><span><Check size={15} aria-hidden="true" />{found.label ? t('Your area: {place}').replace('{place}', found.label) : t('Your location was found.')}</span></p>}
     {problem && <p className="calendar-alert" role="alert"><CircleAlert size={15} aria-hidden="true" />{t(problem)}</p>}
     {precise && <p><small>{t(howToChange())}</small></p>}
   </div>;
@@ -160,6 +159,6 @@ function ChoosePlace({ chosen, onChoose }: { chosen?: KnownLocation; onChoose: (
     {problem && <p className="calendar-alert" role="alert"><CircleAlert size={15} aria-hidden="true" />{t(problem)}</p>}
     {areas && (areas.length ? <ul className="location-areas">{areas.map((area) => <li key={`${area.latitude}/${area.longitude}/${area.name}`}>
       <button type="button" onClick={() => { onChoose({ name: area.name, detail: area.detail, latitude: area.latitude, longitude: area.longitude }); setAreas(undefined); setQuery(''); }}><strong>{area.name}</strong><small>{area.detail}</small></button></li>)}</ul>
-      : <p role="status">{t('No matching place. Check the spelling, or add the country after a comma.')}</p>)}
+      : <p role="status">{t('No matching place. Check the spelling.')}</p>)}
   </div>;
 }

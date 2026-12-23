@@ -55,7 +55,7 @@ export function WeatherSettings({ preferences, onChange, onLocation }: WeatherSe
         {unit === 'celsius' ? 'Celsius (°C)' : 'Fahrenheit (°F)'}
       </label>)}
     </fieldset>
-    {onLocation && <p className="weather-follow">{t(enabled && weather ? 'The weather follows Location Services. The place below is used when your location can’t be found.' : 'Location Services can show the weather where you are.')}{' '}
+    {onLocation && <p className="weather-follow">{t(enabled && weather ? 'The weather follows Location Services.' : 'The weather where you are.')}{' '}
       <button type="button" className="calendar-back" onClick={onLocation}>{t('Location Services')}</button></p>}
     <div className="setting-row">
       <MapPin size={17} aria-hidden="true" />

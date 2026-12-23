@@ -126,7 +126,7 @@ export const rememberPlaces = (message: string, items: PlaceReply[]) => { seen.s
 export const seenPlaces = (message: string) => seen.get(message);
 
 /** The weather of the member's own area when they chose that, and of their weather town otherwise. */
-export function useWeatherPlace(preferences: WeatherPreferences): WeatherPreferences {
+export function useWeatherPlace(preferences: WeatherPreferences, unnamed: string): WeatherPreferences {
   const { enabled, weather, mode, manual } = useLocationPreferences();
   const follow = enabled && weather;
   const [place, setPlace] = useState<WeatherPreferences['location']>();
@@ -147,5 +147,5 @@ export function useWeatherPlace(preferences: WeatherPreferences): WeatherPrefere
     document.addEventListener('visibilitychange', look);
     return () => { closed = true; document.removeEventListener('visibilitychange', look); };
   }, [follow, mode, manual]);
-  return follow && place ? { ...preferences, location: { ...place, name: place.name || 'My location' } } : preferences;
+  return follow && place ? { ...preferences, location: { ...place, name: place.name || unnamed } } : preferences;
 }
