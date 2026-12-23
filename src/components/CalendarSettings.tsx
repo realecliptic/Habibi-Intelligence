@@ -14,7 +14,7 @@ const levels: { id: CalendarLevel; name: string; detail: string }[] = [
   { id: 'edit', name: 'Read and edit', detail: 'Also add, change and delete events. You approve every change first.' },
 ];
 const outcomes: Record<string, string> = {
-  connected: 'Google Calendar is connected.', cancelled: 'Cancelled. Nothing was connected.',
+  connected: 'Google Calendar is connected.', cancelled: 'Cancelled',
   missing: 'Google didn’t give all the permissions needed. Connect again and leave every box ticked.',
   failed: 'Google Calendar could not be connected. Try again.',
 };
@@ -48,7 +48,7 @@ export function CalendarSettings({ result, available, onBack }: { result?: strin
   const text = useCalendarText();
   const { t } = text;
   const { connection, setConnection, error, setError } = useConnection();
-  const [level, setLevel] = useState<CalendarLevel>('edit');
+  const [level, setLevel] = useState<CalendarLevel>('read');
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(result ? outcomes[result] ?? '' : '');

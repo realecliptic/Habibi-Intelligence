@@ -113,7 +113,7 @@ function changesOf({ before, after, calendarName }: CalendarProposal, text: Retu
   return listed;
 }
 
-const headings = { create: 'New event', update: 'Change event', delete: 'Delete event' };
+const headings = { create: 'Create event', update: 'Change event', delete: 'Delete event' };
 const approvals = { create: 'Create event', update: 'Save changes', delete: 'Delete event' };
 const results = { create: 'Event created', update: 'Event changed', delete: 'Event deleted' };
 
@@ -174,7 +174,7 @@ export function ProposalCard({ proposal, onChange, onStart }: { proposal: Calend
         <button type="button" disabled={Boolean(busy)} onClick={() => void send('pick', { index })} style={{ '--event': option.hex } as React.CSSProperties}>
           <strong>{text.title(option)}</strong><small>{text.when(option)} · {option.calendarName}</small></button></li>)}</ul>
       <div className="calendar-actions"><button type="button" className="calendar-button" disabled={Boolean(busy)} onClick={() => void send('cancel')}>{t('Cancel')}</button></div>
-    </> : editing && draft ? <EventForm draft={draft} recurring={proposal.recurring} scope={scope} submitLabel={t('Update preview')} onCancel={() => setEditing(false)}
+    </> : editing && draft ? <EventForm draft={draft} recurring={proposal.recurring} scope={scope} submitLabel={t('Preview changes')} onCancel={() => setEditing(false)}
       onSubmit={async (value) => { await send('edit', { draft: value }); setEditing(false); }} /> : draft && <>
       <Summary draft={draft} hex={proposal.hex} calendarName={proposal.calendarName} struck={kind === 'delete'} />
       {kind === 'update' && status !== 'done' && <table className="calendar-changes">
@@ -186,7 +186,7 @@ export function ProposalCard({ proposal, onChange, onStart }: { proposal: Calend
         {draft.reminders && <div><dt>{t('Reminders')}</dt><dd>{text.reminders(draft.reminders)}</dd></div>}
         {draft.visibility !== 'default' && <div><dt>{t('Visibility')}</dt><dd>{text.visibility(draft.visibility)}</dd></div>}
         {!draft.allDay && !draft.busy && <div><dt>{t('Show as')}</dt><dd>{t('Free')}</dd></div>}
-        {draft.meet && <div><dt>Google Meet</dt><dd><Check size={13} aria-label={t('Google Meet link')} /></dd></div>}
+        {draft.meet && <div><dt>Google Meet</dt><dd><Check size={13} aria-hidden="true" /></dd></div>}
         {draft.description && <div className="is-long"><dt>{t('Description')}</dt><dd>{draft.description}</dd></div>}
       </dl>}
       {waiting && proposal.conflicts.length > 0 && <div className="calendar-conflicts"><strong>{t('Overlaps with')}</strong>
@@ -207,7 +207,7 @@ export function ProposalCard({ proposal, onChange, onStart }: { proposal: Calend
           onClick={() => scope !== 'this' && !sure ? setSure(true) : void send('confirm', { bulk: scope !== 'this' })}>{busy === 'confirm' && <RefreshCw size={14} className="is-spinning" aria-hidden="true" />}{t(approvals[kind])}</button>
       </div> : ['unknown', 'executing'].includes(status) ? <div className="calendar-actions"><button type="button" className="calendar-button" disabled={Boolean(busy)} onClick={() => void send('check')}>{t('Check again')}</button></div>
         : problem && proposal.error !== 'calendar_partly_changed' && proposal.error !== 'calendar_event_missing' && <div className="calendar-actions"><button type="button" className="calendar-button" disabled={Boolean(busy)} onClick={() => void send('edit')}>
-          <RefreshCw size={14} aria-hidden="true" />{t('Prepare again')}</button></div>}
+          <RefreshCw size={14} aria-hidden="true" />{t('Preview changes')}</button></div>}
     </>}
     {status === 'choose' && error && <p className="calendar-alert" role="alert">{t(error)}</p>}
   </section>;
@@ -296,7 +296,7 @@ function EventForm({ draft: original, recurring, scope, submitLabel, onSubmit, o
       {!allDay && <label className="calendar-field"><span>{t('Time zone')}</span>
         <select value={draft.timeZone} onChange={(event) => change({ timeZone: event.currentTarget.value })}>
           {(zones.includes(draft.timeZone) ? zones : [draft.timeZone, ...zones]).map((zone) => <option key={zone}>{zone}</option>)}</select></label>}
-      <label className="calendar-check"><input type="checkbox" checked={draft.meet} onChange={(event) => change({ meet: event.currentTarget.checked })} /><span>{t('Google Meet link')}</span></label>
+      <label className="calendar-check"><input type="checkbox" checked={draft.meet} onChange={(event) => change({ meet: event.currentTarget.checked })} /><span>Google Meet</span></label>
       <label className="calendar-field is-wide"><span>{t('Description')}</span><textarea rows={3} maxLength={DESCRIPTION_LIMIT} value={draft.description} onChange={(event) => change({ description: event.currentTarget.value })} /></label>
     </details>
     {error && <p className="calendar-alert" role="alert"><CircleAlert size={15} aria-hidden="true" />{t(error)}</p>}
