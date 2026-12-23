@@ -20,7 +20,7 @@ FLUX draws products from memory and guesses the ones it doesn't know. When a des
 
 1. Gemma reads the description and answers with the name, or NONE. This runs next to the safety check. A refused description is never searched for.
 2. Exa searches for that name only. Internal and private wording is never sent.
-3. The Worker downloads up to six photos, and six more if none of them fits. The Images binding (`IMAGES`) shrinks them below 512 × 512, the model's limit.
+3. The Worker downloads up to six photos, and six more if none of them fits or the important side is partly covered in all of them. The Images binding (`IMAGES`) shrinks them below 512 × 512, the model's limit.
 4. Gemma picks up to three that show exactly that thing, without people, and lists its most distinctive parts.
 5. FLUX draws from the photos, without logos. The name is replaced by a plain word such as "phone", because FLUX otherwise draws the older model it remembers. The finished image goes through the usual safety check.
 6. The pages are linked under the image. They are stored in the text of the reply (`imageReplyText`), so there is no database change.
