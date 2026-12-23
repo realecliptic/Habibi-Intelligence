@@ -25,11 +25,13 @@ FLUX draws products from memory and guesses the ones it doesn't know. When a des
 5. FLUX draws from the photos, without logos. The name is replaced by a plain word such as "phone", because FLUX otherwise draws the older model it remembers. The finished image goes through the usual safety check.
 6. The pages are linked under the image. They are stored in the text of the reply (`imageReplyText`), so there is no database change.
 
+If the best photo shows several of the thing, such as a row of colours, the fully visible one is cut out and described on its own.
+
 The Worker logs `image_reference_photos` with counts and times only: how many photos were found, loaded and chosen.
 
 If no photo fits, or no lookup is possible, nothing is drawn. The card shows IMG-107 or IMG-308 with **Create anyway**, which sends `guess: true`. These two don't use up a daily image.
 
-- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most twelve image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
+- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most fourteen image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
 - **Limits:** one named thing per image. FLUX can still get small details wrong. People and fictional characters are never looked up. Some sites refuse downloads.
 - **Release order:** Worker first, then the Pi, because the old Worker rejects the new `lookup` field. Roll back the Pi first.
 
