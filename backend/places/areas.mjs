@@ -45,12 +45,13 @@ export function createAreas(endpoints = areaEndpoints) {
 
   return {
     find,
-    /** The district around a position in the UK. The position is rounded to about a kilometre first. */
+    /** The town around a position in the UK, or its district in the countryside. The position is rounded to about a kilometre first. */
     async nameOf({ latitude, longitude }, signal) {
       try {
-        const { result } = await read(`${endpoints.postcodes}/outcodes?` + new URLSearchParams({ lon: longitude.toFixed(2), lat: latitude.toFixed(2), limit: '1', radius: '25000' }), signal) ?? {};
-        const nearest = result?.[0];
-        return [nearest?.admin_district].flat()[0] ?? undefined;
+        const { result } = await read(`${endpoints.postcodes}/postcodes?` + new URLSearchParams({ lon: longitude.toFixed(2), lat: latitude.toFixed(2), widesearch: 'true' }), signal) ?? {};
+        const nearest = (Array.isArray(result) ? result : []).toSorted((a, b) => a.distance - b.distance)[0];
+        // Parts of a city come as “Leeds (Leeds)”.
+        return nearest?.bua?.replace(/\s*\([^)]*\)$/u, '') || nearest?.admin_district || undefined;
       } catch { signal?.throwIfAborted(); return undefined; }
     },
     async weather({ latitude, longitude }, signal) {

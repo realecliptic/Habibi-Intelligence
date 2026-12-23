@@ -2,7 +2,7 @@
 
 Members can turn on Location Services under **Settings → Privacy → Location Services** and ask about places around them. Answers are place cards and a map, filled in by the app from Google Maps or OpenStreetMap. The design and the reasons behind it are in [the design document](docs/superpowers/specs/2026-12-23-location-services-design.md).
 
-**Status: in review since 23 December 2026. Not live.** It works without any key, from OpenStreetMap and without ratings. Ratings, reviews, prices, photos and the map need the Google Cloud setup below.
+**Status: live since 23 December 2026.** It works without any key, from OpenStreetMap and without ratings. Ratings, reviews, prices, photos and the map need the Google Cloud setup below.
 
 ## Architecture
 
