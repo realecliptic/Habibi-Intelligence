@@ -659,7 +659,7 @@ const vi: Readonly<Record<string, string>> = {
   'Not connected': 'Chưa kết nối',
   'See and plan your events in chat.': 'Xem và lên kế hoạch sự kiện ngay trong cuộc trò chuyện.',
   'Google Calendar is disconnected.': 'Đã ngắt kết nối Google Lịch.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Đã ngắt kết nối tại đây nhưng Google chưa xác nhận. Hãy gỡ Habibi Intelligence trong Tài khoản Google của bạn.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Đã ngắt kết nối tại đây nhưng Google chưa xác nhận. Hãy gỡ Habibi Intelligence Calendar trong Tài khoản Google của bạn.',
   'Primary': 'Chính',
   'Shared': 'Được chia sẻ',
   'Only busy times': 'Chỉ thời gian bận',

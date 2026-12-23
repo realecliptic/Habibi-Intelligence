@@ -659,7 +659,7 @@ const et: Readonly<Record<string, string>> = {
   'Not connected': 'Ühendamata',
   'See and plan your events in chat.': 'Vaata ja kavanda oma sündmusi vestluses.',
   'Google Calendar is disconnected.': 'Google’i kalendri ühendus on katkestatud.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Siin katkestatud, kuid Google ei kinnitanud seda. Eemalda Habibi Intelligence oma Google’i kontolt.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Siin katkestatud, kuid Google ei kinnitanud seda. Eemalda Habibi Intelligence Calendar oma Google’i kontolt.',
   'Primary': 'Peamine',
   'Shared': 'Jagatud',
   'Only busy times': 'Ainult hõivatud ajad',

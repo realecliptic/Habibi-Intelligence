@@ -659,7 +659,7 @@ const sw: Readonly<Record<string, string>> = {
   'Not connected': 'Haijaunganishwa',
   'See and plan your events in chat.': 'Tazama na upange matukio yako kwenye gumzo.',
   'Google Calendar is disconnected.': 'Google Calendar imetenganishwa.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Imetenganishwa hapa, lakini Google haikuthibitisha. Ondoa Habibi Intelligence katika Akaunti yako ya Google.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Imetenganishwa hapa, lakini Google haikuthibitisha. Ondoa Habibi Intelligence Calendar katika Akaunti yako ya Google.',
   'Primary': 'Kuu',
   'Shared': 'Iliyoshirikiwa',
   'Only busy times': 'Nyakati zenye shughuli pekee',

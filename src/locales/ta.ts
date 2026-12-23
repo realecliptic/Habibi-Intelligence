@@ -659,7 +659,7 @@ const ta: Readonly<Record<string, string>> = {
   'Not connected': 'இணைக்கப்படவில்லை',
   'See and plan your events in chat.': 'அரட்டையில் உங்கள் நிகழ்வுகளைப் பார்த்துத் திட்டமிடுங்கள்.',
   'Google Calendar is disconnected.': 'Google Calendar துண்டிக்கப்பட்டது.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'இங்கே துண்டிக்கப்பட்டது, ஆனால் Google உறுதிப்படுத்தவில்லை. உங்கள் Google கணக்கில் Habibi Intelligence-ஐ அகற்றவும்.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'இங்கே துண்டிக்கப்பட்டது, ஆனால் Google உறுதிப்படுத்தவில்லை. உங்கள் Google கணக்கில் Habibi Intelligence Calendar-ஐ அகற்றவும்.',
   'Primary': 'முதன்மை',
   'Shared': 'பகிரப்பட்டது',
   'Only busy times': 'பணி நேரங்கள் மட்டும்',

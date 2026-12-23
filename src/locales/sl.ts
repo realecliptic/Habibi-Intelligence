@@ -659,7 +659,7 @@ const sl: Readonly<Record<string, string>> = {
   'Not connected': 'Ni povezano',
   'See and plan your events in chat.': 'Oglejte si in načrtujte dogodke v klepetu.',
   'Google Calendar is disconnected.': 'Povezava z Google Koledarjem je prekinjena.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Tukaj prekinjeno, vendar Google tega ni potrdil. Odstranite Habibi Intelligence v svojem Google Računu.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Tukaj prekinjeno, vendar Google tega ni potrdil. Odstranite Habibi Intelligence Calendar v svojem Google Računu.',
   'Primary': 'Glavni',
   'Shared': 'V skupni rabi',
   'Only busy times': 'Samo zasedeni termini',

@@ -659,7 +659,7 @@ const tr: Readonly<Record<string, string>> = {
   'Not connected': 'Bağlı değil',
   'See and plan your events in chat.': 'Etkinliklerinizi sohbette görün ve planlayın.',
   'Google Calendar is disconnected.': 'Google Takvim bağlantısı kesildi.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Bağlantı burada kesildi ama Google bunu onaylamadı. Google Hesabınızdan Habibi Intelligence’ı kaldırın.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Bağlantı burada kesildi ama Google bunu onaylamadı. Google Hesabınızdan Habibi Intelligence Calendar’ı kaldırın.',
   'Primary': 'Birincil',
   'Shared': 'Paylaşılan',
   'Only busy times': 'Yalnızca meşgul saatler',

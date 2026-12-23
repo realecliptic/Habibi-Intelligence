@@ -659,7 +659,7 @@ const da: Readonly<Record<string, string>> = {
   'Not connected': 'Ikke forbundet',
   'See and plan your events in chat.': 'Se og planlæg dine begivenheder i chatten.',
   'Google Calendar is disconnected.': 'Google Kalender er afbrudt.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Afbrudt her, men Google bekræftede det ikke. Fjern Habibi Intelligence på din Google-konto.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Afbrudt her, men Google bekræftede det ikke. Fjern Habibi Intelligence Calendar på din Google-konto.',
   'Primary': 'Primær',
   'Shared': 'Delt',
   'Only busy times': 'Kun optagede tider',

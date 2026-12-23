@@ -659,7 +659,7 @@ const fi: Readonly<Record<string, string>> = {
   'Not connected': 'Ei yhdistetty',
   'See and plan your events in chat.': 'Katso ja suunnittele tapahtumiasi keskustelussa.',
   'Google Calendar is disconnected.': 'Google Kalenterin yhteys on katkaistu.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Yhteys katkaistiin täällä, mutta Google ei vahvistanut sitä. Poista Habibi Intelligence Google-tililtäsi.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Yhteys katkaistiin täällä, mutta Google ei vahvistanut sitä. Poista Habibi Intelligence Calendar Google-tililtäsi.',
   'Primary': 'Ensisijainen',
   'Shared': 'Jaettu',
   'Only busy times': 'Vain varatut ajat',

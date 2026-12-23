@@ -659,7 +659,7 @@ const lv: Readonly<Record<string, string>> = {
   'Not connected': 'Nav pievienots',
   'See and plan your events in chat.': 'Skatiet un plānojiet notikumus tērzējumā.',
   'Google Calendar is disconnected.': 'Google kalendārs ir atvienots.',
-  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence in your Google Account.': 'Šeit atvienots, bet Google to neapstiprināja. Noņemiet Habibi Intelligence savā Google kontā.',
+  'Disconnected here, but Google didn’t confirm it. Remove Habibi Intelligence Calendar in your Google Account.': 'Šeit atvienots, bet Google to neapstiprināja. Noņemiet Habibi Intelligence Calendar savā Google kontā.',
   'Primary': 'Galvenais',
   'Shared': 'Kopīgots',
   'Only busy times': 'Tikai aizņemtais laiks',
