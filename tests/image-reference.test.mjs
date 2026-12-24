@@ -42,6 +42,7 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
   const binding = { input: (stream) => ({ transform: (options) => ({ async output() {
     state.resizes.push(options);
     await new Response(stream).arrayBuffer();
+    if (state.uncuttable && options.width > 512) throw new Error('too large');
     return { response: () => new Response(jpeg(...options.width > 512 ? [2000, 1000] : state.photoSize)) };
   } }) }) };
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -107,9 +108,16 @@ test('more photos from the same search get a chance when none of the first fits'
   // One of several in a row is cut out of a larger version and described again.
   state.choices = ['1 | three boxes | 31-59'];
   assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page1.example.org/bose-s1-pro' }]);
+  // The file that was already loaded is used, so a slow website can't spoil the cut.
+  assert.equal(state.downloads.length, 6);
   assert.deepEqual(state.resizes.at(-1).trim, { left: 600, top: 0, width: 600, height: 1000 });
   assert.deepEqual([...state.flux.keys()], ['prompt', 'width', 'height', 'input_image_0']);
   assert.match(state.flux.get('prompt'), /It has these parts: bar across the full width\. /u);
+  // A group that can't be cut is only the last resort.
+  state.uncuttable = true;
+  state.choices = ['1 | three boxes | 31-59', '0 | whole box'];
+  assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
+  state.uncuttable = false;
   // A range that can't be right is ignored.
   state.choices = ['1 | box | 0-100'];
   await draw('Bose S1 Pro+');
