@@ -937,6 +937,7 @@ test('Google accounts across the Worker and Pi, with Google certificate verifica
     for (const [text, status, code, provider] of [
       ['3030: Your output has been flagged. Private words', 422, 'image_model_refused', '3030'],
       ['AiError: AiError: 3036: You have used up your daily free allocation', 429, 'workers_ai_allowance', '3036'],
+      ['4006: you have used up your daily free allocation of 10,000 neurons', 429, 'workers_ai_allowance', '4006'],
       ['3040: Capacity temporarily exceeded', 429, 'image_busy', '3040'],
       ['3007: Request timeout', 504, 'image_timed_out', '3007'],
       ['5028: This model was deprecated', 503, 'image_model_unavailable', '5028'],

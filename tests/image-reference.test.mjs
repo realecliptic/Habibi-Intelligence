@@ -28,7 +28,7 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
       page('shop.example.org', { image: 'https://cdn.example.org/speaker.jpg?' + 'v'.repeat(600) }),
       page('evil.example.org', { image: 'https://127.0.0.1/a.jpg', extras: { imageLinks: ['http://plain.example.org/a.jpg', 'https://habibiland.org/a.jpg', 'https://a.example.org/icons/a.png'] } }),
     ] };
-  const reset = () => Object.assign(state, { gemma: [], flux: undefined, searches: [], downloads: [] });
+  const reset = () => Object.assign(state, { gemma: [], flux: undefined, searches: [], downloads: [], resizes: [] });
   reset();
   const ai = { async run(name, input) {
     if (name.includes('flux')) {
@@ -37,12 +37,13 @@ async function relay(t, { apiKey = 'exa-key', images = true } = {}) {
     }
     state.gemma.push(input);
     const guide = input.messages[0].content;
-    return { response: guide.startsWith('You prepare') ? state.subject : guide.startsWith('You choose') ? state.choices?.shift() ?? state.choice : state.verdict };
+    return { response: guide.startsWith('You prepare') ? state.subject : guide.startsWith('You describe') ? 'bar across the full width, with a logo below' : guide.startsWith('You choose') ? state.choices?.shift() ?? state.choice : state.verdict };
   } };
   const binding = { input: (stream) => ({ transform: (options) => ({ async output() {
-    assert.ok(options.width < 512 && options.height < 512);
+    state.resizes.push(options);
     await new Response(stream).arrayBuffer();
-    return { response: () => new Response(jpeg(...state.photoSize)) };
+    if (state.uncuttable && options.width > 512) throw new Error('too large');
+    return { response: () => new Response(jpeg(...options.width > 512 ? [2000, 1000] : state.photoSize)) };
   } }) }) };
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     url = String(url);
@@ -99,6 +100,31 @@ test('more photos from the same search get a chance when none of the first fits'
   assert.deepEqual(drawn.bytes, state.finished);
   assert.deepEqual([state.searches.length, state.downloads.length], [1, 12]);
   assert.deepEqual(drawn.report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
+  // A partly hidden thing is never drawn. The next photos may show it better.
+  state.choices = ['PARTIAL 0 | box', '1 | whole box'];
+  assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page3.example.org/bose-s1-pro' }]);
+  for (const second of ['NONE', 'PARTIAL 1 | box']) {
+    state.choices = ['PARTIAL 0 | box', second];
+    assert.equal((await draw('Bose S1 Pro+')).error, 'image_reference_missing');
+    assert.equal(state.flux, undefined);
+  }
+  // One of several in a row is cut out of a larger version and described again.
+  state.choices = ['1 | three boxes | 31-59'];
+  assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page1.example.org/bose-s1-pro' }]);
+  // The file that was already loaded is used, so a slow website can't spoil the cut.
+  assert.equal(state.downloads.length, 6);
+  assert.deepEqual(state.resizes.at(-1).trim, { left: 600, top: 0, width: 600, height: 1000 });
+  assert.deepEqual([...state.flux.keys()], ['prompt', 'width', 'height', 'input_image_0']);
+  assert.match(state.flux.get('prompt'), /It has these parts: bar across the full width\. /u);
+  // A group that can't be cut is not used either.
+  state.uncuttable = true;
+  state.choices = ['1 | three boxes | 31-59', '0 | whole box'];
+  assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
+  state.uncuttable = false;
+  // A range that can't be right is ignored.
+  state.choices = ['1 | box | 0-100'];
+  await draw('Bose S1 Pro+');
+  assert.ok(state.resizes.every(({ width }) => width < 512));
   state.choices = ['NONE', 'NONE', '0'];
   assert.equal((await draw('Bose S1 Pro+')).error, 'image_reference_missing');
   assert.equal(state.downloads.length, 12);
