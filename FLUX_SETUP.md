@@ -25,14 +25,14 @@ FLUX draws products from memory and guesses the ones it doesn't know. When a des
 5. FLUX draws from the photos, without logos. The name is replaced by a plain word such as "phone", because FLUX otherwise draws the older model it remembers. The finished image goes through the usual safety check.
 6. The pages are linked under the image. They are stored in the text of the reply (`imageReplyText`), so there is no database change.
 
-If the best photo shows several of the thing, such as a row of colours, the fully visible one is cut out and described on its own.
+If the best photo shows several of the thing, such as a row of colours, the fully visible one is cut out of the photo that was already downloaded, and described on its own. A photo that hides part of the important side is never used, because FLUX would invent the rest.
 
 The Worker logs `image_reference_photos` with counts and times only: how many photos were found, loaded and chosen.
 
 If no photo fits, or no lookup is possible, nothing is drawn. The card shows IMG-107 or IMG-308 with **Create anyway**, which sends `guess: true`. These two don't use up a daily image.
 
-- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most fourteen image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
-- **Limits:** one named thing per image. FLUX can still get small details wrong. People and fictional characters are never looked up. Some sites refuse downloads.
+- **Cost:** one Exa search from the web search allowance, given back when the description names nothing specific. About 40 neurons for the extra Gemma answers and FLUX inputs. At most sixteen image transformations from Cloudflare's 5,000 free ones a month. On the free plan more are refused, not charged.
+- **Limits:** one named thing per image. FLUX can still get small details wrong. People and fictional characters are never looked up. Some sites refuse downloads. On 24 December 2026 Apple's newsroom refused (403) the photos of the iPhone 18 Pro Max for a test Worker, so the answer there is IMG-107 when no other page shows a whole back.
 - **Release order:** Worker first, then the Pi, because the old Worker rejects the new `lookup` field. Roll back the Pi first.
 
 On 23 December 2026 three real photos gave a recognisable Bose S1 Pro+ and iPhone 18 Pro Max. Without photos the Bose was refused (3030) or invented.

@@ -168,7 +168,6 @@ export async function findReferences(ask: AskGemma, images: ImagesBinding, apiKe
   const found = await findPhotos(name, apiKey, moderation, signal);
   if (!found) return;
   const searchMs = Date.now() - started;
-  let partial: References | undefined;
   for (let batch = 0; batch < BATCHES; batch++) {
     const candidates = found.slice(batch * CANDIDATES, (batch + 1) * CANDIDATES);
     if (!candidates.length || (batch && Date.now() - started > SECOND_BATCH_LIMIT)) break;
@@ -198,16 +197,14 @@ export async function findReferences(ask: AskGemma, images: ImagesBinding, apiKe
     // Only numbers. What was asked for and where the photos came from stay out of the logs.
     console.info(JSON.stringify({ event: 'image_reference_photos', batch, found: found.length, tried: candidates.length, loaded: photos.length, refusals,
       chosen: chosen.length, partial: Boolean(hidden), group, cropped: Boolean(cropped), answered: Boolean(answer), searchMs, loadMs: choosing - loading, choiceMs: Date.now() - choosing }));
-    if (!answer) return partial;
-    if (chosen.length) {
+    if (!answer) return;
+    // A side that is partly covered, or a whole group, is easily drawn wrong. The next photos may show it better, and otherwise nothing is drawn.
+    if (chosen.length && !hidden && (cropped || !group)) {
       // Gemma sometimes lists a logo all the same, and FLUX would draw it.
-      const references = { photos: chosen, details: webSnippet(details, 400).split(/[,;]/u).filter((part) => !/\blogos?\b/iu.test(part)).join(',').replace(/[.,\s]+$/u, '').trim() };
-      if (!hidden && (cropped || !group)) return references;
-      // A side that is partly covered, or a whole group, is easily drawn wrong, so the next photos are checked for a better one.
-      partial ??= references;
+      return { photos: chosen, details: webSnippet(details, 400).split(/[,;]/u).filter((part) => !/\blogos?\b/iu.test(part)).join(',').replace(/[.,\s]+$/u, '').trim() };
     }
   }
-  return partial ?? { photos: [], details: '' };
+  return { photos: [], details: '' };
 }
 
 /**

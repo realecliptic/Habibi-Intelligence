@@ -100,10 +100,13 @@ test('more photos from the same search get a chance when none of the first fits'
   assert.deepEqual(drawn.bytes, state.finished);
   assert.deepEqual([state.searches.length, state.downloads.length], [1, 12]);
   assert.deepEqual(drawn.report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
-  // A partly hidden thing is only the last resort.
-  for (const [choices, source] of [[['PARTIAL 0 | box', '1 | whole box'], 'page3'], [['PARTIAL 0 | box', 'NONE'], 'page0'], [['PARTIAL 0 | box', 'PARTIAL 1 | box'], 'page0']]) {
-    state.choices = choices;
-    assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: `https://${source}.example.org/bose-s1-pro` }]);
+  // A partly hidden thing is never drawn. The next photos may show it better.
+  state.choices = ['PARTIAL 0 | box', '1 | whole box'];
+  assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page3.example.org/bose-s1-pro' }]);
+  for (const second of ['NONE', 'PARTIAL 1 | box']) {
+    state.choices = ['PARTIAL 0 | box', second];
+    assert.equal((await draw('Bose S1 Pro+')).error, 'image_reference_missing');
+    assert.equal(state.flux, undefined);
   }
   // One of several in a row is cut out of a larger version and described again.
   state.choices = ['1 | three boxes | 31-59'];
@@ -113,7 +116,7 @@ test('more photos from the same search get a chance when none of the first fits'
   assert.deepEqual(state.resizes.at(-1).trim, { left: 600, top: 0, width: 600, height: 1000 });
   assert.deepEqual([...state.flux.keys()], ['prompt', 'width', 'height', 'input_image_0']);
   assert.match(state.flux.get('prompt'), /It has these parts: bar across the full width\. /u);
-  // A group that can't be cut is only the last resort.
+  // A group that can't be cut is not used either.
   state.uncuttable = true;
   state.choices = ['1 | three boxes | 31-59', '0 | whole box'];
   assert.deepEqual((await draw('Bose S1 Pro+')).report.sources, [{ url: 'https://page2.example.org/bose-s1-pro' }]);
